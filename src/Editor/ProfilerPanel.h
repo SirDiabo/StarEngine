@@ -1,4 +1,5 @@
 #pragma once
+#include "UITheme.h"
 #include "Core/Panel.h"
 #include "Core/Profiler.h"
 #include "Core/ProfilerCapture.h"
@@ -74,5 +75,6 @@ private:
     std::vector<std::vector<float>> seriesBuffers;
 
     Widget* chrome = nullptr;
+    UITheme::Stamp themeStamp;
     TextElement* lineCountField = nullptr;
 };

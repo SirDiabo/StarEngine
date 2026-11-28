@@ -1119,7 +1119,18 @@ void ContentBrowserPanel::Render() {
         return;
     }
 
-    if (!chrome) BuildChrome();
+    if (chrome && themeStamp.Outdated()) {
+        delete chrome;
+        chrome = nullptr;
+        delete createNameChrome;
+        createNameChrome = nullptr;
+        lastBuiltFolder = "\x01";
+        tilesDirty = true;
+    }
+    if (!chrome) {
+        BuildChrome();
+        themeStamp.Mark();
+    }
 
     Rectangle client = { bounds.x, bounds.y, bounds.width, bounds.height };
     Vector2 mousePos = GetMousePosition();

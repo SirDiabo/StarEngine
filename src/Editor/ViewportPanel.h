@@ -1,4 +1,5 @@
 #pragma once
+#include "UITheme.h"
 #include "Core/Panel.h"
 #include "Runtime/StarMap.h"
 #include "Runtime/ActorAsset.h"
@@ -124,6 +125,7 @@ private:
     char gridStepBuf[32] = "100.0";
 
     Widget* toolbarChrome = nullptr;
+    UITheme::Stamp themeStamp;
     TextElement* gridStepField = nullptr;
     TextElement* fpsValueField = nullptr;
     TextElement* fpsStatsField = nullptr;

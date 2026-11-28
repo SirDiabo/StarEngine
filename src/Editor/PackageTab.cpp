@@ -323,7 +323,13 @@ void PackageTab::Render(float x, float y, float width, float height) {
     fy += 14;
     const float buttonWidth = 70.0f;
     Rectangle outputRow = SelectRow(fx, fy, fw - (buttonWidth + 6.0f) * 2.0f, 22);
+    if (outputChrome && themeStamp.Outdated()) {
+        delete outputChrome;
+        outputChrome = nullptr;
+        outputField = nullptr;
+    }
     if (!outputChrome) {
+        themeStamp.Mark();
         outputChrome = new Widget();
         auto* root = new WidgetElement();
         outputChrome->SetRoot(root);

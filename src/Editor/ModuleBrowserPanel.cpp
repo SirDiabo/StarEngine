@@ -134,6 +134,16 @@ void ModuleBrowserPanel::EnsureRepoChrome() {
 
 
 void ModuleBrowserPanel::Render() {
+    if (themeStamp.Outdated()) {
+        delete listChrome;
+        listChrome = nullptr;
+        delete controlsChrome;
+        controlsChrome = nullptr;
+        delete repoChrome;
+        repoChrome = nullptr;
+        repoTextField = nullptr;
+        themeStamp.Mark();
+    }
     const UIPalette& theme = UITheme::Get();
     DrawRectangleRec(bounds, theme.panelBg);
     DrawRectangleLinesEx(bounds, 1, theme.panelBorder);

@@ -101,8 +101,8 @@ void ProjectBrowser::Render() {
     Rectangle modal = { (float)width/2 - 200, (float)height/2 - 150, 400, 300 };
 
     DrawRectangle(0, 0, width, height, Fade(BLACK, 0.5f));
-    DrawRectangleRec(modal, {40, 40, 40, 255});
-    DrawRectangleLinesEx(modal, 1, GRAY);
+    DrawRectangleRec(modal, theme.panelBg);
+    DrawRectangleLinesEx(modal, 1, theme.panelBorder);
 
     float titleX = modal.x + 10;
     if (logoLoaded && logo.id != 0) {
@@ -111,7 +111,7 @@ void ProjectBrowser::Render() {
                        {modal.x + 10, modal.y + 8, iconSize, iconSize}, {0, 0}, 0.0f, WHITE);
         titleX += iconSize + 8;
     }
-    DrawText("Project Browser", (int)titleX, (int)modal.y + 10, 20, WHITE);
+    DrawText("Project Browser", (int)titleX, (int)modal.y + 10, 20, theme.textPrimary);
 
     Rectangle inner = { modal.x + 10, modal.y + 40, modal.width - 20, modal.height - 50 };
 
@@ -124,10 +124,13 @@ void ProjectBrowser::Render() {
     newBtnEl->size = { 120.0f, 25.0f };
     newBtnEl->defaultColor = theme.buttonBg;
     newBtnEl->hoveredColor = theme.buttonHover;
+    newBtnEl->pressedColor = theme.buttonPressed;
+    newBtnEl->selectedColor = theme.surfaceSelected;
     newBtnEl->onActivated = [this]() { wantsCreate = true; };
     auto* newBtnLbl = new TextElement();
     newBtnLbl->text = "New Project";
     newBtnLbl->fontSize = 12.0f;
+    newBtnLbl->color = theme.buttonText;
     newBtnLbl->anchor = { 0.5f, 0.5f };
     newBtnLbl->pivot = { 0.5f, 0.5f };
     newBtnEl->AddChild(newBtnLbl);
@@ -141,6 +144,7 @@ void ProjectBrowser::Render() {
         nameField = new TextElement();
         nameField->editable = true;
         nameField->fontSize = 13.0f;
+        nameField->color = theme.textPrimary;
         nameField->backgroundColor = theme.fieldBg;
         nameField->borderColor = theme.fieldBorder;
         nameField->editingBorderColor = theme.accent;
@@ -161,6 +165,8 @@ void ProjectBrowser::Render() {
         rowBtn->size = { 380.0f, 25.0f };
         rowBtn->defaultColor = theme.buttonBg;
         rowBtn->hoveredColor = theme.buttonHover;
+        rowBtn->pressedColor = theme.buttonPressed;
+        rowBtn->selectedColor = theme.surfaceSelected;
         bool exists = projects[i].exists;
         std::string path = projects[i].path;
         rowBtn->onActivated = [this, exists, path]() {
@@ -172,6 +178,7 @@ void ProjectBrowser::Render() {
         auto* rowLbl = new TextElement();
         rowLbl->text = label;
         rowLbl->fontSize = 12.0f;
+        rowLbl->color = projects[i].exists ? theme.buttonText : theme.buttonDisabledText;
         rowLbl->anchor = { 0.0f, 0.5f };
         rowLbl->pivot = { 0.0f, 0.5f };
         rowLbl->offset = { 8.0f, 0.0f };
@@ -192,6 +199,8 @@ void ProjectBrowser::Render() {
         cancelBtnEl->size = { 100.0f, 25.0f };
         cancelBtnEl->defaultColor = theme.buttonBg;
         cancelBtnEl->hoveredColor = theme.buttonHover;
+        cancelBtnEl->pressedColor = theme.buttonPressed;
+        cancelBtnEl->selectedColor = theme.surfaceSelected;
         cancelBtnEl->onActivated = [this]() {
             visible = false;
             wantsCancel = true;
@@ -200,6 +209,7 @@ void ProjectBrowser::Render() {
         auto* cancelLbl = new TextElement();
         cancelLbl->text = "Cancel";
         cancelLbl->fontSize = 12.0f;
+        cancelLbl->color = theme.buttonText;
         cancelLbl->anchor = { 0.5f, 0.5f };
         cancelLbl->pivot = { 0.5f, 0.5f };
         cancelBtnEl->AddChild(cancelLbl);
@@ -213,6 +223,8 @@ void ProjectBrowser::Render() {
         createBtnEl->size = { 100.0f, 25.0f };
         createBtnEl->defaultColor = theme.buttonBg;
         createBtnEl->hoveredColor = theme.buttonHover;
+        createBtnEl->pressedColor = theme.buttonPressed;
+        createBtnEl->selectedColor = theme.surfaceSelected;
         createBtnEl->onActivated = [this]() {
             createConfirmed = true;
             wantsCreate = false;
@@ -220,6 +232,7 @@ void ProjectBrowser::Render() {
         auto* createLbl = new TextElement();
         createLbl->text = "Create";
         createLbl->fontSize = 12.0f;
+        createLbl->color = theme.buttonText;
         createLbl->anchor = { 0.5f, 0.5f };
         createLbl->pivot = { 0.5f, 0.5f };
         createBtnEl->AddChild(createLbl);

@@ -707,10 +707,12 @@ static int g_presetIndex = 0;
 static UIPalette g_basePalette = MakeDarkPalette();
 static UIPalette g_effectivePalette = MakeDarkPalette();
 
+static unsigned g_version = 0;
 static bool g_hasOverride[kFieldCount] = {};
 static Color g_overrideValue[kFieldCount] = {};
 
 static void RecomputeEffectivePalette() {
+    g_version++;
     g_effectivePalette = g_basePalette;
     for (int i = 0; i < kFieldCount; i++) {
         if (g_hasOverride[i]) g_effectivePalette.*(kFields[i].member) = g_overrideValue[i];
@@ -735,6 +737,10 @@ namespace UITheme {
 
 const UIPalette& Get() {
     return g_effectivePalette;
+}
+
+unsigned Version() {
+    return g_version;
 }
 
 Font GetFont() {

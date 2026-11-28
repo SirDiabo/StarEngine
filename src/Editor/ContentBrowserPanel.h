@@ -1,4 +1,5 @@
 #pragma once
+#include "UITheme.h"
 #include "Core/Panel.h"
 #include "Core/AssetTypeRegistry.h"
 #include "Core/StarMaterial.h"
@@ -100,6 +101,7 @@ private:
     };
 
     Widget* chrome = nullptr;
+    UITheme::Stamp themeStamp;
     VerticalBoxElement* chromeRoot = nullptr;
     HorizontalBoxElement* breadcrumbBar = nullptr;
     BoxElement* gridScroll = nullptr;

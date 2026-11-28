@@ -1,4 +1,5 @@
 #pragma once
+#include "UITheme.h"
 #include "raylib.h"
 #include <string>
 #include <vector>
@@ -51,6 +52,7 @@ private:
     float logoOffsetX = 4.0f;
 
     Widget* barChrome = nullptr;
+    UITheme::Stamp themeStamp;
     BoxElement* barRoot = nullptr;
     Widget* popupChrome = nullptr;
     BoxElement* popupRoot = nullptr;

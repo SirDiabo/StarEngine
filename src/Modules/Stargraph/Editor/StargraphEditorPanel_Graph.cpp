@@ -1071,6 +1071,15 @@ void StargraphEditorPanel::RenderWireInProgress() {
 }
 
 void StargraphEditorPanel::RenderGraph(Rectangle area) {
+    if (graphThemeStamp.Outdated()) {
+        delete pinEditChrome;
+        pinEditChrome = nullptr;
+        pinEditField = nullptr;
+        delete nodeMenuChrome;
+        nodeMenuChrome = nullptr;
+        nodeMenuSearchField = nullptr;
+        graphThemeStamp.Mark();
+    }
     const UIPalette& theme = UITheme::Get();
     actorEditor.ResetGizmoHover();
 
@@ -1657,8 +1666,8 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
                         pinEditField = new TextElement();
                         pinEditField->editable = true;
                         pinEditField->fontSize = 11.0f;
-                        pinEditField->backgroundColor = {35, 35, 40, 255};
-                        pinEditField->borderColor = {60, 60, 70, 255};
+                        pinEditField->backgroundColor = UITheme::Get().fieldBg;
+                        pinEditField->borderColor = UITheme::Get().fieldBorder;
                         pinEditField->editingBorderColor = UITheme::Get().accent;
                         pinEditField->onTextCommitted = [this](const std::string& text) {
                             Pin* p = ActiveGraph().FindPin(editingPinId);

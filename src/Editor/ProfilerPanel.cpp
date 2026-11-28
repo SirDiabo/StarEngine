@@ -95,7 +95,12 @@ void ProfilerPanel::Initialize() {
 }
 
 void ProfilerPanel::EnsureWidgets() {
+    if (chrome && themeStamp.Outdated()) {
+        delete chrome;
+        chrome = nullptr;
+    }
     if (chrome) return;
+    themeStamp.Mark();
     const UIPalette& theme = UITheme::Get();
     chrome = new Widget();
     auto* root = new WidgetElement();

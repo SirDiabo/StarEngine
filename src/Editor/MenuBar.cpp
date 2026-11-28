@@ -65,6 +65,7 @@ float MenuBar::GetMenuButtonX(int index) const {
 }
 
 void MenuBar::RebuildBar() {
+    themeStamp.Mark();
     if (!barChrome) {
         barChrome = new Widget();
         barRoot = new BoxElement();
@@ -115,7 +116,7 @@ void MenuBar::RenderBar() {
                        {2, 2, iconSize, iconSize}, {0, 0}, 0.0f, WHITE);
     }
 
-    if (!barChrome) RebuildBar();
+    if (!barChrome || themeStamp.Outdated()) RebuildBar();
     for (int i = 0; i < (int)barRoot->GetChildren().size() && i < (int)menus.size(); i++) {
         ButtonElement* btn = static_cast<ButtonElement*>(barRoot->GetChildren()[i]);
         Color bg = (activeMenu == i) ? theme.surfaceHover : Color{ 0, 0, 0, 0 };

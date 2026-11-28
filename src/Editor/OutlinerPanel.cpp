@@ -15,7 +15,13 @@ OutlinerPanel::~OutlinerPanel() {
 }
 
 void OutlinerPanel::Render() {
+    if (chrome && themeStamp.Outdated()) {
+        delete chrome;
+        chrome = nullptr;
+        list = nullptr;
+    }
     if (!chrome) {
+        themeStamp.Mark();
         chrome = new Widget();
         list = new SearchListElement();
         chrome->SetRoot(list);

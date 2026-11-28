@@ -244,13 +244,31 @@ void PropertyPanel::PollDropdown() {
     }
 }
 
+unsigned long long PropertyPanel::ColorSignature() const {
+    const Color colors[] = {
+        labelColor, headerColor, readOnlyColor, fieldBg, fieldBorder, fieldEditingBorder, buttonBg, buttonHover,
+        axisXColor, axisYColor, axisZColor, checkBoxColor, checkBoxHoveredColor, checkBoxBorderColor, checkBoxCheckColor
+    };
+    unsigned long long hash = 1469598103934665603ULL;
+    for (const Color& c : colors) {
+        const unsigned char bytes[4] = { c.r, c.g, c.b, c.a };
+        for (unsigned char byte : bytes) {
+            hash ^= byte;
+            hash *= 1099511628211ULL;
+        }
+    }
+    return hash;
+}
+
 void PropertyPanel::SetProperties(std::vector<PropertyRow> newRows) {
     PollDropdown();
     bool sameShape = RowsShapeEqual(rows, newRows);
     rows = std::move(newRows);
-    if (sameShape) {
+    unsigned long long signature = ColorSignature();
+    if (sameShape && signature == builtColorSignature) {
         RefreshValues();
     } else {
+        builtColorSignature = signature;
         RebuildRows();
     }
 }

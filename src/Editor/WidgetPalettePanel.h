@@ -1,4 +1,5 @@
 #pragma once
+#include "UITheme.h"
 #include "Core/Panel.h"
 
 class WidgetEditorSession;
@@ -18,4 +19,5 @@ private:
 
     WidgetEditorSession* session = nullptr;
     Widget* chrome = nullptr;
+    UITheme::Stamp themeStamp;
 };

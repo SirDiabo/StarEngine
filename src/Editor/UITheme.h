@@ -49,6 +49,16 @@ namespace UITheme {
 
 const UIPalette& Get();
 Font GetFont();
+unsigned Version();
+
+class Stamp {
+public:
+    bool Outdated() const { return value != Version(); }
+    void Mark() { value = Version(); }
+
+private:
+    unsigned value = Version();
+};
 
 int PresetCount();
 const char* PresetName(int index);

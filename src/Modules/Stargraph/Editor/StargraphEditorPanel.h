@@ -1,4 +1,5 @@
 #pragma once
+#include "Editor/UITheme.h"
 #include "raylib.h"
 #include "Modules/Stargraph/Stargraph.h"
 #include "Editor/ActorClassEditor.h"
@@ -127,6 +128,8 @@ private:
     Rectangle leftPanelBounds{};
 
     Widget* leftChrome = nullptr;
+    UITheme::Stamp leftThemeStamp;
+    UITheme::Stamp graphThemeStamp;
     VerticalBoxElement* leftRoot = nullptr;
     TreeListElement* funcList = nullptr;
     TreeListElement* varList = nullptr;

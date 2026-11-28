@@ -52,7 +52,12 @@ const float ViewportPanel::toolbarHeight = 28.0f;
 static const Color FpsWarnColor = {225, 170, 60, 255};
 
 void ViewportPanel::EnsureToolbarChrome() {
+    if (toolbarChrome && themeStamp.Outdated()) {
+        delete toolbarChrome;
+        toolbarChrome = nullptr;
+    }
     if (toolbarChrome) return;
+    themeStamp.Mark();
 
     const UIPalette& theme = UITheme::Get();
     toolbarChrome = new Widget();

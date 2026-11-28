@@ -335,7 +335,12 @@ std::string LogPanel::FooterText() const {
 }
 
 void LogPanel::EnsureChrome() {
+    if (chrome && themeStamp.Outdated()) {
+        delete chrome;
+        chrome = nullptr;
+    }
     if (chrome) return;
+    themeStamp.Mark();
     const UIPalette& theme = UITheme::Get();
 
     chrome = new Widget();
@@ -365,7 +370,7 @@ void LogPanel::EnsureChrome() {
 
     searchField = new TextElement();
     searchField->editable = true;
-    searchField->text = "";
+    searchField->text = search;
     searchField->fontSize = 12.0f;
     searchField->placeholder = "Search...";
     searchField->backgroundColor = theme.fieldBg;

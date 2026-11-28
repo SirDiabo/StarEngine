@@ -122,6 +122,7 @@ public:
 
 private:
     void RebuildRows();
+    unsigned long long ColorSignature() const;
     void RefreshValues();
     void PollDropdown();
 
@@ -131,6 +132,7 @@ private:
 
     VerticalBoxElement* root = nullptr;
     std::vector<PropertyRow> rows;
+    unsigned long long builtColorSignature = 0;
 
     struct RowWidgets {
         std::string id;

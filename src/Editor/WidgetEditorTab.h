@@ -1,4 +1,5 @@
 #pragma once
+#include "UITheme.h"
 #include "Editor/EditorTab.h"
 #include "Editor/DockArea.h"
 #include <string>
@@ -72,4 +73,5 @@ private:
     bool inGraphMode = false;
 
     Widget* topBarChrome = nullptr;
+    UITheme::Stamp themeStamp;
 };

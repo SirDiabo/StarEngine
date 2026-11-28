@@ -1,4 +1,5 @@
 #pragma once
+#include "UITheme.h"
 #include "Core/Panel.h"
 #include "ChoicePopup.h"
 #include "ConfirmPopup.h"
@@ -98,6 +99,7 @@ private:
     int selectionActive = -1;
 
     Widget* chrome = nullptr;
+    UITheme::Stamp themeStamp;
     WidgetElement* chromeRoot = nullptr;
     WidgetElement* clearButton = nullptr;
     WidgetElement* copyButton = nullptr;

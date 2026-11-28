@@ -24,6 +24,7 @@ WidgetPalettePanel::~WidgetPalettePanel() {
 void WidgetPalettePanel::BuildChrome() {
     delete chrome;
     chrome = new Widget();
+    themeStamp.Mark();
 
     const UIPalette& theme = UITheme::Get();
 
@@ -63,7 +64,7 @@ void WidgetPalettePanel::BuildChrome() {
 }
 
 void WidgetPalettePanel::Render() {
-    if (!chrome) BuildChrome();
+    if (!chrome || themeStamp.Outdated()) BuildChrome();
 
     VerticalBoxElement* root = static_cast<VerticalBoxElement*>(chrome->rootElement);
     root->size = { bounds.width, bounds.height };

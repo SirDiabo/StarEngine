@@ -1,4 +1,5 @@
 #pragma once
+#include "UITheme.h"
 #include "Core/Panel.h"
 #include "Core/Module.h"
 #include "Core/ModuleImporter.h"
@@ -61,6 +62,7 @@ private:
     bool rebuildRunning = false;
 
     Widget* listChrome = nullptr;
+    UITheme::Stamp themeStamp;
     size_t builtListCount = (size_t)-1;
 
     Widget* controlsChrome = nullptr;

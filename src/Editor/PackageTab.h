@@ -1,4 +1,5 @@
 #pragma once
+#include "UITheme.h"
 #include "EditorTab.h"
 #include "ChoicePopup.h"
 #include "ConfirmPopup.h"
@@ -44,6 +45,7 @@ private:
     PackageFormat format = PackageFormat::SingleFile;
     std::string outputDir;
     Widget* outputChrome = nullptr;
+    UITheme::Stamp themeStamp;
     TextElement* outputField = nullptr;
 
     ChoicePopup platformPopup;

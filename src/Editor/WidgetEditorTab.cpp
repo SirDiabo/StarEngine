@@ -336,6 +336,7 @@ bool WidgetEditorTab::ApplyGraphLayout() {
 void WidgetEditorTab::BuildTopBarChrome() {
     delete topBarChrome;
     topBarChrome = new Widget();
+    themeStamp.Mark();
     const UIPalette& theme = UITheme::Get();
 
     auto* root = new WidgetElement();
@@ -399,6 +400,7 @@ void WidgetEditorTab::BuildTopBarChrome() {
 }
 
 void WidgetEditorTab::Render(float x, float y, float width, float height) {
+    if (topBarChrome && themeStamp.Outdated()) BuildTopBarChrome();
     const float toolbarH = 32.0f;
     Rectangle toolbarRect = { x, y, width, toolbarH };
 

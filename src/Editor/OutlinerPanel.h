@@ -1,4 +1,5 @@
 #pragma once
+#include "UITheme.h"
 #include "Core/Panel.h"
 #include "Runtime/StarMap.h"
 
@@ -17,5 +18,6 @@ public:
 
 private:
     Widget* chrome = nullptr;
+    UITheme::Stamp themeStamp;
     SearchListElement* list = nullptr;
 };

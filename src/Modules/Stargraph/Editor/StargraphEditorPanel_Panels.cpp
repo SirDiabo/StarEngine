@@ -275,7 +275,14 @@ void StargraphEditorPanel::RenderLeftPanel(Rectangle panel) {
     DrawRectangleLinesEx(panel, 1, theme.panelBorder);
     leftPanelBounds = panel;
 
-    if (!leftChrome) BuildLeftPanelChrome();
+    if (leftChrome && leftThemeStamp.Outdated()) {
+        delete leftChrome;
+        leftChrome = nullptr;
+    }
+    if (!leftChrome) {
+        BuildLeftPanelChrome();
+        leftThemeStamp.Mark();
+    }
 
     auto styleList = [&](TreeListElement* list, int count) {
         list->backgroundColor = { 0, 0, 0, 0 };
