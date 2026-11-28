@@ -233,6 +233,8 @@ void ImportDetailsPanel::ApplyPanelTheme() {
     panel->checkBoxColor = theme.fieldBg;
     panel->checkBoxHoveredColor = theme.surfaceHover;
     panel->checkBoxBorderColor = theme.fieldBorder;
+    panel->fieldTextColor = theme.textPrimary;
+    panel->buttonTextColor = theme.buttonText;
     panel->checkBoxCheckColor = theme.accent;
 }
 

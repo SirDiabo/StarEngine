@@ -133,6 +133,8 @@ void ImportOptionsDialog::Render() {
     panel->checkBoxColor = theme.fieldBg;
     panel->checkBoxHoveredColor = theme.surfaceHover;
     panel->checkBoxBorderColor = theme.fieldBorder;
+    panel->fieldTextColor = theme.textPrimary;
+    panel->buttonTextColor = theme.buttonText;
     panel->checkBoxCheckColor = theme.accent;
 
     std::vector<PropertyRow> rows = BuildRows();

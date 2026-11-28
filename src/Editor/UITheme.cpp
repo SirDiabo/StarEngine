@@ -407,46 +407,6 @@ static UIPalette MakeLavenderPalette() {
     return p;
 }
 
-static UIPalette MakeDaisyPalette() {
-    UIPalette p;
-    p.windowBg = {250, 250, 240, 255};
-    p.panelBg = {255, 255, 250, 255};
-    p.panelBorder = {225, 220, 170, 255};
-
-    p.tabBar = {245, 240, 195, 255};
-    p.tabText = {60, 58, 30, 255};
-
-    p.surfaceHover = {240, 235, 190, 255};
-    p.surfaceSelected = {250, 225, 90, 255};
-
-    p.splitter = {230, 226, 185, 255};
-    p.splitterHover = {235, 195, 30, 255};
-
-    p.dropZone = {235, 195, 30, 60};
-    p.dropBorder = {210, 170, 15, 200};
-
-    p.buttonBg = {252, 250, 230, 255};
-    p.buttonHover = {245, 240, 200, 255};
-    p.buttonPressed = {245, 215, 80, 255};
-    p.buttonBorder = {218, 212, 165, 255};
-    p.buttonText = {55, 52, 25, 255};
-    p.buttonDisabledText = {165, 160, 120, 255};
-
-    p.fieldBg = {255, 255, 245, 255};
-    p.fieldBorder = {222, 216, 165, 255};
-
-    p.textPrimary = {50, 48, 22, 255};
-    p.textSecondary = {125, 118, 65, 255};
-    p.sectionHeader = {170, 140, 10, 255};
-
-    p.accent = {235, 195, 30, 255};
-    p.danger = {195, 75, 65, 255};
-    p.dangerBg = {178, 65, 55, 255};
-    p.success = {90, 150, 65, 255};
-    p.successBg = {72, 130, 50, 255};
-    return p;
-}
-
 static UIPalette MakeMintPalette() {
     UIPalette p;
     p.windowBg = {238, 248, 240, 255};
@@ -527,46 +487,6 @@ static UIPalette MakeCottonCandyPalette() {
     return p;
 }
 
-static UIPalette MakeBlueberryPalette() {
-    UIPalette p;
-    p.windowBg = {16, 18, 32, 255};
-    p.panelBg = {26, 29, 48, 255};
-    p.panelBorder = {52, 56, 88, 255};
-
-    p.tabBar = {21, 24, 40, 255};
-    p.tabText = {200, 202, 225, 255};
-
-    p.surfaceHover = {36, 40, 62, 255};
-    p.surfaceSelected = {55, 62, 115, 255};
-
-    p.splitter = {18, 20, 34, 255};
-    p.splitterHover = {100, 110, 220, 255};
-
-    p.dropZone = {100, 110, 220, 80};
-    p.dropBorder = {130, 140, 240, 200};
-
-    p.buttonBg = {33, 36, 58, 255};
-    p.buttonHover = {44, 48, 74, 255};
-    p.buttonPressed = {75, 82, 145, 255};
-    p.buttonBorder = {60, 64, 98, 255};
-    p.buttonText = {220, 222, 238, 255};
-    p.buttonDisabledText = {100, 104, 130, 255};
-
-    p.fieldBg = {24, 27, 45, 255};
-    p.fieldBorder = {52, 56, 88, 255};
-
-    p.textPrimary = {222, 224, 240, 255};
-    p.textSecondary = {140, 145, 180, 255};
-    p.sectionHeader = {150, 165, 235, 255};
-
-    p.accent = {110, 125, 235, 255};
-    p.danger = {205, 80, 95, 255};
-    p.dangerBg = {170, 62, 75, 255};
-    p.success = {70, 175, 135, 255};
-    p.successBg = {52, 140, 105, 255};
-    return p;
-}
-
 static UIPalette MakePlumPalette() {
     UIPalette p;
     p.windowBg = {24, 16, 24, 255};
@@ -607,43 +527,323 @@ static UIPalette MakePlumPalette() {
     return p;
 }
 
-static UIPalette MakeCocoaPalette() {
+static UIPalette MakeHighContrastPalette() {
     UIPalette p;
-    p.windowBg = {24, 19, 16, 255};
-    p.panelBg = {37, 30, 25, 255};
-    p.panelBorder = {68, 55, 45, 255};
+    p.windowBg = {0, 0, 0, 255};
+    p.panelBg = {8, 8, 8, 255};
+    p.panelBorder = {190, 190, 190, 255};
 
-    p.tabBar = {31, 25, 21, 255};
-    p.tabText = {215, 200, 188, 255};
+    p.tabBar = {7, 7, 7, 255};
+    p.tabText = {225, 225, 225, 255};
 
-    p.surfaceHover = {48, 39, 32, 255};
-    p.surfaceSelected = {100, 70, 45, 255};
+    p.surfaceHover = {40, 40, 40, 255};
+    p.surfaceSelected = {90, 78, 0, 255};
 
-    p.splitter = {26, 21, 17, 255};
-    p.splitterHover = {215, 140, 60, 255};
+    p.splitter = {3, 3, 3, 255};
+    p.splitterHover = {255, 221, 0, 255};
 
-    p.dropZone = {215, 140, 60, 80};
-    p.dropBorder = {235, 165, 90, 200};
+    p.dropZone = {255, 221, 0, 80};
+    p.dropBorder = {255, 221, 0, 200};
 
-    p.buttonBg = {45, 36, 30, 255};
-    p.buttonHover = {57, 46, 38, 255};
-    p.buttonPressed = {150, 100, 55, 255};
-    p.buttonBorder = {76, 62, 51, 255};
-    p.buttonText = {224, 210, 198, 255};
-    p.buttonDisabledText = {112, 98, 88, 255};
+    p.buttonBg = {23, 23, 23, 255};
+    p.buttonHover = {38, 38, 38, 255};
+    p.buttonPressed = {130, 112, 0, 255};
+    p.buttonBorder = {230, 230, 230, 255};
+    p.buttonText = {255, 255, 255, 255};
+    p.buttonDisabledText = {140, 140, 140, 255};
 
-    p.fieldBg = {35, 28, 23, 255};
-    p.fieldBorder = {68, 55, 45, 255};
+    p.fieldBg = {8, 8, 8, 255};
+    p.fieldBorder = {230, 230, 230, 255};
 
-    p.textPrimary = {224, 210, 198, 255};
-    p.textSecondary = {158, 140, 122, 255};
-    p.sectionHeader = {225, 150, 80, 255};
+    p.textPrimary = {255, 255, 255, 255};
+    p.textSecondary = {205, 205, 205, 255};
+    p.sectionHeader = {255, 235, 110, 255};
 
-    p.accent = {210, 135, 60, 255};
-    p.danger = {205, 80, 68, 255};
-    p.dangerBg = {170, 65, 55, 255};
-    p.success = {120, 165, 80, 255};
-    p.successBg = {95, 138, 62, 255};
+    p.accent = {255, 221, 0, 255};
+    p.danger = {255, 95, 95, 255};
+    p.dangerBg = {190, 50, 50, 255};
+    p.success = {70, 225, 110, 255};
+    p.successBg = {30, 150, 70, 255};
+    return p;
+}
+
+static UIPalette MakeTerminalPalette() {
+    UIPalette p;
+    p.windowBg = {0, 0, 0, 255};
+    p.panelBg = {5, 9, 5, 255};
+    p.panelBorder = {30, 70, 35, 255};
+
+    p.tabBar = {4, 7, 4, 255};
+    p.tabText = {133, 212, 141, 255};
+
+    p.surfaceHover = {12, 30, 14, 255};
+    p.surfaceSelected = {16, 66, 24, 255};
+
+    p.splitter = {2, 4, 2, 255};
+    p.splitterHover = {60, 255, 100, 255};
+
+    p.dropZone = {60, 255, 100, 80};
+    p.dropBorder = {60, 255, 100, 200};
+
+    p.buttonBg = {20, 24, 20, 255};
+    p.buttonHover = {35, 39, 35, 255};
+    p.buttonPressed = {24, 96, 36, 255};
+    p.buttonBorder = {65, 68, 65, 255};
+    p.buttonText = {150, 240, 160, 255};
+    p.buttonDisabledText = {69, 106, 73, 255};
+
+    p.fieldBg = {5, 9, 5, 255};
+    p.fieldBorder = {30, 70, 35, 255};
+
+    p.textPrimary = {150, 240, 160, 255};
+    p.textSecondary = {70, 160, 85, 255};
+    p.sectionHeader = {130, 255, 150, 255};
+
+    p.accent = {60, 255, 100, 255};
+    p.danger = {235, 75, 60, 255};
+    p.dangerBg = {170, 50, 40, 255};
+    p.success = {60, 230, 90, 255};
+    p.successBg = {30, 150, 55, 255};
+    return p;
+}
+
+static UIPalette MakeEmberPalette() {
+    UIPalette p;
+    p.windowBg = {14, 7, 11, 255};
+    p.panelBg = {36, 19, 25, 255};
+    p.panelBorder = {86, 48, 60, 255};
+
+    p.tabBar = {30, 16, 20, 255};
+    p.tabText = {214, 199, 204, 255};
+
+    p.surfaceHover = {52, 28, 36, 255};
+    p.surfaceSelected = {98, 30, 48, 255};
+
+    p.splitter = {23, 12, 17, 255};
+    p.splitterHover = {240, 62, 88, 255};
+
+    p.dropZone = {240, 62, 88, 80};
+    p.dropBorder = {240, 62, 88, 200};
+
+    p.buttonBg = {49, 33, 39, 255};
+    p.buttonHover = {62, 47, 53, 255};
+    p.buttonPressed = {134, 38, 62, 255};
+    p.buttonBorder = {89, 76, 80, 255};
+    p.buttonText = {238, 224, 228, 255};
+    p.buttonDisabledText = {121, 106, 111, 255};
+
+    p.fieldBg = {36, 19, 25, 255};
+    p.fieldBorder = {86, 48, 60, 255};
+
+    p.textPrimary = {238, 224, 228, 255};
+    p.textSecondary = {176, 142, 152, 255};
+    p.sectionHeader = {250, 150, 168, 255};
+
+    p.accent = {240, 62, 88, 255};
+    p.danger = {190, 70, 70, 255};
+    p.dangerBg = {162, 60, 60, 255};
+    p.success = {40, 160, 75, 255};
+    p.successBg = {34, 136, 64, 255};
+    return p;
+}
+
+static UIPalette MakeCyberPalette() {
+    UIPalette p;
+    p.windowBg = {5, 7, 16, 255};
+    p.panelBg = {13, 16, 30, 255};
+    p.panelBorder = {40, 52, 92, 255};
+
+    p.tabBar = {11, 13, 25, 255};
+    p.tabText = {190, 210, 228, 255};
+
+    p.surfaceHover = {24, 28, 52, 255};
+    p.surfaceSelected = {66, 26, 84, 255};
+
+    p.splitter = {8, 11, 22, 255};
+    p.splitterHover = {255, 60, 200, 255};
+
+    p.dropZone = {0, 232, 255, 80};
+    p.dropBorder = {0, 232, 255, 200};
+
+    p.buttonBg = {28, 30, 44, 255};
+    p.buttonHover = {42, 45, 57, 255};
+    p.buttonPressed = {96, 34, 120, 255};
+    p.buttonBorder = {71, 73, 84, 255};
+    p.buttonText = {214, 236, 255, 255};
+    p.buttonDisabledText = {99, 108, 124, 255};
+
+    p.fieldBg = {13, 16, 30, 255};
+    p.fieldBorder = {40, 52, 92, 255};
+
+    p.textPrimary = {214, 236, 255, 255};
+    p.textSecondary = {124, 154, 190, 255};
+    p.sectionHeader = {255, 100, 215, 255};
+
+    p.accent = {0, 232, 255, 255};
+    p.danger = {190, 70, 70, 255};
+    p.dangerBg = {162, 60, 60, 255};
+    p.success = {30, 215, 140, 255};
+    p.successBg = {18, 150, 100, 255};
+    return p;
+}
+
+static UIPalette MakeVaporwavePalette() {
+    UIPalette p;
+    p.windowBg = {24, 10, 42, 255};
+    p.panelBg = {40, 20, 64, 255};
+    p.panelBorder = {88, 56, 128, 255};
+
+    p.tabBar = {33, 16, 52, 255};
+    p.tabText = {221, 203, 232, 255};
+
+    p.surfaceHover = {56, 30, 86, 255};
+    p.surfaceSelected = {92, 44, 128, 255};
+
+    p.splitter = {30, 14, 51, 255};
+    p.splitterHover = {255, 113, 206, 255};
+
+    p.dropZone = {255, 113, 206, 80};
+    p.dropBorder = {255, 113, 206, 200};
+
+    p.buttonBg = {53, 34, 75, 255};
+    p.buttonHover = {66, 48, 87, 255};
+    p.buttonPressed = {128, 60, 150, 255};
+    p.buttonBorder = {92, 76, 110, 255};
+    p.buttonText = {246, 228, 255, 255};
+    p.buttonDisabledText = {126, 108, 143, 255};
+
+    p.fieldBg = {40, 20, 64, 255};
+    p.fieldBorder = {88, 56, 128, 255};
+
+    p.textPrimary = {246, 228, 255, 255};
+    p.textSecondary = {178, 148, 208, 255};
+    p.sectionHeader = {1, 205, 254, 255};
+
+    p.accent = {255, 113, 206, 255};
+    p.danger = {190, 70, 70, 255};
+    p.dangerBg = {162, 60, 60, 255};
+    p.success = {5, 220, 170, 255};
+    p.successBg = {5, 160, 125, 255};
+    return p;
+}
+
+static UIPalette MakeFrutigerAeroPalette() {
+    UIPalette p;
+    p.windowBg = {206, 232, 246, 255};
+    p.panelBg = {238, 248, 255, 255};
+    p.panelBorder = {150, 196, 220, 255};
+
+    p.tabBar = {190, 222, 240, 255};
+    p.tabText = {8, 34, 62, 255};
+
+    p.surfaceHover = {214, 238, 250, 255};
+    p.surfaceSelected = {168, 224, 242, 255};
+
+    p.splitter = {217, 226, 232, 255};
+    p.splitterHover = {0, 138, 176, 255};
+
+    p.dropZone = {0, 138, 176, 60};
+    p.dropBorder = {0, 138, 176, 200};
+
+    p.buttonBg = {222, 241, 252, 255};
+    p.buttonHover = {202, 231, 248, 255};
+    p.buttonPressed = {120, 205, 232, 255};
+    p.buttonBorder = {140, 190, 216, 255};
+    p.buttonText = {14, 46, 78, 255};
+    p.buttonDisabledText = {143, 167, 186, 255};
+
+    p.fieldBg = {250, 253, 255, 255};
+    p.fieldBorder = {150, 196, 220, 255};
+
+    p.textPrimary = {14, 46, 78, 255};
+    p.textSecondary = {70, 108, 134, 255};
+    p.sectionHeader = {0, 92, 130, 255};
+
+    p.accent = {0, 138, 176, 255};
+    p.danger = {195, 70, 70, 255};
+    p.dangerBg = {166, 60, 60, 255};
+    p.success = {30, 150, 100, 255};
+    p.successBg = {20, 125, 80, 255};
+    return p;
+}
+
+static UIPalette MakeDarkAcademiaPalette() {
+    UIPalette p;
+    p.windowBg = {27, 20, 14, 255};
+    p.panelBg = {50, 38, 27, 255};
+    p.panelBorder = {92, 74, 52, 255};
+
+    p.tabBar = {41, 31, 22, 255};
+    p.tabText = {210, 198, 176, 255};
+
+    p.surfaceHover = {62, 48, 34, 255};
+    p.surfaceSelected = {92, 66, 34, 255};
+
+    p.splitter = {36, 27, 19, 255};
+    p.splitterHover = {206, 166, 80, 255};
+
+    p.dropZone = {206, 166, 80, 80};
+    p.dropBorder = {206, 166, 80, 200};
+
+    p.buttonBg = {62, 51, 41, 255};
+    p.buttonHover = {75, 64, 54, 255};
+    p.buttonPressed = {124, 90, 42, 255};
+    p.buttonBorder = {99, 90, 82, 255};
+    p.buttonText = {232, 220, 196, 255};
+    p.buttonDisabledText = {127, 115, 100, 255};
+
+    p.fieldBg = {50, 38, 27, 255};
+    p.fieldBorder = {92, 74, 52, 255};
+
+    p.textPrimary = {232, 220, 196, 255};
+    p.textSecondary = {176, 156, 126, 255};
+    p.sectionHeader = {226, 196, 120, 255};
+
+    p.accent = {206, 166, 80, 255};
+    p.danger = {176, 56, 62, 255};
+    p.dangerBg = {140, 42, 48, 255};
+    p.success = {100, 150, 80, 255};
+    p.successBg = {78, 120, 60, 255};
+    return p;
+}
+
+static UIPalette MakePaperPalette() {
+    UIPalette p;
+    p.windowBg = {236, 234, 228, 255};
+    p.panelBg = {250, 249, 245, 255};
+    p.panelBorder = {200, 198, 190, 255};
+
+    p.tabBar = {235, 234, 230, 255};
+    p.tabText = {53, 53, 54, 255};
+
+    p.surfaceHover = {238, 238, 233, 255};
+    p.surfaceSelected = {214, 213, 206, 255};
+
+    p.splitter = {228, 227, 223, 255};
+    p.splitterHover = {62, 62, 68, 255};
+
+    p.dropZone = {62, 62, 68, 60};
+    p.dropBorder = {62, 62, 68, 200};
+
+    p.buttonBg = {240, 239, 234, 255};
+    p.buttonHover = {228, 227, 221, 255};
+    p.buttonPressed = {190, 189, 181, 255};
+    p.buttonBorder = {195, 194, 191, 255};
+    p.buttonText = {26, 26, 28, 255};
+    p.buttonDisabledText = {159, 158, 156, 255};
+
+    p.fieldBg = {255, 255, 253, 255};
+    p.fieldBorder = {200, 198, 190, 255};
+
+    p.textPrimary = {26, 26, 28, 255};
+    p.textSecondary = {98, 98, 104, 255};
+    p.sectionHeader = {20, 20, 22, 255};
+
+    p.accent = {62, 62, 68, 255};
+    p.danger = {195, 70, 70, 255};
+    p.dangerBg = {166, 60, 60, 255};
+    p.success = {50, 140, 80, 255};
+    p.successBg = {42, 119, 68, 255};
     return p;
 }
 
@@ -663,12 +863,17 @@ static const ThemePreset kPresets[] = {
     {"Sunset", MakeSunsetPalette},
     {"Honey", MakeHoneyPalette},
     {"Lavender", MakeLavenderPalette},
-    {"Daisy", MakeDaisyPalette},
     {"Mint", MakeMintPalette},
     {"Cotton Candy", MakeCottonCandyPalette},
-    {"Blueberry", MakeBlueberryPalette},
     {"Plum", MakePlumPalette},
-    {"Cocoa", MakeCocoaPalette},
+    {"High Contrast", MakeHighContrastPalette},
+    {"Terminal", MakeTerminalPalette},
+    {"Ember", MakeEmberPalette},
+    {"Cyber", MakeCyberPalette},
+    {"Vaporwave", MakeVaporwavePalette},
+    {"Frutiger Aero", MakeFrutigerAeroPalette},
+    {"Dark Academia", MakeDarkAcademiaPalette},
+    {"Paper", MakePaperPalette},
 };
 static const int kPresetCount = sizeof(kPresets) / sizeof(kPresets[0]);
 
@@ -800,16 +1005,12 @@ bool HasOverride(int fieldIndex) {
 
 void Save() {
     std::unordered_map<std::string, std::string> data;
-    if (g_presetIndex >= 0) {
-        data["preset"] = kPresets[g_presetIndex].name;
-    } else {
-        data["preset"] = "Custom";
-        for (int i = 0; i < kFieldCount; i++) {
-            Color c = g_basePalette.*(kFields[i].member);
-            char hex[9];
-            snprintf(hex, sizeof(hex), "%02X%02X%02X%02X", c.r, c.g, c.b, c.a);
-            data[std::string("base:") + kFields[i].name] = hex;
-        }
+    data["preset"] = g_presetIndex >= 0 ? kPresets[g_presetIndex].name : "Custom";
+    for (int i = 0; i < kFieldCount; i++) {
+        Color c = g_basePalette.*(kFields[i].member);
+        char hex[9];
+        snprintf(hex, sizeof(hex), "%02X%02X%02X%02X", c.r, c.g, c.b, c.a);
+        data[std::string("base:") + kFields[i].name] = hex;
     }
     for (int i = 0; i < kFieldCount; i++) {
         if (!g_hasOverride[i]) continue;
@@ -825,27 +1026,45 @@ void Load() {
     std::unordered_map<std::string, std::string> data;
     if (!LayoutSerializer::Load(GetThemeConfigPath(), data)) return;
 
+    auto readBase = [&](UIPalette& out) {
+        bool any = false;
+        for (int i = 0; i < kFieldCount; i++) {
+            auto it = data.find(std::string("base:") + kFields[i].name);
+            if (it == data.end() || it->second.size() < 8) continue;
+            unsigned long v = strtoul(it->second.c_str(), nullptr, 16);
+            Color c = {(unsigned char)((v >> 24) & 0xFF), (unsigned char)((v >> 16) & 0xFF),
+                       (unsigned char)((v >> 8) & 0xFF), (unsigned char)(v & 0xFF)};
+            out.*(kFields[i].member) = c;
+            any = true;
+        }
+        return any;
+    };
+
     auto presetIt = data.find("preset");
     if (presetIt != data.end()) {
-        if (presetIt->second == "Custom") {
-            g_presetIndex = -1;
-            UIPalette custom = MakeDarkPalette();
-            for (int i = 0; i < kFieldCount; i++) {
-                auto it = data.find(std::string("base:") + kFields[i].name);
-                if (it == data.end() || it->second.size() < 8) continue;
-                unsigned long v = strtoul(it->second.c_str(), nullptr, 16);
-                Color c = {(unsigned char)((v >> 24) & 0xFF), (unsigned char)((v >> 16) & 0xFF),
-                           (unsigned char)((v >> 8) & 0xFF), (unsigned char)(v & 0xFF)};
-                custom.*(kFields[i].member) = c;
-            }
-            g_basePalette = custom;
-        } else {
+        int found = -1;
+        if (presetIt->second != "Custom") {
             for (int i = 0; i < kPresetCount; i++) {
-                if (presetIt->second == kPresets[i].name) {
-                    g_presetIndex = i;
-                    g_basePalette = kPresets[i].make();
-                    break;
-                }
+                if (presetIt->second == kPresets[i].name) { found = i; break; }
+            }
+        }
+        if (found >= 0) {
+            g_presetIndex = found;
+            g_basePalette = kPresets[found].make();
+        } else {
+            UIPalette custom = MakeDarkPalette();
+            bool haveColors = readBase(custom);
+            if (presetIt->second == "Custom") {
+                g_presetIndex = -1;
+                g_basePalette = custom;
+            } else if (haveColors) {
+                g_presetIndex = -1;
+                g_basePalette = custom;
+                TraceLog(LOG_WARNING, "UITheme: theme \"%s\" no longer exists, kept its colors as a custom theme", presetIt->second.c_str());
+            } else {
+                g_presetIndex = 0;
+                g_basePalette = kPresets[0].make();
+                TraceLog(LOG_WARNING, "UITheme: theme \"%s\" not found, using Dark", presetIt->second.c_str());
             }
         }
     }

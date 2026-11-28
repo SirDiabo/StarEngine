@@ -1665,6 +1665,7 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
                         pinEditChrome->SetRoot(root);
                         pinEditField = new TextElement();
                         pinEditField->editable = true;
+                        pinEditField->color = UITheme::Get().textPrimary;
                         pinEditField->fontSize = 11.0f;
                         pinEditField->backgroundColor = UITheme::Get().fieldBg;
                         pinEditField->borderColor = UITheme::Get().fieldBorder;
@@ -2548,6 +2549,7 @@ void StargraphEditorPanel::RenderNodeContextMenu() {
         nodeMenuChrome->SetRoot(root);
         nodeMenuSearchField = new TextElement();
         nodeMenuSearchField->editable = true;
+        nodeMenuSearchField->color = UITheme::Get().textPrimary;
         nodeMenuSearchField->fontSize = 12.0f;
         nodeMenuSearchField->backgroundColor = UITheme::Get().fieldBg;
         nodeMenuSearchField->borderColor = UITheme::Get().fieldBorder;

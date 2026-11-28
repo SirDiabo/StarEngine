@@ -107,6 +107,7 @@ void ProfilerPanel::EnsureWidgets() {
     chrome->SetRoot(root);
     lineCountField = new TextElement();
     lineCountField->editable = true;
+    lineCountField->color = UITheme::Get().textPrimary;
     lineCountField->numericOnly = true;
     lineCountField->fontSize = 12.0f;
     lineCountField->maxLength = 3;

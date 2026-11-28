@@ -34,6 +34,7 @@ ModuleSettingsResult Render(float x, float y, float width, int& activeField, boo
 
         sunCoverageField = new TextElement();
         sunCoverageField->editable = true;
+        sunCoverageField->color = UITheme::Get().textPrimary;
         sunCoverageField->numericOnly = true;
         sunCoverageField->fontSize = 12.0f;
         sunCoverageField->backgroundColor = theme.fieldBg;
@@ -46,6 +47,7 @@ ModuleSettingsResult Render(float x, float y, float width, int& activeField, boo
 
         shadowStrengthField = new TextElement();
         shadowStrengthField->editable = true;
+        shadowStrengthField->color = UITheme::Get().textPrimary;
         shadowStrengthField->numericOnly = true;
         shadowStrengthField->fontSize = 12.0f;
         shadowStrengthField->backgroundColor = theme.fieldBg;

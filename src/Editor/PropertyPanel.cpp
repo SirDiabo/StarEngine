@@ -247,7 +247,8 @@ void PropertyPanel::PollDropdown() {
 unsigned long long PropertyPanel::ColorSignature() const {
     const Color colors[] = {
         labelColor, headerColor, readOnlyColor, fieldBg, fieldBorder, fieldEditingBorder, buttonBg, buttonHover,
-        axisXColor, axisYColor, axisZColor, checkBoxColor, checkBoxHoveredColor, checkBoxBorderColor, checkBoxCheckColor
+        axisXColor, axisYColor, axisZColor, checkBoxColor, checkBoxHoveredColor, checkBoxBorderColor, checkBoxCheckColor,
+        fieldTextColor, buttonTextColor
     };
     unsigned long long hash = 1469598103934665603ULL;
     for (const Color& c : colors) {
@@ -294,6 +295,7 @@ void PropertyPanel::RebuildRows() {
         auto* lbl = new TextElement();
         lbl->text = row.trailingLabel;
         lbl->fontSize = 10.0f;
+        lbl->color = buttonTextColor;
         lbl->anchor = { 0.5f, 0.5f };
         lbl->pivot = { 0.5f, 0.5f };
         btn->AddChild(lbl);
@@ -333,6 +335,7 @@ void PropertyPanel::RebuildRows() {
             auto* label = new TextElement();
             label->text = row.label;
             label->fontSize = 11.0f;
+            label->color = buttonTextColor;
             label->anchor = { 0.5f, 0.5f };
             label->pivot = { 0.5f, 0.5f };
             btn->AddChild(label);
@@ -365,6 +368,7 @@ void PropertyPanel::RebuildRows() {
                     box->backgroundColor = fieldBg;
                     box->borderColor = fieldBorder;
                     box->editingBorderColor = fieldEditingBorder;
+                    box->color = fieldTextColor;
                     box->placeholder = cell.placeholder;
                     box->size = { cell.width, rowHeight };
                     box->onTextCommitted = [this, i, c](const std::string& text) {
@@ -393,6 +397,7 @@ void PropertyPanel::RebuildRows() {
                     };
                     auto* label = new TextElement();
                     label->fontSize = 11.0f;
+                    label->color = buttonTextColor;
                     label->anchor = { 0.5f, 0.5f };
                     label->pivot = { 0.5f, 0.5f };
                     btn->AddChild(label);
@@ -441,6 +446,7 @@ void PropertyPanel::RebuildRows() {
             colorBox->backgroundColor = fieldBg;
             colorBox->borderColor = fieldBorder;
             colorBox->editingBorderColor = fieldEditingBorder;
+            colorBox->color = fieldTextColor;
             colorBox->placeholder = row.colorHasAlpha ? "r,g,b,a or #RRGGBBAA" : "r,g,b or #RRGGBB";
             colorBox->size = { 0.0f, rowHeight };
             colorBox->onTextCommitted = [this, i](const std::string& text) {
@@ -498,6 +504,7 @@ void PropertyPanel::RebuildRows() {
                 box->backgroundColor = fieldBg;
                 box->borderColor = fieldBorder;
                 box->editingBorderColor = fieldEditingBorder;
+                box->color = fieldTextColor;
                 box->size = { 0.0f, rowHeight };
                 std::function<void(float, float, float)> setVec3 = row.setVec3;
                 int axisIndex = a;
@@ -568,6 +575,7 @@ void PropertyPanel::RebuildRows() {
                 box->backgroundColor = fieldBg;
                 box->borderColor = fieldBorder;
                 box->editingBorderColor = fieldEditingBorder;
+                box->color = fieldTextColor;
                 box->size = { 0.0f, rowHeight };
                 box->placeholder = row.placeholder;
                 std::function<void(const std::string&)> setString = row.setString;
@@ -620,6 +628,7 @@ void PropertyPanel::RebuildRows() {
                 box->backgroundColor = fieldBg;
                 box->borderColor = fieldBorder;
                 box->editingBorderColor = fieldEditingBorder;
+                box->color = fieldTextColor;
                 box->size = { 64.0f, rowHeight };
                 box->onTextChanged = [this, i](const std::string& text) {
                     if (i >= rows.size() || !rows[i].setFloat) return;
@@ -660,6 +669,7 @@ void PropertyPanel::RebuildRows() {
                 };
                 auto* value = new TextElement();
                 value->fontSize = 11.0f;
+                value->color = fieldTextColor;
                 value->anchor = { 0.0f, 0.5f };
                 value->pivot = { 0.0f, 0.5f };
                 value->offset = { 4.0f, 0.0f };
@@ -699,6 +709,7 @@ void PropertyPanel::RebuildRows() {
                 };
                 auto* value = new TextElement();
                 value->fontSize = 11.0f;
+                value->color = fieldTextColor;
                 value->anchor = { 0.0f, 0.5f };
                 value->pivot = { 0.0f, 0.5f };
                 value->offset = { 4.0f, 0.0f };
@@ -801,7 +812,7 @@ void PropertyPanel::RefreshValues() {
                         cw.button->defaultColor = cell.color.a > 0 ? cell.color : buttonBg;
                         if (cw.buttonLabel) {
                             cw.buttonLabel->text = cell.text;
-                            cw.buttonLabel->color = cell.textColor.a > 0 ? cell.textColor : Color{ 255, 255, 255, 255 };
+                            cw.buttonLabel->color = cell.textColor.a > 0 ? cell.textColor : buttonTextColor;
                         }
                     }
                 }

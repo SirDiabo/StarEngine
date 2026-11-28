@@ -74,6 +74,8 @@ void DetailsPanel::Render() {
     panelElement->checkBoxColor = theme.fieldBg;
     panelElement->checkBoxHoveredColor = theme.surfaceHover;
     panelElement->checkBoxBorderColor = theme.fieldBorder;
+    panelElement->fieldTextColor = theme.textPrimary;
+    panelElement->buttonTextColor = theme.buttonText;
     panelElement->checkBoxCheckColor = theme.accent;
     panelElement->SetProperties(rows);
 

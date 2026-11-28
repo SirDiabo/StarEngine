@@ -110,6 +110,8 @@ public:
     Color checkBoxHoveredColor{ 55, 55, 60, 255 };
     Color checkBoxBorderColor{ 90, 90, 95, 255 };
     Color checkBoxCheckColor{ 90, 140, 220, 255 };
+    Color fieldTextColor{ 220, 220, 225, 255 };
+    Color buttonTextColor{ 255, 255, 255, 255 };
     float rowHeight = 20.0f;
     float paddingX = 8.0f;
     float paddingTop = 4.0f;

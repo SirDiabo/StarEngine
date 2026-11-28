@@ -367,6 +367,7 @@ void ProjectSettingsTab::RenderRenderingCategory(Rectangle area) {
         renderScaleChrome->SetRoot(root);
         renderScaleField = new TextElement();
         renderScaleField->editable = true;
+        renderScaleField->color = UITheme::Get().textPrimary;
         renderScaleField->numericOnly = true;
         renderScaleField->fontSize = 12.0f;
         renderScaleField->backgroundColor = theme.fieldBg;
@@ -460,6 +461,7 @@ void ProjectSettingsTab::RenderSaveFilesCategory(Rectangle area) {
         newSaveNameChrome->SetRoot(root);
         newSaveNameField = new TextElement();
         newSaveNameField->editable = true;
+        newSaveNameField->color = UITheme::Get().textPrimary;
         newSaveNameField->fontSize = 12.0f;
         newSaveNameField->placeholder = "New save file name";
         newSaveNameField->backgroundColor = theme.fieldBg;
@@ -533,6 +535,7 @@ void ProjectSettingsTab::RenderAudioCategory(Rectangle area) {
         newBusChrome->SetRoot(root);
         newBusField = new TextElement();
         newBusField->editable = true;
+        newBusField->color = UITheme::Get().textPrimary;
         newBusField->fontSize = 12.0f;
         newBusField->placeholder = "New bus name";
         newBusField->backgroundColor = theme.fieldBg;
@@ -669,6 +672,7 @@ float ProjectSettingsTab::RenderAttenuationSection(float fx, float fy, float fw,
         attenuationChrome->SetRoot(root);
         newAttenuationField = new TextElement();
         newAttenuationField->editable = true;
+        newAttenuationField->color = UITheme::Get().textPrimary;
         newAttenuationField->fontSize = 12.0f;
         newAttenuationField->placeholder = "Name (optional)";
         newAttenuationField->backgroundColor = theme.fieldBg;
@@ -678,6 +682,7 @@ float ProjectSettingsTab::RenderAttenuationSection(float fx, float fy, float fw,
         root->AddChild(newAttenuationField);
         renameAttenuationField = new TextElement();
         renameAttenuationField->editable = true;
+        renameAttenuationField->color = UITheme::Get().textPrimary;
         renameAttenuationField->fontSize = 12.0f;
         renameAttenuationField->backgroundColor = theme.fieldBg;
         renameAttenuationField->borderColor = theme.fieldBorder;
@@ -871,6 +876,7 @@ float ProjectSettingsTab::RenderAudioEffectsSection(float fx, float fy, float fw
         effectsChrome->SetRoot(root);
         newEffectField = new TextElement();
         newEffectField->editable = true;
+        newEffectField->color = UITheme::Get().textPrimary;
         newEffectField->fontSize = 12.0f;
         newEffectField->placeholder = "Name (optional)";
         newEffectField->backgroundColor = theme.fieldBg;
@@ -880,6 +886,7 @@ float ProjectSettingsTab::RenderAudioEffectsSection(float fx, float fy, float fw
         root->AddChild(newEffectField);
         renameEffectField = new TextElement();
         renameEffectField->editable = true;
+        renameEffectField->color = UITheme::Get().textPrimary;
         renameEffectField->fontSize = 12.0f;
         renameEffectField->backgroundColor = theme.fieldBg;
         renameEffectField->borderColor = theme.fieldBorder;
@@ -1014,6 +1021,7 @@ void ProjectSettingsTab::RebuildLayerFields() {
     for (int index : layerFieldIndices) {
         auto* field = new TextElement();
         field->editable = true;
+        field->color = UITheme::Get().textPrimary;
         field->fontSize = 12.0f;
         field->backgroundColor = theme.fieldBg;
         field->borderColor = theme.fieldBorder;
@@ -1074,6 +1082,7 @@ void ProjectSettingsTab::RenderCollisionLayersCategory(Rectangle area) {
         newLayerChrome->SetRoot(root);
         newLayerField = new TextElement();
         newLayerField->editable = true;
+        newLayerField->color = UITheme::Get().textPrimary;
         newLayerField->fontSize = 12.0f;
         newLayerField->placeholder = "New layer name";
         newLayerField->backgroundColor = theme.fieldBg;
@@ -1139,6 +1148,7 @@ void ProjectSettingsTab::RebuildMigrationFields() {
         for (int col = 0; col < 3; col++) {
             auto* field = new TextElement();
             field->editable = true;
+            field->color = UITheme::Get().textPrimary;
             field->fontSize = 12.0f;
             field->placeholder = placeholders[col];
             field->backgroundColor = theme.fieldBg;

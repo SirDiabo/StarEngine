@@ -335,6 +335,7 @@ void PackageTab::Render(float x, float y, float width, float height) {
         outputChrome->SetRoot(root);
         outputField = new TextElement();
         outputField->editable = true;
+        outputField->color = UITheme::Get().textPrimary;
         outputField->fontSize = 12.0f;
         outputField->backgroundColor = theme.fieldBg;
         outputField->borderColor = theme.fieldBorder;
