@@ -14,6 +14,7 @@ public:
     void SetSession(WidgetEditorSession* s) { session = s; }
 
 private:
+    void DrawCheckerboard() const;
     WidgetElement* HitTest(WidgetElement* element, Vector2 point) const;
 
     WidgetEditorSession* session = nullptr;

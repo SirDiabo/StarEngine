@@ -72,6 +72,8 @@ private:
     bool externalDragFired = false;
     std::string renamingId;
     bool needsDeferredRebuild = false;
+    unsigned long long builtColorSignature = 0;
+    unsigned long long ColorSignature() const;
     std::string lastClickedId;
     float lastClickTime = -1.0f;
 };

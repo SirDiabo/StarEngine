@@ -44,9 +44,12 @@ void StargraphEditorPanel::BuildLeftPanelChrome() {
     leftRoot->childSpacing = 4.0f;
     leftChrome->SetRoot(leftRoot);
 
-    auto makeHeader = [](const char* label) {
+    const UIPalette& buildTheme = UITheme::Get();
+
+    auto makeHeader = [&buildTheme](const char* label) {
         auto* text = new TextElement();
         text->text = label;
+        text->color = buildTheme.sectionHeader;
         text->fontSize = 12.0f;
         text->anchor = { 0.0f, 0.5f };
         text->pivot = { 0.0f, 0.5f };
@@ -55,12 +58,17 @@ void StargraphEditorPanel::BuildLeftPanelChrome() {
         return text;
     };
 
-    auto makeButton = [](const char* label, std::function<void()> onClick) {
+    auto makeButton = [&buildTheme](const char* label, std::function<void()> onClick) {
         auto* btn = new ButtonElement();
         btn->size = { 0.0f, 18.0f };
+        btn->defaultColor = buildTheme.buttonBg;
+        btn->hoveredColor = buildTheme.buttonHover;
+        btn->pressedColor = buildTheme.buttonPressed;
+        btn->selectedColor = buildTheme.surfaceSelected;
         btn->onActivated = onClick;
         auto* text = new TextElement();
         text->text = label;
+        text->color = buildTheme.buttonText;
         text->fontSize = 11.0f;
         text->anchor = { 0.5f, 0.5f };
         text->pivot = { 0.5f, 0.5f };
@@ -308,8 +316,8 @@ void StargraphEditorPanel::RenderLeftPanel(Rectangle panel) {
         entry.isCurrent = (selectedFunctionIndex == (int)i);
         funcEntries.push_back(entry);
     }
-    funcList->SetEntries(funcEntries);
     styleList(funcList, (int)funcs.size());
+    funcList->SetEntries(funcEntries);
 
     std::vector<Variable>& vars = graph.GetVariables();
     std::vector<TreeListElement::Entry> varEntries;
@@ -322,8 +330,8 @@ void StargraphEditorPanel::RenderLeftPanel(Rectangle panel) {
         entry.isCurrent = (selectedVariableIndex == (int)i);
         varEntries.push_back(entry);
     }
-    varList->SetEntries(varEntries);
     styleList(varList, (int)vars.size());
+    varList->SetEntries(varEntries);
 
     bool hasOpenFunction = openFunctionIndex >= 0 && openFunctionIndex < (int)graph.GetFunctions().size();
     localVarSection->visible = hasOpenFunction;
@@ -342,8 +350,8 @@ void StargraphEditorPanel::RenderLeftPanel(Rectangle panel) {
             entry.isCurrent = (selectedLocalVariableIndex == (int)i);
             localEntries.push_back(entry);
         }
-        localVarList->SetEntries(localEntries);
         styleList(localVarList, (int)localVars.size());
+        localVarList->SetEntries(localEntries);
         localVarSection->size = { 0.0f, (float)localVars.size() * 19.0f + 50.0f };
     } else {
         localVarSection->size = { 0.0f, 0.0f };

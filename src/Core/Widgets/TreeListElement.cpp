@@ -32,10 +32,23 @@ TreeListElement::TreeListElement() {
     scrollEnabled = true;
 }
 
+unsigned long long TreeListElement::ColorSignature() const {
+    const Color colors[] = { rowColor, rowAltColor, rowHoveredColor, rowCurrentColor, rowCurrentTextColor, dropLineColor, dropIntoColor };
+    unsigned long long hash = 1469598103934665603ULL;
+    for (const Color& c : colors) {
+        const unsigned char bytes[4] = { c.r, c.g, c.b, c.a };
+        for (unsigned char byte : bytes) {
+            hash ^= byte;
+            hash *= 1099511628211ULL;
+        }
+    }
+    return hash;
+}
+
 void TreeListElement::SetEntries(std::vector<Entry> newEntries) {
     bool changed = !EntriesEqual(entries, newEntries);
     if (changed) entries = std::move(newEntries);
-    if (changed || needsDeferredRebuild) {
+    if (changed || needsDeferredRebuild || ColorSignature() != builtColorSignature) {
         needsDeferredRebuild = false;
         RebuildRows();
     }
@@ -141,6 +154,7 @@ void TreeListElement::AddRowRecursive(int entryIndex, int depth, int& visualInde
 }
 
 void TreeListElement::RebuildRows() {
+    builtColorSignature = ColorSignature();
     ClearChildren();
     rowInfos.clear();
 

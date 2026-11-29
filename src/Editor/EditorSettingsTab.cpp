@@ -1,245 +1,252 @@
 #include "EditorSettingsTab.h"
 #include "MenuBar.h"
+#include "SettingsWidgets.h"
 #include "UITheme.h"
-#include "Core/Widgets/WidgetInput.h"
 #include "NativeFileDialog.h"
 #include "Runtime/DebugDraw.h"
+#include "Core/Widgets/BoxElement.h"
+#include "Core/Widgets/GridElement.h"
+#include "Core/Widgets/TextElement.h"
+#include "Core/Widgets/VerticalBoxElement.h"
 #include "raylib.h"
-#include <string>
-#include <filesystem>
-#include <cstdlib>
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
 
-static bool ThemeOptionButton(Rectangle r, const char* label, bool active) {
-    const UIPalette& theme = UITheme::Get();
-    bool hovered = !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(GetMousePosition(), r);
+namespace {
 
-    DrawRectangleRec(r, active ? theme.surfaceSelected : (hovered ? theme.surfaceHover : theme.buttonBg));
-    DrawRectangleLinesEx(r, 1, active ? theme.accent : theme.buttonBorder);
-
-    int tw = MeasureText(label, 11);
-    DrawText(label, (int)(r.x + (r.width - tw) / 2.0f), (int)(r.y + (r.height - 11) / 2.0f), 11,
-             active ? theme.textPrimary : theme.textSecondary);
-
-    return hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-}
-
-static bool StyledButton(Rectangle r, const char* label) {
-    const UIPalette& theme = UITheme::Get();
-    bool hovered = !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(GetMousePosition(), r);
-    DrawRectangleRec(r, hovered ? theme.buttonHover : theme.buttonBg);
-    DrawRectangleLinesEx(r, 1, theme.buttonBorder);
-    int tw = MeasureText(label, 11);
-    DrawText(label, (int)(r.x + (r.width - tw) / 2.0f), (int)(r.y + (r.height - 11) / 2.0f), 11, theme.textPrimary);
-    return hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-}
-
-static bool ColorSwatchField(Rectangle r, const std::string& label, Color value) {
-    const UIPalette& theme = UITheme::Get();
-    float swatchSize = r.height - 4;
-    Rectangle swatch = {r.x + r.width - swatchSize - 2, r.y + 2, swatchSize, swatchSize};
-
-    DrawText(label.c_str(), (int)r.x + 2, (int)(r.y + (r.height - 11) / 2.0f), 11, theme.textSecondary);
-
-    DrawRectangleRec(swatch, value);
-    bool hovered = !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(GetMousePosition(), swatch);
-    DrawRectangleLinesEx(swatch, hovered ? 2 : 1, hovered ? theme.textPrimary : theme.fieldBorder);
-
-    return hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-}
-
-static std::string StarEngineDir() {
+std::string StarEngineDir() {
     return (std::filesystem::path(getenv("USERPROFILE") ? getenv("USERPROFILE") :
             (getenv("HOME") ? getenv("HOME") : ".")) / ".starengine").string();
+}
+
+void AddTitle(VerticalBoxElement* content, const char* title, const char* subtitle) {
+    const UIPalette& theme = UITheme::Get();
+
+    auto* titleText = new TextElement();
+    titleText->text = title;
+    titleText->fontSize = 14.0f;
+    titleText->color = theme.accent;
+    titleText->anchor = { 0.0f, 0.5f };
+    titleText->pivot = { 0.0f, 0.5f };
+    titleText->size = { 0.0f, 22.0f };
+    content->AddChild(titleText);
+
+    auto* subtitleText = new TextElement();
+    subtitleText->text = subtitle;
+    subtitleText->fontSize = 11.0f;
+    subtitleText->color = theme.textSecondary;
+    subtitleText->anchor = { 0.0f, 0.5f };
+    subtitleText->pivot = { 0.0f, 0.5f };
+    subtitleText->size = { 0.0f, 18.0f };
+    content->AddChild(subtitleText);
+}
+
+void AddSpacer(VerticalBoxElement* content, float height) {
+    auto* spacer = new WidgetElement();
+    spacer->size = { 0.0f, height };
+    content->AddChild(spacer);
+}
+
+SettingsButtonElement* MakeButton(const char* label, std::function<void()> onClick) {
+    const UIPalette& theme = UITheme::Get();
+    auto* button = new SettingsButtonElement();
+    button->size = { 0.0f, 0.0f };
+    button->label = label;
+    button->defaultColor = theme.buttonBg;
+    button->hoveredColor = theme.buttonHover;
+    button->pressedColor = theme.buttonPressed;
+    button->selectedColor = theme.surfaceSelected;
+    button->textColor = theme.buttonText;
+    button->borderColor = theme.buttonBorder;
+    button->accentColor = theme.accent;
+    button->onActivated = std::move(onClick);
+    return button;
+}
+
+void SizeGrid(GridElement* grid, int itemCount, float contentWidth, float minCellWidth, float rowHeight) {
+    const float spacing = grid->cellSpacing;
+    int columns = std::max(1, (int)std::floor((contentWidth + spacing) / (minCellWidth + spacing)));
+    columns = std::min(columns, std::max(1, itemCount));
+    int rows = (itemCount + columns - 1) / columns;
+    grid->columns = columns;
+    grid->columnWidth = std::max(0.0f, (contentWidth - spacing * (float)(columns - 1)) / (float)columns);
+    grid->rowHeight = rowHeight;
+    grid->size = { 0.0f, rows > 0 ? (float)rows * rowHeight + (float)(rows - 1) * spacing : 0.0f };
+}
+
 }
 
 void EditorSettingsTab::Initialize() {
     title     = "Editor Settings";
     permanent = false;
-    switcher.SetCategories({ "Style", "Debug" });
+    layout.SetCategories({ "Style", "Debug" });
+    layout.SetPageBuilder([this](int category, VerticalBoxElement* content) {
+        presetGrid = nullptr;
+        colorGrid = nullptr;
+        customButton = nullptr;
+        presetButtons.clear();
+        colorRows.clear();
+        collisionRow = nullptr;
+        traceRow = nullptr;
+        if (category == 0) BuildStylePage(content);
+        else if (category == 1) BuildDebugPage(content);
+    });
+    layout.SetPageUpdater([this](int category, float contentWidth) {
+        if (category == 0) UpdateStylePage(contentWidth);
+        else if (category == 1) UpdateDebugPage();
+    });
 }
 
 void EditorSettingsTab::Render(float x, float y, float width, float height) {
-    Rectangle content = switcher.Render({x, y, width, height});
+    layout.Render({ x, y, width, height });
+    PollColorPicker();
+}
 
-    switch (switcher.Selected()) {
-        case 0: RenderStyleCategory(content); break;
-        case 1: RenderDebugCategory(content); break;
-        default: break;
+void EditorSettingsTab::BuildStylePage(VerticalBoxElement* content) {
+    AddTitle(content, "Theme", "Editor color scheme. Custom imports a theme file; you can export your own below.");
+
+    presetGrid = new GridElement();
+    presetGrid->cellSpacing = 6.0f;
+    customButton = MakeButton("Custom", []() {
+        std::string path = NativeFileDialog::OpenFile("Import Theme", StarEngineDir(), "StarEngine Theme", "*.startheme");
+        if (!path.empty()) UITheme::ImportFromFile(path);
+    });
+    presetGrid->AddChild(customButton);
+    for (int i = 0; i < UITheme::PresetCount(); i++) {
+        SettingsButtonElement* button = MakeButton(UITheme::PresetName(i), [i]() { UITheme::SetPreset(i); });
+        presetGrid->AddChild(button);
+        presetButtons.push_back(button);
+    }
+    content->AddChild(presetGrid);
+
+    AddSpacer(content, 14.0f);
+    AddTitle(content, "Colors", "Individual overrides for the active preset. Click a swatch to edit; changed colors are marked with *.");
+
+    colorGrid = new GridElement();
+    colorGrid->cellSpacing = 4.0f;
+    const UIPalette& theme = UITheme::Get();
+    for (int i = 0; i < UITheme::FieldCount(); i++) {
+        auto* row = new ColorSwatchRowElement();
+        row->size = { 0.0f, 0.0f };
+        row->label = UITheme::Field(i).name;
+        row->defaultColor = theme.buttonBg;
+        row->hoveredColor = theme.surfaceHover;
+        row->pressedColor = theme.surfaceHover;
+        row->selectedColor = theme.surfaceHover;
+        row->labelColor = theme.textSecondary;
+        row->swatchBorder = theme.fieldBorder;
+        row->swatchBorderHovered = theme.textPrimary;
+        row->onActivated = [this, i, row]() {
+            if (colorPicker.IsOpen()) return;
+            Rectangle swatch = row->SwatchRect();
+            colorPicker.Open({ swatch.x + swatch.width, swatch.y }, UITheme::Get().*(UITheme::Field(i).member));
+            editingColorField = i;
+        };
+        colorGrid->AddChild(row);
+        colorRows.push_back(row);
+    }
+    content->AddChild(colorGrid);
+
+    AddSpacer(content, 6.0f);
+    auto* buttonRow = new BoxElement();
+    buttonRow->axis = BoxAxis::Horizontal;
+    buttonRow->childSpacing = 8.0f;
+    buttonRow->size = { 0.0f, 26.0f };
+
+    SettingsButtonElement* reset = MakeButton("Reset Colors", []() { UITheme::ClearAllOverrides(); });
+    reset->size = { 130.0f, 0.0f };
+    buttonRow->AddChild(reset);
+
+    SettingsButtonElement* exportButton = MakeButton("Export Theme...", []() {
+        std::string path = NativeFileDialog::SaveFile("Export Theme", StarEngineDir(), "my_theme.startheme", "StarEngine Theme", "*.startheme");
+        if (path.empty()) return;
+        if (path.size() < 10 || path.substr(path.size() - 10) != ".startheme") path += ".startheme";
+        UITheme::ExportToFile(path);
+    });
+    exportButton->size = { 150.0f, 0.0f };
+    buttonRow->AddChild(exportButton);
+    content->AddChild(buttonRow);
+    AddSpacer(content, 16.0f);
+}
+
+void EditorSettingsTab::BuildDebugPage(VerticalBoxElement* content) {
+    AddTitle(content, "Debug Lines", "Thickness in screen pixels for debug drawing in the viewport.");
+    AddSpacer(content, 6.0f);
+
+    auto makeRow = [content](const char* label, float* target) {
+        StepperRowElement* row = StepperRowElement::Create(label,
+            [target](float delta) {
+                float next = DebugDraw::ClampWidth(*target + delta);
+                if (next == *target) return;
+                *target = next;
+                DebugDraw::SaveSettings();
+            },
+            [target](const std::string& text) {
+                float next = DebugDraw::ClampWidth((float)atof(text.c_str()));
+                if (next != *target) {
+                    *target = next;
+                    DebugDraw::SaveSettings();
+                }
+            });
+        row->size = { 0.0f, 26.0f };
+        content->AddChild(row);
+        return row;
+    };
+    collisionRow = makeRow("Collision shape line width (px)", &DebugDraw::collisionShapeLineWidth);
+    traceRow = makeRow("Line trace line width (px)", &DebugDraw::lineTraceLineWidth);
+}
+
+void EditorSettingsTab::UpdateStylePage(float contentWidth) {
+    const UIPalette& theme = UITheme::Get();
+    if (!presetGrid || !colorGrid) return;
+
+    int active = UITheme::GetPresetIndex();
+    auto styleOption = [&](SettingsButtonElement* button, bool isActive) {
+        button->active = isActive;
+        button->defaultColor = isActive ? theme.surfaceSelected : theme.buttonBg;
+        button->selectedColor = isActive ? theme.surfaceSelected : theme.buttonHover;
+        button->textColor = isActive ? theme.textPrimary : theme.textSecondary;
+    };
+    styleOption(customButton, active == -1);
+    for (int i = 0; i < (int)presetButtons.size(); i++) styleOption(presetButtons[i], i == active);
+
+    SizeGrid(presetGrid, (int)presetButtons.size() + 1, contentWidth, 130.0f, 26.0f);
+    SizeGrid(colorGrid, (int)colorRows.size(), contentWidth, 300.0f, 26.0f);
+
+    for (int i = 0; i < (int)colorRows.size(); i++) {
+        const UIColorFieldInfo& field = UITheme::Field(i);
+        ColorSwatchRowElement* row = colorRows[i];
+        row->value = (colorPicker.IsOpen() && editingColorField == i) ? colorPicker.GetLiveColor() : theme.*(field.member);
+        row->label = std::string(field.name) + (UITheme::HasOverride(i) ? " *" : "");
     }
 }
 
-void EditorSettingsTab::RenderStyleCategory(Rectangle area) {
-    const UIPalette& theme = UITheme::Get();
+void EditorSettingsTab::UpdateDebugPage() {
+    auto show = [](StepperRowElement* row, float value) {
+        if (!row || !row->valueText || row->valueText->isEditing) return;
+        char text[24];
+        std::snprintf(text, sizeof(text), "%.0f", value);
+        row->valueText->text = text;
+    };
+    show(collisionRow, DebugDraw::collisionShapeLineWidth);
+    show(traceRow, DebugDraw::lineTraceLineWidth);
+}
 
-    float fx = area.x + 16;
-    float fy = area.y + 16;
-    float maxRowWidth = area.width - 32 > 800.0f ? 800.0f : area.width - 32;
-
-    DrawText("Theme", (int)fx, (int)fy, 14, theme.accent);
-    fy += 22;
-    DrawText("Editor color scheme.", (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 22;
-
-    int presetCount = UITheme::PresetCount();
-    int activePreset = UITheme::GetPresetIndex();
-    float btnX = fx;
-    float btnY = fy;
-    const float btnH = 24.0f;
-    const float btnPad = 14.0f;
-    const float btnGapX = 6.0f;
-    const float btnGapY = 6.0f;
-
-    Rectangle customBtn = {btnX, btnY, (float)MeasureText("Custom", 11) + btnPad * 2, btnH};
-    if (ThemeOptionButton(customBtn, "Custom", activePreset == -1)) {
-        std::string path = NativeFileDialog::OpenFile(
-            "Import Theme", StarEngineDir(), "StarEngine Theme", "*.startheme");
-        if (!path.empty()) UITheme::ImportFromFile(path);
-    }
-    btnX += customBtn.width + btnGapX;
-
-    for (int i = 0; i < presetCount; i++) {
-        const char* name = UITheme::PresetName(i);
-        float btnW = (float)MeasureText(name, 11) + btnPad * 2;
-        if (btnX + btnW > fx + maxRowWidth && btnX > fx) {
-            btnX = fx;
-            btnY += btnH + btnGapY;
-        }
-        Rectangle btn = {btnX, btnY, btnW, btnH};
-        if (ThemeOptionButton(btn, name, i == activePreset)) {
-            UITheme::SetPreset(i);
-        }
-        btnX += btnW + btnGapX;
-    }
-    fy = btnY + btnH + 14.0f;
-
-    int fieldCount = UITheme::FieldCount();
-
-    DrawText("Colors", (int)fx, (int)fy, 14, theme.accent);
-    Rectangle resetBtn = {fx + maxRowWidth - 90, fy - 3, 90, 20};
-    if (StyledButton(resetBtn, "Reset Colors")) {
-        UITheme::ClearAllOverrides();
-    }
-    fy += 22;
-    DrawText("Individual overrides for the active preset. Click a swatch to edit.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 20;
-
-    Rectangle listArea = {area.x, fy, area.width, area.y + area.height - fy - 42};
-    float rowH = 22.0f;
-    float rowWidth = area.width - 32 > 480.0f ? 480.0f : area.width - 32;
-    float contentHeight = fieldCount * rowH;
-
-    Vector2 mouse = GetMousePosition();
-    if (!WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(mouse, listArea)) {
-        colorListScroll -= GetMouseWheelMove() * 20.0f;
-    }
-    float maxScroll = contentHeight > listArea.height ? contentHeight - listArea.height : 0.0f;
-    if (colorListScroll < 0.0f) colorListScroll = 0.0f;
-    if (colorListScroll > maxScroll) colorListScroll = maxScroll;
-
-    BeginScissorMode((int)listArea.x, (int)listArea.y, (int)listArea.width, (int)listArea.height);
-    float y = listArea.y - colorListScroll;
-    for (int i = 0; i < fieldCount; i++) {
-        if (y + rowH >= listArea.y && y <= listArea.y + listArea.height) {
-            const UIColorFieldInfo& field = UITheme::Field(i);
-            Rectangle row = {fx, y, rowWidth, rowH - 2};
-
-            Color value;
-            if (colorPicker.IsOpen() && editingColorField == i) {
-                value = colorPicker.GetLiveColor();
-            } else {
-                value = theme.*(field.member);
-            }
-
-            std::string label = field.name;
-            if (UITheme::HasOverride(i)) label += " *";
-
-            if (ColorSwatchField(row, label, value) && !colorPicker.IsOpen()) {
-                colorPicker.Open({row.x + row.width, row.y}, value);
-                editingColorField = i;
-            }
-        }
-        y += rowH;
-    }
-    EndScissorMode();
-
-    Rectangle exportBtn = {fx, listArea.y + listArea.height + 8, rowWidth, 24};
-    if (StyledButton(exportBtn, "Export Theme...")) {
-        std::string path = NativeFileDialog::SaveFile(
-            "Export Theme", StarEngineDir(), "my_theme.startheme", "StarEngine Theme", "*.startheme");
-        if (!path.empty()) {
-            if (path.size() < 10 || path.substr(path.size() - 10) != ".startheme")
-                path += ".startheme";
-            UITheme::ExportToFile(path);
-        }
-    }
-
+void EditorSettingsTab::PollColorPicker() {
     if (colorPicker.IsOpen()) {
         Color result;
         bool confirmed = false;
         if (colorPicker.Render(result, confirmed)) {
-            if (confirmed && editingColorField >= 0) {
-                UITheme::SetOverride(editingColorField, result);
-            }
+            if (confirmed && editingColorField >= 0) UITheme::SetOverride(editingColorField, result);
             editingColorField = -1;
         }
     } else {
         editingColorField = -1;
     }
-}
-
-static bool LineWidthRow(float x, float y, float rowWidth, const char* label, float& value) {
-    const UIPalette& theme = UITheme::Get();
-    DrawText(label, (int)x, (int)(y + 6), 11, theme.textSecondary);
-
-    const float btnW = 24.0f;
-    const float btnH = 22.0f;
-    float right = x + rowWidth;
-    Rectangle plus = {right - btnW, y, btnW, btnH};
-    Rectangle valueBox = {plus.x - 56.0f - 4.0f, y, 56.0f, btnH};
-    Rectangle minus = {valueBox.x - btnW - 4.0f, y, btnW, btnH};
-
-    bool changed = false;
-    if (StyledButton(minus, "-")) {
-        float next = DebugDraw::ClampWidth(value - 1.0f);
-        changed = next != value;
-        value = next;
-    }
-
-    DrawRectangleRec(valueBox, theme.fieldBg);
-    DrawRectangleLinesEx(valueBox, 1, theme.fieldBorder);
-    char text[24];
-    snprintf(text, sizeof(text), "%.0f px", value);
-    int tw = MeasureText(text, 11);
-    DrawText(text, (int)(valueBox.x + (valueBox.width - tw) / 2.0f), (int)(valueBox.y + (valueBox.height - 11) / 2.0f), 11, theme.textPrimary);
-
-    if (StyledButton(plus, "+")) {
-        float next = DebugDraw::ClampWidth(value + 1.0f);
-        changed = changed || next != value;
-        value = next;
-    }
-    return changed;
-}
-
-void EditorSettingsTab::RenderDebugCategory(Rectangle area) {
-    const UIPalette& theme = UITheme::Get();
-
-    float fx = area.x + 16;
-    float fy = area.y + 16;
-    float rowWidth = area.width - 32 > 480.0f ? 480.0f : area.width - 32;
-
-    DrawText("Debug Lines", (int)fx, (int)fy, 14, theme.accent);
-    fy += 22;
-    DrawText("Thickness in screen pixels for debug drawing in the viewport.", (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 24;
-
-    bool changed = false;
-    changed |= LineWidthRow(fx, fy, rowWidth, "Collision Shape Line Width", DebugDraw::collisionShapeLineWidth);
-    fy += 30;
-    changed |= LineWidthRow(fx, fy, rowWidth, "Line Trace Line Width", DebugDraw::lineTraceLineWidth);
-
-    if (changed) DebugDraw::SaveSettings();
 }
 
 void EditorSettingsTab::BuildMenus(MenuBar* menuBar) {
