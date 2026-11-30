@@ -130,6 +130,7 @@ private:
         int count = 0;
         float minCell = 150.0f;
         float rowHeight = 22.0f;
+        float maxCell = 0.0f;
     };
     struct AudioTextBinding {
         DropdownFieldElement* field = nullptr;

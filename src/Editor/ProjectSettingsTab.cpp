@@ -238,22 +238,23 @@ void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
     const UIPalette& theme = UITheme::Get();
     SettingsUI::Heading(page, "General", "");
 
-    SettingsUI::Label(page, "Project Name");
     projectNameField = SettingsUI::MakeReadOnlyField();
-    SettingsUI::AddControl(page, projectNameField);
-    SettingsUI::Spacer(page, 10.0f);
+    SettingsUI::AddFormRow(page, "Project Name", projectNameField);
+    SettingsUI::Spacer(page, 8.0f);
 
-    SettingsUI::Label(page, "Game Icon");
     iconPreviewElement = new IconPreviewElement();
     iconPreviewElement->size = { 56.0f, 56.0f };
     iconPreviewElement->backgroundColor = theme.fieldBg;
     iconPreviewElement->borderColor = theme.fieldBorder;
-    page.content->AddChild(iconPreviewElement);
+    SettingsUI::AddFormRow(page, "Game Icon", iconPreviewElement, 56.0f, 56.0f);
 
     iconPathField = SettingsUI::MakeReadOnlyField();
-    SettingsUI::AddControl(page, iconPathField);
+    SettingsUI::AddFormRow(page, "", iconPathField);
 
-    SplitRowElement* buttons = SettingsUI::MakeRow(page, { 90.0f, 70.0f }, 22.0f);
+    SplitRowElement* buttons = new SplitRowElement();
+    buttons->widths = { 90.0f, 70.0f };
+    buttons->size = { 0.0f, 22.0f };
+    SettingsUI::AddFormRow(page, "", buttons, 170.0f);
     buttons->AddChild(SettingsUI::MakeButton("Browse...", [this]() {
         ProjectSettings& settings = Project::Get().GetSettings();
         const std::string projectRoot = Project::Get().GetRootPath();
@@ -284,9 +285,9 @@ void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
     });
     buttons->AddChild(iconResetButton);
 
-    iconErrorText = SettingsUI::Description(page, "");
+    iconErrorText = SettingsUI::Description(page, "", false, SettingsUI::kFormIndent);
     iconErrorText->color = theme.danger;
-    SettingsUI::Description(page, "Used for the window and, on Windows, the executable itself. Square images of 256x256 or larger work best.");
+    SettingsUI::Description(page, "Used for the window and, on Windows, the executable itself. Square images of 256x256 or larger work best.", false, SettingsUI::kFormIndent);
 }
 
 void ProjectSettingsTab::UpdateGeneralPage() {
@@ -314,30 +315,27 @@ void ProjectSettingsTab::UpdateGeneralPage() {
 void ProjectSettingsTab::BuildMapsPage(SettingsUI::Page& page) {
     SettingsUI::Heading(page, "Maps", "");
 
-    SettingsUI::Label(page, "Editor Default Map");
     mapField = SettingsUI::MakeDropdown([this]() {
         if (mapPicker.IsOpen() || gameMapPicker.IsOpen() || !mapField) return;
         Rectangle r = mapField->lastResolvedRect;
         mapPicker.Open({ r.x, r.y + r.height }, ".starmap");
     });
-    SettingsUI::AddControl(page, mapField);
-    SettingsUI::Description(page, "Map loaded automatically when the project is opened in the editor.");
-    SettingsUI::Spacer(page, 10.0f);
+    SettingsUI::AddFormRow(page, "Editor Default Map", mapField);
+    SettingsUI::Description(page, "Map loaded automatically when the project is opened in the editor.", false, SettingsUI::kFormIndent);
+    SettingsUI::Spacer(page, 8.0f);
 
-    SettingsUI::Label(page, "Game Default Map");
     gameMapField = SettingsUI::MakeDropdown([this]() {
         if (mapPicker.IsOpen() || gameMapPicker.IsOpen() || !gameMapField) return;
         Rectangle r = gameMapField->lastResolvedRect;
         gameMapPicker.Open({ r.x, r.y + r.height }, ".starmap");
     });
-    SettingsUI::AddControl(page, gameMapField);
-    SettingsUI::Description(page, "Startup map used by packaged builds of the game.");
+    SettingsUI::AddFormRow(page, "Game Default Map", gameMapField);
+    SettingsUI::Description(page, "Startup map used by packaged builds of the game.", false, SettingsUI::kFormIndent);
 }
 
 void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
     SettingsUI::Heading(page, "Rendering", "");
 
-    SettingsUI::Label(page, "Renderer");
     rendererField = SettingsUI::MakeDropdown([this]() {
         if (rendererPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !rendererField) return;
         Rectangle r = rendererField->lastResolvedRect;
@@ -346,11 +344,10 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
             { "Software (CPU, no GPU required)", true, "" },
         });
     });
-    SettingsUI::AddControl(page, rendererField);
-    SettingsUI::Description(page, "Only affects packaged games; the editor always uses Hardware.");
-    SettingsUI::Spacer(page, 10.0f);
+    SettingsUI::AddFormRow(page, "Renderer", rendererField);
+    SettingsUI::Description(page, "Only affects packaged games; the editor always uses Hardware.", false, SettingsUI::kFormIndent);
+    SettingsUI::Spacer(page, 8.0f);
 
-    SettingsUI::Label(page, "Shading Type");
     shadingField = SettingsUI::MakeDropdown([this]() {
         if (rendererPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !shadingField) return;
         shadingOptionIds.clear();
@@ -362,12 +359,13 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
         Rectangle r = shadingField->lastResolvedRect;
         shadingTypePopup.Open({ r.x, r.y + r.height }, r.width, choices);
     });
-    SettingsUI::AddControl(page, shadingField);
-    SettingsUI::Description(page, "Unlit runs no lighting or shadow pass at all, the cheapest option. Other options come from enabled shadow modules.");
-    SettingsUI::Spacer(page, 10.0f);
+    SettingsUI::AddFormRow(page, "Shading Type", shadingField);
+    SettingsUI::Description(page, "Unlit runs no lighting or shadow pass at all, the cheapest option. Other options come from enabled shadow modules.", false, SettingsUI::kFormIndent);
+    SettingsUI::Spacer(page, 8.0f);
 
-    SettingsUI::Label(page, "Render Scale");
-    SplitRowElement* scaleRow = SettingsUI::MakeRow(page, { 100.0f, 16.0f }, 22.0f);
+    SplitRowElement* scaleRow = new SplitRowElement();
+    scaleRow->widths = { SettingsUI::kNumberWidth, 16.0f };
+    scaleRow->size = { 0.0f, 22.0f };
     scaleRow->gap = 6.0f;
     renderScaleField = SettingsUI::MakeTextField("", true);
     renderScaleField->onTextCommitted = [](const std::string& text) {
@@ -378,7 +376,8 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
     };
     scaleRow->AddChild(renderScaleField);
     scaleRow->AddChild(SettingsUI::MakeCaption("%", 12.0f));
-    SettingsUI::Description(page, "Percentage of the window resolution the 3D scene renders at, upscaled with nearest-neighbor.");
+    SettingsUI::AddFormRow(page, "Render Scale", scaleRow, SettingsUI::kNumberWidth + 22.0f);
+    SettingsUI::Description(page, "Percentage of the window resolution the 3D scene renders at, upscaled with nearest-neighbor.", false, SettingsUI::kFormIndent);
 
     builtShadingId = RenderSettings::Get().GetShadingType();
     moduleRows.clear();
@@ -396,7 +395,6 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
         moduleToggleBoxes.push_back(nullptr);
 
         if (row.kind == ModuleSettingRow::Kind::Choice) {
-            SettingsUI::Label(page, row.label);
             DropdownFieldElement* field = SettingsUI::MakeDropdown([this, i]() {
                 if (rendererPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !moduleChoiceFields[i]) return;
                 moduleChoiceRow = i;
@@ -405,31 +403,23 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
                 Rectangle r = moduleChoiceFields[i]->lastResolvedRect;
                 moduleChoicePopup.Open({ r.x, r.y + r.height }, r.width, choices);
             });
-            SettingsUI::AddControl(page, field);
+            SettingsUI::AddFormRow(page, row.label, field);
             moduleChoiceFields[i] = field;
         } else if (row.kind == ModuleSettingRow::Kind::Number) {
-            SettingsUI::Label(page, row.label);
-            SplitRowElement* numberRow = SettingsUI::MakeRow(page, { 120.0f }, 22.0f);
             TextElement* field = SettingsUI::MakeTextField("", true);
             field->onTextCommitted = [this, i](const std::string& text) {
                 if (moduleRows[i].setNumber) moduleRows[i].setNumber((float)atof(text.c_str()));
             };
-            numberRow->AddChild(field);
+            SettingsUI::AddFormRow(page, row.label, field, SettingsUI::kNumberWidth);
             moduleNumberFields[i] = field;
         } else {
-            SplitRowElement* toggleRow = SettingsUI::MakeRow(page, { 18.0f, 0.0f }, 18.0f);
-            toggleRow->gap = 8.0f;
             CheckBoxElement* box = SettingsUI::MakeCheckBox([this, i](bool checked) {
                 if (moduleRows[i].setToggle) moduleRows[i].setToggle(checked);
             });
-            toggleRow->AddChild(box);
-            const UIPalette& theme = UITheme::Get();
-            TextElement* caption = SettingsUI::MakeCaption(row.label);
-            caption->color = theme.textPrimary;
-            toggleRow->AddChild(caption);
+            SettingsUI::AddFormRow(page, row.label, box, 18.0f, 18.0f);
             moduleToggleBoxes[i] = box;
         }
-        SettingsUI::Description(page, row.description);
+        SettingsUI::Description(page, row.description, false, SettingsUI::kFormIndent);
         SettingsUI::Spacer(page, 8.0f);
     }
 }
@@ -479,7 +469,7 @@ void ProjectSettingsTab::BuildSaveFilesPage(SettingsUI::Page& page) {
     saveFilesSignature = SaveFilesSignatureText();
     const std::vector<std::string> saveFiles = NamedListRegistry::Get().GetList(SaveFileRegistry::Category());
     for (const std::string& saveFileName : saveFiles) {
-        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, 18.0f, 26.0f, 22.0f }, 22.0f, 520.0f);
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, 18.0f, 26.0f, 22.0f }, 22.0f, SettingsUI::kListWidth);
         DropdownFieldElement* nameField = SettingsUI::MakeReadOnlyField();
         nameField->text = saveFileName;
         row->AddChild(nameField);
@@ -499,7 +489,7 @@ void ProjectSettingsTab::BuildSaveFilesPage(SettingsUI::Page& page) {
         }));
     }
 
-    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 64.0f }, 22.0f, 520.0f);
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 64.0f }, 22.0f, SettingsUI::kListWidth);
     newSaveNameField = SettingsUI::MakeTextField("New save file name");
     newSaveNameField->text = newSaveFileName;
     newSaveNameField->onTextChanged = [this](const std::string& text) { newSaveFileName = text; };
@@ -594,7 +584,7 @@ void ProjectSettingsTab::BuildMigrationSection(SettingsUI::Page& page) {
     const int stepIndex = selectedMigrationStep;
     for (size_t i = 0; i < step.ops.size(); i++) {
         OpType type = step.ops[i].type;
-        SplitRowElement* row = SettingsUI::MakeRow(page, { 120.0f, 0.0f, 0.0f, 0.0f, 22.0f }, 22.0f, 760.0f);
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 120.0f, 0.0f, 0.0f, 0.0f, 22.0f }, 22.0f, 640.0f);
         row->gap = 6.0f;
 
         row->AddChild(SettingsUI::MakeButton(MigrationTypeName(type), [this, stepIndex, i]() {
@@ -648,7 +638,7 @@ void ProjectSettingsTab::BuildMigrationSection(SettingsUI::Page& page) {
 }
 
 void ProjectSettingsTab::UpdateSaveFilesPage(float contentWidth) {
-    if (migrationStepGrid) SettingsUI::SizeGrid(migrationStepGrid, migrationStepCount, contentWidth, 70.0f, 24.0f);
+    if (migrationStepGrid) SettingsUI::SizeGrid(migrationStepGrid, migrationStepCount, contentWidth, 70.0f, 24.0f, 84.0f);
 }
 
 void ProjectSettingsTab::BuildCollisionPage(SettingsUI::Page& page) {
@@ -658,7 +648,7 @@ void ProjectSettingsTab::BuildCollisionPage(SettingsUI::Page& page) {
 
     builtLayerIndices = CollisionLayers::UsedIndices();
     for (int index : builtLayerIndices) {
-        SplitRowElement* row = SettingsUI::MakeRow(page, { 24.0f, 0.0f, 22.0f }, 22.0f, 520.0f);
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 24.0f, 0.0f, 22.0f }, 22.0f, SettingsUI::kListWidth);
         row->AddChild(SettingsUI::MakeCaption(std::to_string(index), 12.0f));
 
         TextElement* field = SettingsUI::MakeTextField("");
@@ -678,7 +668,7 @@ void ProjectSettingsTab::BuildCollisionPage(SettingsUI::Page& page) {
     }
 
     SettingsUI::Spacer(page, 4.0f);
-    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 24.0f, 0.0f, 64.0f }, 22.0f, 520.0f);
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 24.0f, 0.0f, 64.0f }, 22.0f, SettingsUI::kListWidth);
     addRow->AddChild(new WidgetElement());
     newLayerField = SettingsUI::MakeTextField("New layer name");
     newLayerField->text = newLayerName;
@@ -760,7 +750,7 @@ void ProjectSettingsTab::BuildBusSection(SettingsUI::Page& page) {
     SettingsUI::Heading(page, "Audio Buses", "Sounds and sequences play through a bus. Games can change a bus volume at runtime.");
 
     auto addBus = [&](const std::string& busName, bool removable) {
-        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, removable ? 22.0f : 110.0f }, 22.0f, 640.0f);
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, removable ? 22.0f : 100.0f }, 22.0f, SettingsUI::kListWidth);
         DropdownFieldElement* nameField = SettingsUI::MakeReadOnlyField();
         nameField->text = busName;
         row->AddChild(nameField);
@@ -823,14 +813,14 @@ void ProjectSettingsTab::BuildBusSection(SettingsUI::Page& page) {
         };
         grid->AddChild(addEffect);
         page.content->AddChild(grid);
-        audioGrids.push_back({ grid, (int)list.size() + 1, 190.0f, 22.0f });
+        audioGrids.push_back({ grid, (int)list.size() + 1, 190.0f, 22.0f, 240.0f });
         SettingsUI::Spacer(page, 6.0f);
     };
 
     addBus(AudioBusRegistry::MasterName(), false);
     for (const std::string& busName : AudioBusRegistry::Get().CustomNames()) addBus(busName, true);
 
-    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 64.0f }, 22.0f, 520.0f);
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 64.0f }, 22.0f, SettingsUI::kListWidth);
     newBusField = SettingsUI::MakeTextField("New bus name");
     newBusField->text = newBusName;
     newBusField->onTextChanged = [this](const std::string& text) { newBusName = text; };
@@ -847,8 +837,8 @@ void ProjectSettingsTab::BuildBusSection(SettingsUI::Page& page) {
 void ProjectSettingsTab::AddSliderRow(SettingsUI::Page& page, const std::string& label, const AudioEffectParamDef& def,
                                       std::function<float()> getValue, std::function<void(float)> setLive, std::function<void()> save) {
     const UIPalette& theme = UITheme::Get();
-    SplitRowElement* row = SettingsUI::MakeRow(page, { 150.0f, 240.0f, 0.0f }, 22.0f, 640.0f);
-    row->gap = 8.0f;
+    SplitRowElement* row = SettingsUI::MakeRow(page, { SettingsUI::kLabelWidth, 240.0f, 0.0f }, 22.0f);
+    row->gap = SettingsUI::kFormGap;
     TextElement* caption = SettingsUI::MakeCaption(label);
     caption->color = theme.textPrimary;
     row->AddChild(caption);
@@ -869,8 +859,8 @@ void ProjectSettingsTab::AddSliderRow(SettingsUI::Page& page, const std::string&
 DropdownFieldElement* ProjectSettingsTab::AddChoiceRow(SettingsUI::Page& page, const std::string& label, std::function<std::string()> getText,
                                                       std::function<void(DropdownFieldElement*)> onOpen) {
     const UIPalette& theme = UITheme::Get();
-    SplitRowElement* row = SettingsUI::MakeRow(page, { 150.0f, 200.0f }, 22.0f, 640.0f);
-    row->gap = 8.0f;
+    SplitRowElement* row = SettingsUI::MakeRow(page, { SettingsUI::kLabelWidth, SettingsUI::kControlWidth }, 22.0f);
+    row->gap = SettingsUI::kFormGap;
     TextElement* caption = SettingsUI::MakeCaption(label);
     caption->color = theme.textPrimary;
     row->AddChild(caption);
@@ -896,7 +886,7 @@ void ProjectSettingsTab::BuildEffectsSection(SettingsUI::Page& page) {
     for (const std::string& name : names) {
         const AudioEffectDef* def = registry.Find(name);
         const bool selected = name == selectedEffect;
-        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, 90.0f, 22.0f }, 22.0f, 520.0f);
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, 90.0f, 22.0f }, 22.0f, SettingsUI::kListWidth);
         SettingsButtonElement* nameButton = SettingsUI::MakeButton(name, [this, name]() { selectedEffect = name; });
         nameButton->leftAligned = true;
         nameButton->active = selected;
@@ -915,7 +905,7 @@ void ProjectSettingsTab::BuildEffectsSection(SettingsUI::Page& page) {
     const std::vector<AudioEffectTypeInfo>& types = AudioEffectTypes::All();
     newEffectType = std::clamp(newEffectType, 0, (int)types.size() - 1);
 
-    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 160.0f, 64.0f }, 22.0f, 520.0f);
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 160.0f, 64.0f }, 22.0f, 480.0f);
     newEffectField = SettingsUI::MakeTextField("Name (optional)");
     newEffectField->text = newEffectName;
     newEffectField->onTextChanged = [this](const std::string& text) { newEffectName = text; };
@@ -954,8 +944,6 @@ void ProjectSettingsTab::BuildEffectsSection(SettingsUI::Page& page) {
     const AudioEffectTypeInfo* info = def ? AudioEffectTypes::Find(def->type) : nullptr;
 
     SettingsUI::Spacer(page, 10.0f);
-    SettingsUI::Label(page, "Name");
-    SplitRowElement* renameRow = SettingsUI::MakeRow(page, { 0.0f }, 22.0f, 300.0f);
     TextElement* renameField = SettingsUI::MakeTextField("");
     renameField->text = selectedEffect;
     renameField->onTextCommitted = [this](const std::string& text) {
@@ -963,7 +951,7 @@ void ProjectSettingsTab::BuildEffectsSection(SettingsUI::Page& page) {
         if (!selectedEffect.empty() && text != selectedEffect && live.Rename(selectedEffect, text)) selectedEffect = text;
         else layout.Invalidate();
     };
-    renameRow->AddChild(renameField);
+    SettingsUI::AddFormRow(page, "Name", renameField);
 
     if (!def || !info) {
         SettingsUI::Spacer(page, 6.0f);
@@ -1013,7 +1001,7 @@ void ProjectSettingsTab::BuildAttenuationSection(SettingsUI::Page& page) {
     if (names.empty()) SettingsUI::Description(page, "No attenuations yet");
     for (const std::string& name : names) {
         const bool selected = name == selectedAttenuation;
-        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, 22.0f }, 22.0f, 520.0f);
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, 22.0f }, 22.0f, SettingsUI::kListWidth);
         SettingsButtonElement* nameButton = SettingsUI::MakeButton(name, [this, name]() { selectedAttenuation = name; });
         nameButton->leftAligned = true;
         nameButton->active = selected;
@@ -1028,7 +1016,7 @@ void ProjectSettingsTab::BuildAttenuationSection(SettingsUI::Page& page) {
 
     SettingsUI::Spacer(page, 6.0f);
     SettingsUI::Label(page, "New attenuation");
-    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 64.0f }, 22.0f, 520.0f);
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 64.0f }, 22.0f, SettingsUI::kListWidth);
     newAttenuationField = SettingsUI::MakeTextField("Name (optional)");
     newAttenuationField->text = newAttenuationName;
     newAttenuationField->onTextChanged = [this](const std::string& text) { newAttenuationName = text; };
@@ -1054,8 +1042,6 @@ void ProjectSettingsTab::BuildAttenuationSection(SettingsUI::Page& page) {
     const std::string attenuationName = selectedAttenuation;
 
     SettingsUI::Spacer(page, 10.0f);
-    SettingsUI::Label(page, "Name");
-    SplitRowElement* renameRow = SettingsUI::MakeRow(page, { 0.0f }, 22.0f, 300.0f);
     TextElement* renameField = SettingsUI::MakeTextField("");
     renameField->text = selectedAttenuation;
     renameField->onTextCommitted = [this](const std::string& text) {
@@ -1063,8 +1049,8 @@ void ProjectSettingsTab::BuildAttenuationSection(SettingsUI::Page& page) {
         if (!selectedAttenuation.empty() && text != selectedAttenuation && live.Rename(selectedAttenuation, text)) selectedAttenuation = text;
         else layout.Invalidate();
     };
-    renameRow->AddChild(renameField);
-    SettingsUI::Description(page, "Renaming does not update components that already use it.");
+    SettingsUI::AddFormRow(page, "Name", renameField);
+    SettingsUI::Description(page, "Renaming does not update components that already use it.", false, SettingsUI::kFormIndent);
 
     const AudioAttenuationSettings settings = AudioAttenuationSchema::MakeSettings(*def);
     std::string section;
@@ -1080,16 +1066,11 @@ void ProjectSettingsTab::BuildAttenuationSection(SettingsUI::Page& page) {
         const std::string paramId = param.id;
         switch (param.kind) {
             case AttenuationParamKind::Bool: {
-                SplitRowElement* row = SettingsUI::MakeRow(page, { 150.0f, 18.0f }, 20.0f, 640.0f);
-                row->gap = 8.0f;
-                TextElement* caption = SettingsUI::MakeCaption(param.label);
-                caption->color = theme.textPrimary;
-                row->AddChild(caption);
                 CheckBoxElement* box = SettingsUI::MakeCheckBox([attenuationName, paramId](bool checked) {
                     AudioAttenuationRegistry::Get().SetValue(attenuationName, paramId, checked ? 1.0f : 0.0f);
                 });
                 box->checked = AudioAttenuationSchema::ValueOf(*def, param) >= 0.5f;
-                row->AddChild(box);
+                SettingsUI::AddFormRow(page, param.label, box, 18.0f, 18.0f);
                 break;
             }
             case AttenuationParamKind::Float: {
@@ -1177,7 +1158,7 @@ void ProjectSettingsTab::BuildAttenuationSection(SettingsUI::Page& page) {
                     count++;
                 }
                 page.content->AddChild(grid);
-                audioGrids.push_back({ grid, count, 150.0f, 20.0f });
+                audioGrids.push_back({ grid, count, 150.0f, 20.0f, 180.0f });
                 break;
             }
         }
@@ -1187,7 +1168,7 @@ void ProjectSettingsTab::BuildAttenuationSection(SettingsUI::Page& page) {
 void ProjectSettingsTab::UpdateAudioPage(float contentWidth) {
     const float gridWidth = std::min(contentWidth, 760.0f);
     for (const AudioGridBinding& binding : audioGrids) {
-        SettingsUI::SizeGrid(binding.grid, binding.count, gridWidth, binding.minCell, binding.rowHeight);
+        SettingsUI::SizeGrid(binding.grid, binding.count, gridWidth, binding.minCell, binding.rowHeight, binding.maxCell);
     }
     for (AudioSliderBinding& binding : audioSliders) {
         if (!binding.slider->IsActive() && binding.getValue) binding.slider->value = binding.getValue();

@@ -60,16 +60,20 @@ void WrappedTextElement::FitToWidth(float width) {
     if (text == fittedText && width == fittedWidth) return;
     fittedText = text;
     fittedWidth = width;
-    lines = PopupWindow::WrapText(text, fontSize, width);
+    lines = PopupWindow::WrapText(text, fontSize, std::max(40.0f, width - indent));
     size.y = (float)lines.size() * lineHeight + 2.0f;
 }
 
 void WrappedTextElement::OnDrawSelf(Rectangle rect, float uiScale) {
     float y = rect.y + 1.0f;
     for (const std::string& line : lines) {
-        DrawText(line.c_str(), (int)rect.x, (int)y, fontSize, color);
+        DrawText(line.c_str(), (int)(rect.x + indent), (int)y, fontSize, color);
         y += lineHeight;
     }
+}
+
+void SeparatorElement::OnDrawSelf(Rectangle rect, float uiScale) {
+    DrawRectangleRec({ rect.x, rect.y, rect.width, 1.0f }, UITheme::Get().panelBorder);
 }
 
 Rectangle SplitRowElement::ComputeChildRect(WidgetElement* child, Rectangle ownRect, float uiScale, int childIndex) const {
@@ -242,6 +246,11 @@ void Heading(Page& page, const std::string& title, const std::string& subtitle) 
     titleText->pivot = { 0.0f, 0.5f };
     titleText->size = { 0.0f, 24.0f };
     page.content->AddChild(titleText);
+
+    auto* separator = new SeparatorElement();
+    separator->size = { 0.0f, 1.0f };
+    page.content->AddChild(separator);
+
     if (!subtitle.empty()) Description(page, subtitle);
 }
 
@@ -249,10 +258,11 @@ void Label(Page& page, const std::string& text) {
     page.content->AddChild(MakeCaption(text));
 }
 
-WrappedTextElement* Description(Page& page, const std::string& text, bool warning) {
+WrappedTextElement* Description(Page& page, const std::string& text, bool warning, float indent) {
     const UIPalette& theme = UITheme::Get();
     auto* element = new WrappedTextElement();
     element->text = text;
+    element->indent = indent;
     element->color = warning ? theme.accent : theme.textSecondary;
     element->size = { 0.0f, 16.0f };
     page.content->AddChild(element);
@@ -360,18 +370,23 @@ SplitRowElement* MakeRow(Page& page, std::vector<float> widths, float height, fl
     return row;
 }
 
-void AddControl(Page& page, WidgetElement* control, float width) {
-    SplitRowElement* row = MakeRow(page, { width }, control->size.y > 0.0f ? control->size.y : 22.0f);
+SplitRowElement* AddFormRow(Page& page, const std::string& label, WidgetElement* control, float controlWidth, float height) {
+    SplitRowElement* row = MakeRow(page, { kLabelWidth, controlWidth }, height);
+    row->gap = kFormGap;
+    row->AddChild(MakeCaption(label, 11.0f));
     row->AddChild(control);
+    return row;
 }
 
-void SizeGrid(GridElement* grid, int itemCount, float contentWidth, float minCellWidth, float rowHeight) {
+void SizeGrid(GridElement* grid, int itemCount, float contentWidth, float minCellWidth, float rowHeight, float maxCellWidth) {
     const float spacing = grid->cellSpacing;
     int columns = std::max(1, (int)std::floor((contentWidth + spacing) / (minCellWidth + spacing)));
     columns = std::min(columns, std::max(1, itemCount));
     int rows = (itemCount + columns - 1) / columns;
     grid->columns = columns;
-    grid->columnWidth = std::max(0.0f, (contentWidth - spacing * (float)(columns - 1)) / (float)columns);
+    float cellWidth = std::max(0.0f, (contentWidth - spacing * (float)(columns - 1)) / (float)columns);
+    if (maxCellWidth > 0.0f) cellWidth = std::min(cellWidth, maxCellWidth);
+    grid->columnWidth = cellWidth;
     grid->rowHeight = rowHeight;
     grid->size = { 0.0f, rows > 0 ? (float)rows * rowHeight + (float)(rows - 1) * spacing : 0.0f };
 }

@@ -10,6 +10,7 @@ class VerticalBoxElement;
 class SettingsButtonElement;
 class ColorSwatchRowElement;
 class StepperRowElement;
+class WrappedTextElement;
 
 class EditorSettingsTab : public EditorTab {
 public:
@@ -21,10 +22,11 @@ private:
     void BuildStylePage(VerticalBoxElement* content);
     void BuildDebugPage(VerticalBoxElement* content);
     void UpdateStylePage(float contentWidth);
-    void UpdateDebugPage();
+    void UpdateDebugPage(float contentWidth);
     void PollColorPicker();
 
     SettingsLayout layout;
+    std::vector<WrappedTextElement*> wrapped;
 
     GridElement* presetGrid = nullptr;
     GridElement* colorGrid = nullptr;

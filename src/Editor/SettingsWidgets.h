@@ -55,6 +55,7 @@ public:
     Color color{ 150, 150, 160, 255 };
     int fontSize = 10;
     float lineHeight = 14.0f;
+    float indent = 0.0f;
 
     void FitToWidth(float width);
 
@@ -65,6 +66,15 @@ private:
     std::vector<std::string> lines;
     std::string fittedText;
     float fittedWidth = -1.0f;
+};
+
+class SeparatorElement : public WidgetElement {
+public:
+    const char* GetClassName() const override { return "SeparatorElement"; }
+    std::string GetObjectKind() const override { return "SeparatorElement"; }
+
+protected:
+    void OnDrawSelf(Rectangle rect, float uiScale) override;
 };
 
 class SplitRowElement : public WidgetElement {
@@ -144,6 +154,13 @@ protected:
 
 namespace SettingsUI {
 
+constexpr float kLabelWidth = 190.0f;
+constexpr float kControlWidth = 260.0f;
+constexpr float kNumberWidth = 96.0f;
+constexpr float kFormGap = 12.0f;
+constexpr float kFormIndent = kLabelWidth + kFormGap;
+constexpr float kListWidth = 420.0f;
+
 struct Page {
     VerticalBoxElement* content = nullptr;
     std::vector<WrappedTextElement*>* wrapped = nullptr;
@@ -151,7 +168,7 @@ struct Page {
 
 void Heading(Page& page, const std::string& title, const std::string& subtitle);
 void Label(Page& page, const std::string& text);
-WrappedTextElement* Description(Page& page, const std::string& text, bool warning = false);
+WrappedTextElement* Description(Page& page, const std::string& text, bool warning = false, float indent = 0.0f);
 void Spacer(Page& page, float height);
 void FitWrapped(const std::vector<WrappedTextElement*>& texts, float width);
 
@@ -162,7 +179,7 @@ TextElement* MakeTextField(const std::string& placeholder, bool numeric = false)
 CheckBoxElement* MakeCheckBox(std::function<void(bool)> onToggled);
 TextElement* MakeCaption(const std::string& text, float fontSize = 11.0f);
 SplitRowElement* MakeRow(Page& page, std::vector<float> widths, float height = 22.0f, float maxWidth = 0.0f);
-void AddControl(Page& page, WidgetElement* control, float width = 300.0f);
-void SizeGrid(GridElement* grid, int itemCount, float contentWidth, float minCellWidth, float rowHeight);
+SplitRowElement* AddFormRow(Page& page, const std::string& label, WidgetElement* control, float controlWidth = kControlWidth, float height = 22.0f);
+void SizeGrid(GridElement* grid, int itemCount, float contentWidth, float minCellWidth, float rowHeight, float maxCellWidth = 0.0f);
 
 }

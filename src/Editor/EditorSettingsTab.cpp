@@ -23,28 +23,6 @@ std::string StarEngineDir() {
             (getenv("HOME") ? getenv("HOME") : ".")) / ".starengine").string();
 }
 
-void AddTitle(VerticalBoxElement* content, const char* title, const char* subtitle) {
-    const UIPalette& theme = UITheme::Get();
-
-    auto* titleText = new TextElement();
-    titleText->text = title;
-    titleText->fontSize = 14.0f;
-    titleText->color = theme.accent;
-    titleText->anchor = { 0.0f, 0.5f };
-    titleText->pivot = { 0.0f, 0.5f };
-    titleText->size = { 0.0f, 22.0f };
-    content->AddChild(titleText);
-
-    auto* subtitleText = new TextElement();
-    subtitleText->text = subtitle;
-    subtitleText->fontSize = 11.0f;
-    subtitleText->color = theme.textSecondary;
-    subtitleText->anchor = { 0.0f, 0.5f };
-    subtitleText->pivot = { 0.0f, 0.5f };
-    subtitleText->size = { 0.0f, 18.0f };
-    content->AddChild(subtitleText);
-}
-
 void AddSpacer(VerticalBoxElement* content, float height) {
     auto* spacer = new WidgetElement();
     spacer->size = { 0.0f, height };
@@ -85,6 +63,7 @@ void EditorSettingsTab::Initialize() {
     permanent = false;
     layout.SetCategories({ "Style", "Debug" });
     layout.SetPageBuilder([this](int category, VerticalBoxElement* content) {
+        wrapped.clear();
         presetGrid = nullptr;
         colorGrid = nullptr;
         customButton = nullptr;
@@ -97,7 +76,7 @@ void EditorSettingsTab::Initialize() {
     });
     layout.SetPageUpdater([this](int category, float contentWidth) {
         if (category == 0) UpdateStylePage(contentWidth);
-        else if (category == 1) UpdateDebugPage();
+        else if (category == 1) UpdateDebugPage(contentWidth);
     });
 }
 
@@ -107,7 +86,10 @@ void EditorSettingsTab::Render(float x, float y, float width, float height) {
 }
 
 void EditorSettingsTab::BuildStylePage(VerticalBoxElement* content) {
-    AddTitle(content, "Theme", "Editor color scheme. Custom imports a theme file; you can export your own below.");
+    SettingsUI::Page page;
+    page.content = content;
+    page.wrapped = &wrapped;
+    SettingsUI::Heading(page, "Theme", "Editor color scheme. Custom imports a theme file; you can export your own below.");
 
     presetGrid = new GridElement();
     presetGrid->cellSpacing = 6.0f;
@@ -124,7 +106,7 @@ void EditorSettingsTab::BuildStylePage(VerticalBoxElement* content) {
     content->AddChild(presetGrid);
 
     AddSpacer(content, 14.0f);
-    AddTitle(content, "Colors", "Individual overrides for the active preset. Click a swatch to edit; changed colors are marked with *.");
+    SettingsUI::Heading(page, "Colors", "Individual overrides for the active preset. Click a swatch to edit; changed colors are marked with *.");
 
     colorGrid = new GridElement();
     colorGrid->cellSpacing = 4.0f;
@@ -174,7 +156,10 @@ void EditorSettingsTab::BuildStylePage(VerticalBoxElement* content) {
 }
 
 void EditorSettingsTab::BuildDebugPage(VerticalBoxElement* content) {
-    AddTitle(content, "Debug Lines", "Thickness in screen pixels for debug drawing in the viewport.");
+    SettingsUI::Page page;
+    page.content = content;
+    page.wrapped = &wrapped;
+    SettingsUI::Heading(page, "Debug Lines", "Thickness in screen pixels for debug drawing in the viewport.");
     AddSpacer(content, 6.0f);
 
     auto makeRow = [content](const char* label, float* target) {
@@ -201,6 +186,7 @@ void EditorSettingsTab::BuildDebugPage(VerticalBoxElement* content) {
 }
 
 void EditorSettingsTab::UpdateStylePage(float contentWidth) {
+    SettingsUI::FitWrapped(wrapped, contentWidth);
     const UIPalette& theme = UITheme::Get();
     if (!presetGrid || !colorGrid) return;
 
@@ -225,7 +211,8 @@ void EditorSettingsTab::UpdateStylePage(float contentWidth) {
     }
 }
 
-void EditorSettingsTab::UpdateDebugPage() {
+void EditorSettingsTab::UpdateDebugPage(float contentWidth) {
+    SettingsUI::FitWrapped(wrapped, contentWidth);
     auto show = [](StepperRowElement* row, float value) {
         if (!row || !row->valueText || row->valueText->isEditing) return;
         char text[24];
