@@ -98,7 +98,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev \
-            libxi-dev libxext-dev libxfixes-dev libwayland-dev libxkbcommon-dev
+            libxi-dev libxext-dev libxfixes-dev libwayland-dev libxkbcommon-dev \
+            libgl1-mesa-dev
 
       - name: Configure CMake
         run: |
@@ -194,7 +195,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
             libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev \
-            libxi-dev libxext-dev libxfixes-dev libwayland-dev libxkbcommon-dev
+            libxi-dev libxext-dev libxfixes-dev libwayland-dev libxkbcommon-dev \
+            libgl1-mesa-dev
 
       # CMake Build Cache
       - name: Cache CMake Build

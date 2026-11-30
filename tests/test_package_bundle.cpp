@@ -79,9 +79,9 @@ TEST(assemble_bundle_layout) {
     REQUIRE(result.success);
 
     const test::fs::path app = dir.Path("out/My Game.app");
-    CHECK(result.bundlePath == app.string());
+    CHECK(test::fs::equivalent(result.bundlePath, app));
     CHECK(test::fs::exists(app / "Contents" / "MacOS" / "My Game"));
-    CHECK(result.executablePath == (app / "Contents" / "MacOS" / "My Game").string());
+    CHECK(test::fs::equivalent(result.executablePath, app / "Contents" / "MacOS" / "My Game"));
     CHECK(test::ReadText(app / "Contents" / "MacOS" / "My Game") == "fake executable");
     CHECK(test::ReadText(app / "Contents" / "Resources" / "content.starpak") == "fake pak");
     CHECK(test::fs::exists(app / "Contents" / "Resources" / "My Game.icns"));
