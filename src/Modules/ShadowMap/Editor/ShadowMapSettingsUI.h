@@ -1,6 +1,7 @@
 #pragma once
 #include "Core/ShadingTechniqueRegistry.h"
+#include <vector>
 
 namespace ShadowMapSettingsUI {
-    ModuleSettingsResult Render(float x, float y, float width, int& activeField, bool otherPopupOpen);
+    std::vector<ModuleSettingRow> BuildRows();
 }

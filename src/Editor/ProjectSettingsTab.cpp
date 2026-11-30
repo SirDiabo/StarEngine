@@ -18,6 +18,10 @@
 #include "Core/Widgets/WidgetElement.h"
 #include "Core/Widgets/TextElement.h"
 #include "Core/Widgets/WidgetInput.h"
+#include "Core/Widgets/CheckBoxElement.h"
+#include "Core/Widgets/GridElement.h"
+#include "Core/Widgets/VerticalBoxElement.h"
+#include "SettingsWidgets.h"
 #include "raylib.h"
 #include <filesystem>
 #include <algorithm>
@@ -25,57 +29,6 @@
 #include <cstdio>
 
 namespace fs = std::filesystem;
-
-static bool InlineButton(Rectangle r, const char* label) {
-    const UIPalette& theme = UITheme::Get();
-    bool hovered = !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(GetMousePosition(), r);
-    DrawRectangleRec(r, hovered ? theme.buttonHover : theme.buttonBg);
-    DrawRectangleLinesEx(r, 1, theme.buttonBorder);
-    int tw = MeasureText(label, 11);
-    DrawText(label, (int)(r.x + (r.width - tw) / 2.0f), (int)(r.y + (r.height - 11) / 2.0f), 11, theme.textPrimary);
-    return hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
-}
-
-static bool EffectSlider(Rectangle track, float& value, const AudioEffectParamDef& def, const std::string& id, std::string& active, bool blocked, bool& released) {
-    const UIPalette& theme = UITheme::Get();
-    const bool logScale = def.minValue > 0.0f && def.maxValue / def.minValue >= 40.0f;
-    auto toT = [&](float v) {
-        float t = logScale ? std::log(std::max(v, def.minValue) / def.minValue) / std::log(def.maxValue / def.minValue)
-                           : (v - def.minValue) / (def.maxValue - def.minValue);
-        return std::clamp(t, 0.0f, 1.0f);
-    };
-    auto fromT = [&](float t) {
-        t = std::clamp(t, 0.0f, 1.0f);
-        float v = logScale ? def.minValue * std::pow(def.maxValue / def.minValue, t) : def.minValue + t * (def.maxValue - def.minValue);
-        return AudioEffectTypes::ClampParam(def, v);
-    };
-    const Vector2 mp = GetMousePosition();
-    const Rectangle hit = { track.x - 4.0f, track.y - 5.0f, track.width + 8.0f, track.height + 10.0f };
-    const bool hovered = !blocked && !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(mp, hit);
-    bool changed = false;
-    released = false;
-    if (hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && active.empty()) active = id;
-    if (hovered && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
-        value = def.defaultValue;
-        changed = true;
-        released = true;
-    }
-    if (active == id) {
-        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-            float v = fromT((mp.x - track.x) / track.width);
-            if (v != value) { value = v; changed = true; }
-        } else {
-            active.clear();
-            released = true;
-        }
-    }
-    DrawRectangleRec(track, theme.fieldBg);
-    DrawRectangleLinesEx(track, 1, theme.fieldBorder);
-    const float t = toT(value);
-    DrawRectangleRec({ track.x + 1.0f, track.y + 1.0f, (track.width - 2.0f) * t, track.height - 2.0f }, Fade(theme.accent, 0.55f));
-    DrawRectangleRec({ track.x + (track.width - 4.0f) * t, track.y - 2.0f, 4.0f, track.height + 4.0f }, hovered || active == id ? theme.textPrimary : theme.accent);
-    return changed;
-}
 
 static std::string FormatEffectValue(const AudioEffectParamDef& def, float value) {
     char buffer[48];
@@ -88,480 +41,171 @@ static std::string FormatEffectValue(const AudioEffectParamDef& def, float value
     return buffer;
 }
 
-static bool InlineBoolBox(Rectangle r, bool& value) {
-    const UIPalette& theme = UITheme::Get();
-    bool hovered = !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(GetMousePosition(), r);
-    DrawRectangleRec(r, hovered ? theme.surfaceHover : theme.fieldBg);
-    DrawRectangleLinesEx(r, 1, theme.fieldBorder);
-    if (value) {
-        float pad = r.width * 0.22f;
-        DrawRectangleRec({r.x + pad, r.y + pad, r.width - pad * 2, r.height - pad * 2}, theme.accent);
+namespace {
+
+std::string MapDisplayName(const std::string& path) {
+    if (path.empty()) return "None";
+    return fs::path(path).stem().string();
+}
+
+const char* MigrationTypeName(SaveMigration::MigrationOp::Type type) {
+    switch (type) {
+        case SaveMigration::MigrationOp::Type::RenameActor:    return "Rename Actor";
+        case SaveMigration::MigrationOp::Type::RenameVariable: return "Rename Variable";
+        case SaveMigration::MigrationOp::Type::RenameKey:      return "Rename Key";
+        case SaveMigration::MigrationOp::Type::DeleteKey:      return "Delete Key";
     }
-    if (hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-        value = !value;
-        return true;
+    return "";
+}
+
+std::string SaveFilesSignatureText() {
+    std::string signature;
+    for (const std::string& name : NamedListRegistry::Get().GetList(SaveFileRegistry::Category())) {
+        signature += name;
+        signature += SaveFileRegistry::Get().IsEncrypted(name) ? "|1;" : "|0;";
     }
-    return false;
+    return signature;
+}
+
 }
 
 ProjectSettingsTab::~ProjectSettingsTab() {
     if (iconPreview.id != 0) UnloadTexture(iconPreview);
-    delete renderScaleChrome;
 }
 
 void ProjectSettingsTab::Initialize() {
     title     = "Project Settings";
     permanent = false;
-    switcher.SetCategories({ "General", "Maps", "Rendering", "Save Files", "Collision", "Audio" });
+    layout.SetCategories({ "General", "Maps", "Rendering", "Save Files", "Collision", "Audio" });
+    layout.SetPageBuilder([this](int category, VerticalBoxElement* content) { BuildPage(category, content); });
+    layout.SetPageUpdater([this](int category, float contentWidth) { UpdatePage(category, contentWidth); });
     RefreshFromProject();
 }
 
 void ProjectSettingsTab::RefreshFromProject() {
-    snprintf(renderScaleBuf, sizeof(renderScaleBuf), "%.2f", RenderSettings::Get().GetRenderScale() * 100.0f);
-    activeField = 0;
     migrationsLoaded = false;
-    newSaveFileBuf[0] = '\0';
     newSaveFileName.clear();
+    newLayerName.clear();
     mapPicker.Close();
+    gameMapPicker.Close();
     rendererPopup.Close();
     shadingTypePopup.Close();
+    moduleChoicePopup.Close();
     effectPopup.Close();
     effectPopupMode = EffectPopupMode::None;
-    moduleSettingsPopupOpen = false;
-    moduleSettingsSectionHeight = 0.0f;
-}
-
-static std::string MapDisplayName(const std::string& path) {
-    if (path.empty()) return "None";
-    return fs::path(path).stem().string();
+    layout.Invalidate();
 }
 
 void ProjectSettingsTab::Render(float x, float y, float width, float height) {
-    Rectangle content = switcher.Render({x, y, width, height});
-    if (switcher.Selected() != lastCategory) {
+    CheckStructuralChanges();
+    layout.Render({ x, y, width, height });
+
+    if (layout.Selected() != lastCategory) {
         effectPopup.Close();
         effectPopupMode = EffectPopupMode::None;
-        activeEffectSlider.clear();
-        lastCategory = switcher.Selected();
+        lastCategory = layout.Selected();
     }
 
-    switch (switcher.Selected()) {
-        case 0: RenderGeneralCategory(content);   break;
-        case 1: RenderMapsCategory(content);       break;
-        case 2: RenderRenderingCategory(content);  break;
-        case 3: RenderSaveFilesCategory(content);  break;
-        case 4: RenderCollisionLayersCategory(content); break;
-        case 5: RenderAudioCategory(content); break;
+    PollPopups();
+}
+
+void ProjectSettingsTab::CheckStructuralChanges() {
+    switch (layout.Selected()) {
+        case 2:
+            if (RenderSettings::Get().GetShadingType() != builtShadingId) layout.Invalidate();
+            break;
+        case 3:
+            if (SaveFilesSignatureText() != saveFilesSignature) layout.Invalidate();
+            break;
+        case 4:
+            if (CollisionLayers::UsedIndices() != builtLayerIndices) layout.Invalidate();
+            break;
+        case 5:
+            NormalizeAudioSelection();
+            if (AudioSignature() != audioSignature) layout.Invalidate();
+            break;
+        default:
+            break;
+    }
+}
+
+void ProjectSettingsTab::BuildPage(int category, VerticalBoxElement* content) {
+    wrapped.clear();
+    iconPreviewElement = nullptr;
+    projectNameField = nullptr;
+    iconPathField = nullptr;
+    iconResetButton = nullptr;
+    iconErrorText = nullptr;
+    mapField = nullptr;
+    gameMapField = nullptr;
+    rendererField = nullptr;
+    shadingField = nullptr;
+    renderScaleField = nullptr;
+    moduleChoiceFields.clear();
+    moduleNumberFields.clear();
+    moduleToggleBoxes.clear();
+    newSaveNameField = nullptr;
+    newLayerField = nullptr;
+    migrationStepGrid = nullptr;
+    migrationVersionText = nullptr;
+    migrationStepCount = 0;
+    audioSliders.clear();
+    audioGrids.clear();
+    audioTexts.clear();
+    newBusField = nullptr;
+    newEffectField = nullptr;
+    newEffectTypeField = nullptr;
+    newAttenuationField = nullptr;
+
+    SettingsUI::Page page;
+    page.content = content;
+    page.wrapped = &wrapped;
+    switch (category) {
+        case 0: BuildGeneralPage(page); break;
+        case 1: BuildMapsPage(page); break;
+        case 2: BuildRenderingPage(page); break;
+        case 3: BuildSaveFilesPage(page); break;
+        case 4: BuildCollisionPage(page); break;
+        case 5: BuildAudioPage(page); break;
+        default: break;
+    }
+    SettingsUI::Spacer(page, 16.0f);
+}
+
+void ProjectSettingsTab::UpdatePage(int category, float contentWidth) {
+    SettingsUI::FitWrapped(wrapped, contentWidth);
+    switch (category) {
+        case 0: UpdateGeneralPage(); break;
+        case 1: {
+            ProjectSettings& settings = Project::Get().GetSettings();
+            if (mapField) mapField->text = MapDisplayName(settings.editorDefaultMapPath);
+            if (gameMapField) gameMapField->text = MapDisplayName(settings.gameDefaultMapPath);
+            break;
+        }
+        case 2: UpdateRenderingPage(); break;
+        case 3: UpdateSaveFilesPage(contentWidth); break;
+        case 5: UpdateAudioPage(contentWidth); break;
         default: break;
     }
 }
 
-void ProjectSettingsTab::RenderGeneralCategory(Rectangle area) {
-    const UIPalette& theme = UITheme::Get();
+void ProjectSettingsTab::PollPopups() {
     ProjectSettings& settings = Project::Get().GetSettings();
 
-    float fx = area.x + 16;
-    float fy = area.y + 16;
-    float fw = area.width - 32 > 640.0f ? 640.0f : area.width - 32;
-
-    DrawText("General", (int)fx, (int)fy, 14, theme.sectionHeader);
-    fy += 24;
-
-    DrawText("Project Name", (int)fx, (int)fy, 11, theme.textSecondary);
-    fy += 14;
-    Rectangle nameRow = {fx, fy, fw, 20};
-    DrawRectangleRec(nameRow, theme.fieldBg);
-    DrawRectangleLinesEx(nameRow, 1, theme.fieldBorder);
-    DrawText(settings.name.c_str(), (int)nameRow.x + 6, (int)nameRow.y + 4, 12, theme.textPrimary);
-    fy += 34;
-
-    DrawText("Game Icon", (int)fx, (int)fy, 11, theme.textSecondary);
-    fy += 14;
-
-    const std::string& projectRoot = Project::Get().GetRootPath();
-    std::error_code iconEc;
-    fs::path customIconFile = settings.iconPath.empty() ? fs::path() : fs::path(projectRoot) / settings.iconPath;
-    const bool hasCustomIcon = !settings.iconPath.empty() && fs::exists(customIconFile, iconEc);
-
-    std::string wantedPreview = hasCustomIcon ? customIconFile.string() : std::string("default");
-    if (wantedPreview != iconPreviewSource) {
-        if (iconPreview.id != 0) UnloadTexture(iconPreview);
-        iconPreview = hasCustomIcon ? LoadTexture(customIconFile.string().c_str()) : EmbeddedAssets::Get().LoadTextureAsset("logo.png");
-        iconPreviewSource = wantedPreview;
-    }
-
-    Rectangle previewBox = {fx, fy, 56, 56};
-    DrawRectangleRec(previewBox, theme.fieldBg);
-    DrawRectangleLinesEx(previewBox, 1, theme.fieldBorder);
-    if (iconPreview.id != 0) {
-        DrawTexturePro(iconPreview, {0, 0, (float)iconPreview.width, (float)iconPreview.height},
-                       {previewBox.x + 4, previewBox.y + 4, previewBox.width - 8, previewBox.height - 8}, {0, 0}, 0.0f, WHITE);
-    }
-
-    float controlX = fx + 68;
-    Rectangle iconNameRow = {controlX, fy, fw - 68, 20};
-    DrawRectangleRec(iconNameRow, theme.fieldBg);
-    DrawRectangleLinesEx(iconNameRow, 1, theme.fieldBorder);
-    std::string iconLabel = hasCustomIcon ? settings.iconPath : std::string("Default (StarEngine logo)");
-    DrawText(iconLabel.c_str(), (int)iconNameRow.x + 6, (int)iconNameRow.y + 4, 12, theme.textPrimary);
-
-    if (InlineButton({controlX, fy + 28, 90, 22}, "Browse...")) {
-        std::string chosen = NativeFileDialog::OpenFile("Choose Game Icon", projectRoot, "Image (png, jpg, bmp)", "*.png;*.jpg;*.jpeg;*.bmp");
-        if (!chosen.empty()) {
-            IconBuilder::Result built;
-            if (!IconBuilder::BuildFromFile(chosen, built)) {
-                iconError = built.error;
-            } else {
-                fs::path stored = fs::path(projectRoot) / "Config" / "GameIcon.png";
-                if (IconBuilder::WriteBytes(stored.string(), built.png)) {
-                    settings.iconPath = "Config/GameIcon.png";
-                    Project::Get().Save();
-                    iconError.clear();
-                    iconPreviewSource.clear();
-                } else {
-                    iconError = "The icon could not be saved into the project.";
-                }
-            }
-        }
-    }
-    if (hasCustomIcon && InlineButton({controlX + 98, fy + 28, 70, 22}, "Reset")) {
-        fs::remove(customIconFile, iconEc);
-        settings.iconPath.clear();
-        Project::Get().Save();
-        iconError.clear();
-    }
-    fy += 64;
-
-    if (!iconError.empty()) {
-        DrawText(iconError.c_str(), (int)fx, (int)fy, 10, theme.danger);
-        fy += 14;
-    }
-    DrawText("Used for the window and, on Windows, the executable itself. Square images of 256x256 or larger work best.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 24;
-}
-
-void ProjectSettingsTab::RenderMapsCategory(Rectangle area) {
-    const UIPalette& theme = UITheme::Get();
-    ProjectSettings& settings = Project::Get().GetSettings();
-    Vector2 mp = GetMousePosition();
-    const bool anyPopupOpen = mapPicker.IsOpen() || gameMapPicker.IsOpen();
-
-    float fx = area.x + 16;
-    float fy = area.y + 16;
-    float fw = area.width - 32 > 640.0f ? 640.0f : area.width - 32;
-
-    DrawText("Maps", (int)fx, (int)fy, 14, theme.sectionHeader);
-    fy += 24;
-
-    DrawText("Editor Default Map", (int)fx, (int)fy, 11, theme.textSecondary);
-    fy += 14;
-    Rectangle mapRow = {fx, fy, fw, 20};
-    DrawRectangleRec(mapRow, theme.fieldBg);
-    DrawRectangleLinesEx(mapRow, 1, theme.fieldBorder);
-    DrawText(MapDisplayName(settings.editorDefaultMapPath).c_str(), (int)mapRow.x + 6, (int)mapRow.y + 4, 12, theme.textPrimary);
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mp, mapRow) && !anyPopupOpen) {
-        mapPicker.Open({mapRow.x, mapRow.y + mapRow.height}, ".starmap");
-    }
-    fy += 20;
-    DrawText("Map loaded automatically when the project is opened in the editor.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 24;
     std::string pickedMap;
     if (mapPicker.Render(pickedMap)) settings.editorDefaultMapPath = pickedMap;
-
-    DrawText("Game Default Map", (int)fx, (int)fy, 11, theme.textSecondary);
-    fy += 14;
-    Rectangle gameMapRow = {fx, fy, fw, 20};
-    DrawRectangleRec(gameMapRow, theme.fieldBg);
-    DrawRectangleLinesEx(gameMapRow, 1, theme.fieldBorder);
-    DrawText(MapDisplayName(settings.gameDefaultMapPath).c_str(), (int)gameMapRow.x + 6, (int)gameMapRow.y + 4, 12, theme.textPrimary);
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mp, gameMapRow) && !anyPopupOpen) {
-        gameMapPicker.Open({gameMapRow.x, gameMapRow.y + gameMapRow.height}, ".starmap");
-    }
-    fy += 20;
-    DrawText("Startup map used by packaged builds of the game.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 24;
     std::string pickedGameMap;
     if (gameMapPicker.Render(pickedGameMap)) settings.gameDefaultMapPath = pickedGameMap;
-}
 
-void ProjectSettingsTab::RenderRenderingCategory(Rectangle area) {
-    const UIPalette& theme = UITheme::Get();
-    Vector2 mp = GetMousePosition();
-    const bool anyPopupOpen = rendererPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleSettingsPopupOpen;
-
-    float fx = area.x + 16;
-    float fy = area.y + 16;
-    float fw = area.width - 32 > 640.0f ? 640.0f : area.width - 32;
-
-    ProjectSettings& settings = Project::Get().GetSettings();
-
-    DrawText("Rendering", (int)fx, (int)fy, 14, theme.sectionHeader);
-    fy += 24;
-
-    DrawText("Renderer", (int)fx, (int)fy, 11, theme.textSecondary);
-    fy += 14;
-    Rectangle rendererRow = {fx, fy, fw, 20};
-    DrawRectangleRec(rendererRow, theme.fieldBg);
-    DrawRectangleLinesEx(rendererRow, 1, theme.fieldBorder);
-    std::string rendererLabel = settings.renderer == GameRenderer::Software
-        ? "Software (CPU, no GPU required)" : "Hardware (OpenGL)";
-    DrawText(rendererLabel.c_str(), (int)rendererRow.x + 6, (int)rendererRow.y + 4, 12, theme.textPrimary);
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mp, rendererRow) && !anyPopupOpen) {
-        rendererPopup.Open({rendererRow.x, rendererRow.y + rendererRow.height}, fw, {
-            {"Hardware (OpenGL)", true, ""},
-            {"Software (CPU, no GPU required)", true, ""},
-        });
-    }
-    fy += 20;
-    DrawText("Only affects packaged games; the editor always uses Hardware.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 24;
     int rendererChoice = 0;
     if (rendererPopup.Render(rendererChoice)) {
         settings.renderer = rendererChoice == 1 ? GameRenderer::Software : GameRenderer::Hardware;
     }
 
-    DrawText("Shading Type", (int)fx, (int)fy, 11, theme.textSecondary);
-    fy += 14;
-    Rectangle shadingRow = {fx, fy, fw, 20};
-    DrawRectangleRec(shadingRow, theme.fieldBg);
-    DrawRectangleLinesEx(shadingRow, 1, theme.fieldBorder);
-
-    shadingOptionIds.clear();
-    std::vector<ChoiceOption> shadingChoices;
-    for (const ShadingTechnique& option : ShadingTechniqueRegistry::Get().GetAllOptions()) {
-        shadingOptionIds.push_back(option.id);
-        shadingChoices.push_back({option.displayName, true, ""});
-    }
-
-    const std::string& currentShadingId = RenderSettings::Get().GetShadingType();
-    std::string shadingLabel = "Unlit";
-    for (size_t i = 0; i < shadingOptionIds.size(); i++) {
-        if (shadingOptionIds[i] == currentShadingId) {
-            shadingLabel = shadingChoices[i].label;
-            break;
-        }
-    }
-    DrawText(shadingLabel.c_str(), (int)shadingRow.x + 6, (int)shadingRow.y + 4, 12, theme.textPrimary);
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mp, shadingRow) && !anyPopupOpen) {
-        shadingTypePopup.Open({shadingRow.x, shadingRow.y + shadingRow.height}, fw, shadingChoices);
-    }
-    fy += 20;
-    DrawText("Unlit runs no lighting or shadow pass at all, the cheapest option. Other options come from enabled shadow modules.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 24;
     int shadingChoice = 0;
     if (shadingTypePopup.Render(shadingChoice) && shadingChoice >= 0 && shadingChoice < (int)shadingOptionIds.size()) {
         RenderSettings::Get().SetShadingType(shadingOptionIds[shadingChoice]);
     }
-
-    DrawText("Render Scale", (int)fx, (int)fy, 11, theme.textSecondary);
-    fy += 14;
-    Rectangle scaleRow = {fx, fy, 100.0f, 20};
-    if (!renderScaleChrome) {
-        renderScaleChrome = new Widget();
-        auto* root = new WidgetElement();
-        renderScaleChrome->SetRoot(root);
-        renderScaleField = new TextElement();
-        renderScaleField->editable = true;
-        renderScaleField->color = UITheme::Get().textPrimary;
-        renderScaleField->numericOnly = true;
-        renderScaleField->fontSize = 12.0f;
-        renderScaleField->backgroundColor = theme.fieldBg;
-        renderScaleField->borderColor = theme.fieldBorder;
-        renderScaleField->editingBorderColor = theme.accent;
-        renderScaleField->onTextCommitted = [this](const std::string& text) {
-            float pct = (float)atof(text.c_str());
-            if (pct < 10.0f) pct = 10.0f;
-            if (pct > 400.0f) pct = 400.0f;
-            RenderSettings::Get().SetRenderScale(pct / 100.0f);
-        };
-        root->AddChild(renderScaleField);
-    }
-    if (!renderScaleField->isEditing) {
-        snprintf(renderScaleBuf, sizeof(renderScaleBuf), "%.2f", RenderSettings::Get().GetRenderScale() * 100.0f);
-        renderScaleField->text = renderScaleBuf;
-    }
-    renderScaleField->size = { scaleRow.width, scaleRow.height };
-    renderScaleField->offset = { scaleRow.x, scaleRow.y };
-    float dt = GetFrameTime();
-    renderScaleChrome->Tick(dt, {0, 0, area.width + area.x, area.height + area.y}, 1.0f);
-    WidgetInput::ProcessInput(renderScaleChrome, WidgetInput::kEditorDevice, dt, GetMousePosition(), 1.0f);
-    renderScaleChrome->Draw({0, 0, area.width + area.x, area.height + area.y}, 1.0f);
-    DrawText("%", (int)scaleRow.x + 106, (int)scaleRow.y + 4, 12, theme.textSecondary);
-    fy += 20;
-    DrawText("Percentage of the window resolution the 3D scene renders at, upscaled with nearest-neighbor.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 24;
-
-    const ShadingTechnique* activeTechnique = ShadingTechniqueRegistry::Get().FindAvailable(currentShadingId);
-    moduleSettingsPopupOpen = false;
-    if (activeTechnique && activeTechnique->renderSettings) {
-        const float sectionPadding = 10.0f;
-        float sectionStartY = fy;
-        Rectangle sectionBg = {
-            fx - sectionPadding, sectionStartY - sectionPadding,
-            fw + sectionPadding * 2.0f, moduleSettingsSectionHeight + sectionPadding * 2.0f
-        };
-        DrawRectangleRec(sectionBg, ColorBrightness(theme.panelBg, -0.12f));
-
-        ModuleSettingsResult result = activeTechnique->renderSettings(fx, fy, fw, activeField, anyPopupOpen);
-        fy = result.nextY;
-        moduleSettingsPopupOpen = result.popupOpen;
-        moduleSettingsSectionHeight = fy - sectionStartY;
-        fy += sectionPadding;
-    } else {
-        moduleSettingsSectionHeight = 0.0f;
-    }
-}
-
-void ProjectSettingsTab::RenderSaveFilesCategory(Rectangle area) {
-    const UIPalette& theme = UITheme::Get();
-    float fx = area.x + 16;
-    float fy = area.y + 16;
-    float fw = area.width - 32 > 640.0f ? 640.0f : area.width - 32;
-
-    DrawText("Save Files", (int)fx, (int)fy, 14, theme.sectionHeader);
-    fy += 24;
-    DrawText("Named save files variables and component fields can be assigned to.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 18;
-
-    const std::vector<std::string>& saveFiles = NamedListRegistry::Get().GetList(SaveFileRegistry::Category());
-    std::string removeName;
-    for (const std::string& saveFileName : saveFiles) {
-        Rectangle nameCol = {fx, fy, fw - 130, 20};
-        Rectangle encRow  = {fx + fw - 128, fy, 18, 18};
-        Rectangle delBtn  = {fx + fw - 20, fy, 20, 20};
-
-        DrawRectangleRec(nameCol, theme.fieldBg);
-        DrawRectangleLinesEx(nameCol, 1, theme.fieldBorder);
-        DrawText(saveFileName.c_str(), (int)nameCol.x + 6, (int)nameCol.y + 4, 12, theme.textPrimary);
-
-        bool encrypted = SaveFileRegistry::Get().IsEncrypted(saveFileName);
-        if (InlineBoolBox(encRow, encrypted)) {
-            SaveFileRegistry::Get().SetEncrypted(saveFileName, encrypted);
-        }
-        DrawText("Enc", (int)encRow.x + 22, (int)encRow.y + 2, 10, theme.textSecondary);
-
-        if (InlineButton(delBtn, "x")) removeName = saveFileName;
-
-        fy += 22;
-    }
-    if (!removeName.empty()) NamedListRegistry::Get().RemoveEntry(SaveFileRegistry::Category(), removeName);
-
-    Rectangle newNameRow = {fx, fy, fw - 60, 20};
-    Rectangle addBtn     = {fx + fw - 56, fy, 56, 20};
-    if (!newSaveNameChrome) {
-        newSaveNameChrome = new Widget();
-        auto* root = new WidgetElement();
-        newSaveNameChrome->SetRoot(root);
-        newSaveNameField = new TextElement();
-        newSaveNameField->editable = true;
-        newSaveNameField->color = UITheme::Get().textPrimary;
-        newSaveNameField->fontSize = 12.0f;
-        newSaveNameField->placeholder = "New save file name";
-        newSaveNameField->backgroundColor = theme.fieldBg;
-        newSaveNameField->borderColor = theme.fieldBorder;
-        newSaveNameField->editingBorderColor = theme.accent;
-        newSaveNameField->onTextChanged = [this](const std::string& text) { newSaveFileName = text; };
-        root->AddChild(newSaveNameField);
-    }
-    newSaveNameField->size = { newNameRow.width, newNameRow.height };
-    newSaveNameField->offset = { newNameRow.x, newNameRow.y };
-    float dt2 = GetFrameTime();
-    newSaveNameChrome->Tick(dt2, {0, 0, area.width + area.x, area.height + area.y}, 1.0f);
-    WidgetInput::ProcessInput(newSaveNameChrome, WidgetInput::kEditorDevice, dt2, GetMousePosition(), 1.0f);
-    newSaveNameChrome->Draw({0, 0, area.width + area.x, area.height + area.y}, 1.0f);
-    if (InlineButton(addBtn, "+ Add") && !newSaveFileName.empty()) {
-        NamedListRegistry::Get().AddEntry(SaveFileRegistry::Category(), newSaveFileName);
-        newSaveFileName.clear();
-        newSaveNameField->text.clear();
-    }
-    fy += 30;
-
-    RenderMigrationSection(area, fx, fy, fw);
-}
-
-void ProjectSettingsTab::RenderAudioCategory(Rectangle area) {
-    const UIPalette& theme = UITheme::Get();
-    const Rectangle view = area;
-    const bool mouseInView = CheckCollisionPointRec(GetMousePosition(), view);
-    if (mouseInView && !effectPopup.IsOpen() && !WidgetInput::IsMouseBlocked()) audioScroll -= GetMouseWheelMove() * 48.0f;
-    audioScroll = std::clamp(audioScroll, 0.0f, std::max(0.0f, audioContentHeight - view.height + 16.0f));
-    area.y -= audioScroll;
-    BeginScissorMode((int)view.x, (int)view.y, (int)view.width, (int)view.height);
-    WidgetInput::SetMouseBlockedOverride(!mouseInView);
-
-    float fx = area.x + 16;
-    float fy = area.y + 16;
-    float fw = area.width - 32 > 640.0f ? 640.0f : area.width - 32;
-
-    DrawText("Audio Buses", (int)fx, (int)fy, 14, theme.sectionHeader);
-    fy += 24;
-    DrawText("Sounds and sequences play through a bus. Games can change a bus volume at runtime.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 18;
-
-    Rectangle masterCol = {fx, fy, fw, 20};
-    DrawRectangleRec(masterCol, theme.fieldBg);
-    DrawRectangleLinesEx(masterCol, 1, theme.fieldBorder);
-    DrawText(AudioBusRegistry::MasterName(), (int)masterCol.x + 6, (int)masterCol.y + 4, 12, theme.textSecondary);
-    DrawText("always present", (int)(masterCol.x + masterCol.width - 92), (int)masterCol.y + 5, 10, theme.textSecondary);
-    fy += 22;
-    fy = RenderBusEffectChips(fx, fy, fw, AudioBusRegistry::MasterName());
-
-    std::string removeName;
-    for (const std::string& busName : AudioBusRegistry::Get().CustomNames()) {
-        Rectangle nameCol = {fx, fy, fw - 26, 20};
-        Rectangle delBtn  = {fx + fw - 20, fy, 20, 20};
-        DrawRectangleRec(nameCol, theme.fieldBg);
-        DrawRectangleLinesEx(nameCol, 1, theme.fieldBorder);
-        DrawText(busName.c_str(), (int)nameCol.x + 6, (int)nameCol.y + 4, 12, theme.textPrimary);
-        if (InlineButton(delBtn, "x") && !effectPopup.IsOpen()) removeName = busName;
-        fy += 22;
-        fy = RenderBusEffectChips(fx, fy, fw, busName);
-    }
-    if (!removeName.empty()) AudioBusRegistry::Get().Remove(removeName);
-
-    Rectangle newNameRow = {fx, fy, fw - 60, 20};
-    Rectangle addBtn     = {fx + fw - 56, fy, 56, 20};
-    if (!newBusChrome) {
-        newBusChrome = new Widget();
-        auto* root = new WidgetElement();
-        newBusChrome->SetRoot(root);
-        newBusField = new TextElement();
-        newBusField->editable = true;
-        newBusField->color = UITheme::Get().textPrimary;
-        newBusField->fontSize = 12.0f;
-        newBusField->placeholder = "New bus name";
-        newBusField->backgroundColor = theme.fieldBg;
-        newBusField->borderColor = theme.fieldBorder;
-        newBusField->editingBorderColor = theme.accent;
-        newBusField->onTextChanged = [this](const std::string& text) { newBusName = text; };
-        root->AddChild(newBusField);
-    }
-    newBusField->size = { newNameRow.width, newNameRow.height };
-    newBusField->offset = CheckCollisionRecs(newNameRow, view) ? Vector2{ newNameRow.x, newNameRow.y } : Vector2{ -2000.0f, -2000.0f };
-    float dt = GetFrameTime();
-    const Rectangle chromeBounds = { 0, 0, (float)GetScreenWidth(), (float)GetScreenHeight() };
-    newBusChrome->Tick(dt, chromeBounds, 1.0f);
-    WidgetInput::ProcessInput(newBusChrome, WidgetInput::kEditorDevice, dt, GetMousePosition(), 1.0f);
-    newBusChrome->Draw(chromeBounds, 1.0f);
-    if (InlineButton(addBtn, "+ Add") && !newBusName.empty()) {
-        if (AudioBusRegistry::Get().Add(newBusName)) {
-            newBusName.clear();
-            newBusField->text.clear();
-        }
-    }
-    fy += 36.0f;
-
-    const float sectionWidth = area.width - 32.0f > 760.0f ? 760.0f : area.width - 32.0f;
-    fy = RenderAudioEffectsSection(fx, fy, sectionWidth, view);
-    fy = RenderAttenuationSection(fx, fy + 10.0f, sectionWidth, view);
 
     int picked = -1;
     if (effectPopup.Render(picked)) {
@@ -583,541 +227,292 @@ void ProjectSettingsTab::RenderAudioCategory(Rectangle area) {
         effectPopupMode = EffectPopupMode::None;
     }
 
-    audioContentHeight = fy - area.y;
-    EndScissorMode();
-    WidgetInput::SetMouseBlockedOverride(false);
+    int moduleChoice = 0;
+    if (moduleChoicePopup.Render(moduleChoice) && moduleChoiceRow >= 0 && moduleChoiceRow < (int)moduleRows.size()) {
+        const ModuleSettingRow& row = moduleRows[moduleChoiceRow];
+        if (row.setChoice) row.setChoice(moduleChoice);
+    }
 }
 
-float ProjectSettingsTab::RenderBusEffectChips(float fx, float fy, float fw, const std::string& busName) {
+void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
     const UIPalette& theme = UITheme::Get();
-    AudioEffectRegistry& registry = AudioEffectRegistry::Get();
-    const bool popupOpen = effectPopup.IsOpen();
-    std::vector<std::string> list = registry.BusEffects(busName);
-    const float h = 18.0f;
-    const float startX = fx + 64.0f;
-    float x = startX;
-    float y = fy;
-    DrawText("Effects", (int)fx + 8, (int)y + 4, 10, theme.textSecondary);
+    SettingsUI::Heading(page, "General", "");
 
-    int removeIndex = -1, moveFrom = -1, moveTo = -1;
-    for (size_t i = 0; i < list.size(); i++) {
-        const int tw = MeasureText(list[i].c_str(), 11);
-        const float chipW = 14.0f + (float)tw + 12.0f + 14.0f + 14.0f;
-        if (x + chipW > fx + fw && x > startX) { x = startX; y += h + 3.0f; }
-        const bool known = registry.Find(list[i]) != nullptr;
-        Rectangle left = { x, y, 14.0f, h };
-        Rectangle body = { x + 14.0f, y, (float)tw + 12.0f, h };
-        Rectangle right = { x + 14.0f + body.width, y, 14.0f, h };
-        Rectangle del = { right.x + 14.0f, y, 14.0f, h };
-        DrawRectangleRec(body, theme.fieldBg);
-        DrawRectangleLinesEx(body, 1, theme.fieldBorder);
-        DrawText(list[i].c_str(), (int)body.x + 6, (int)y + 3, 11, known ? theme.textPrimary : theme.danger);
-        if (InlineButton(left, "<") && !popupOpen && i > 0) { moveFrom = (int)i; moveTo = (int)i - 1; }
-        if (InlineButton(right, ">") && !popupOpen && i + 1 < list.size()) { moveFrom = (int)i; moveTo = (int)i + 1; }
-        if (InlineButton(del, "x") && !popupOpen) removeIndex = (int)i;
-        x += chipW + 4.0f;
-    }
+    SettingsUI::Label(page, "Project Name");
+    projectNameField = SettingsUI::MakeReadOnlyField();
+    SettingsUI::AddControl(page, projectNameField);
+    SettingsUI::Spacer(page, 10.0f);
 
-    if (x + 22.0f > fx + fw && x > startX) { x = startX; y += h + 3.0f; }
-    Rectangle addButton = { x, y, 22.0f, h };
-    if (InlineButton(addButton, "+") && !popupOpen) {
-        const std::vector<std::string> names = registry.Names();
-        effectPopupValues = names;
-        std::vector<ChoiceOption> choices;
-        for (const std::string& name : names) choices.push_back({ name, true, "" });
-        if (choices.empty()) choices.push_back({ "No effects defined yet", false, "Create one on the Audio Effects page" });
-        effectPopup.Open({ addButton.x, addButton.y + addButton.height }, 220.0f, choices);
-        effectPopupMode = EffectPopupMode::BusAdd;
-        effectPopupBus = busName;
-    }
+    SettingsUI::Label(page, "Game Icon");
+    iconPreviewElement = new IconPreviewElement();
+    iconPreviewElement->size = { 56.0f, 56.0f };
+    iconPreviewElement->backgroundColor = theme.fieldBg;
+    iconPreviewElement->borderColor = theme.fieldBorder;
+    page.content->AddChild(iconPreviewElement);
 
-    if (removeIndex >= 0) {
-        list.erase(list.begin() + removeIndex);
-        registry.SetBusEffects(busName, list);
-    } else if (moveFrom >= 0) {
-        std::swap(list[(size_t)moveFrom], list[(size_t)moveTo]);
-        registry.SetBusEffects(busName, list);
-    }
-    return y + h + 6.0f;
-}
+    iconPathField = SettingsUI::MakeReadOnlyField();
+    SettingsUI::AddControl(page, iconPathField);
 
-float ProjectSettingsTab::RenderAttenuationSection(float fx, float fy, float fw, Rectangle view) {
-    const UIPalette& theme = UITheme::Get();
-    AudioAttenuationRegistry& registry = AudioAttenuationRegistry::Get();
-    const bool popupOpen = effectPopup.IsOpen();
-    const Vector2 mp = GetMousePosition();
-    const float listW = 210.0f;
-    const float px = fx + listW + 24.0f;
-    const float control = px + 190.0f;
-
-    DrawText("Attenuations", (int)fx, (int)fy, 14, theme.sectionHeader);
-    fy += 24.0f;
-    DrawText("Control how sounds fade with distance, pan in 3D and get muffled by walls. Assign them on audio components and Play Sound.", (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 22.0f;
-    const float top = fy;
-    float paramsBottom = top;
-
-    std::vector<std::string> names = registry.Names();
-    if (!selectedAttenuation.empty() && !registry.Find(selectedAttenuation)) selectedAttenuation.clear();
-    if (selectedAttenuation.empty() && !names.empty()) selectedAttenuation = names[0];
-
-    const float listHeight = names.empty() ? 20.0f : (float)names.size() * 24.0f;
-    Rectangle newNameRect = { fx, top + listHeight + 6.0f + 14.0f, listW - 60.0f, 20.0f };
-    Rectangle addButton = { fx + listW - 56.0f, newNameRect.y, 56.0f, 20.0f };
-    Rectangle renameRect = { px, top + 14.0f, 240.0f, 20.0f };
-
-    if (!attenuationChrome) {
-        attenuationChrome = new Widget();
-        auto* root = new WidgetElement();
-        attenuationChrome->SetRoot(root);
-        newAttenuationField = new TextElement();
-        newAttenuationField->editable = true;
-        newAttenuationField->color = UITheme::Get().textPrimary;
-        newAttenuationField->fontSize = 12.0f;
-        newAttenuationField->placeholder = "Name (optional)";
-        newAttenuationField->backgroundColor = theme.fieldBg;
-        newAttenuationField->borderColor = theme.fieldBorder;
-        newAttenuationField->editingBorderColor = theme.accent;
-        newAttenuationField->onTextChanged = [this](const std::string& text) { newAttenuationName = text; };
-        root->AddChild(newAttenuationField);
-        renameAttenuationField = new TextElement();
-        renameAttenuationField->editable = true;
-        renameAttenuationField->color = UITheme::Get().textPrimary;
-        renameAttenuationField->fontSize = 12.0f;
-        renameAttenuationField->backgroundColor = theme.fieldBg;
-        renameAttenuationField->borderColor = theme.fieldBorder;
-        renameAttenuationField->editingBorderColor = theme.accent;
-        renameAttenuationField->onTextCommitted = [this](const std::string& text) {
-            AudioAttenuationRegistry& live = AudioAttenuationRegistry::Get();
-            if (!selectedAttenuation.empty() && text != selectedAttenuation && live.Rename(selectedAttenuation, text)) selectedAttenuation = text;
-            else attenuationRenameBound.clear();
-        };
-        root->AddChild(renameAttenuationField);
-    }
-    if (attenuationRenameBound != selectedAttenuation) {
-        renameAttenuationField->text = selectedAttenuation;
-        attenuationRenameBound = selectedAttenuation;
-    }
-    const bool haveSelection = !selectedAttenuation.empty();
-    newAttenuationField->size = { newNameRect.width, newNameRect.height };
-    newAttenuationField->offset = CheckCollisionRecs(newNameRect, view) ? Vector2{ newNameRect.x, newNameRect.y } : Vector2{ -2000.0f, -2000.0f };
-    renameAttenuationField->size = { renameRect.width, renameRect.height };
-    renameAttenuationField->offset = haveSelection && CheckCollisionRecs(renameRect, view) ? Vector2{ renameRect.x, renameRect.y } : Vector2{ -2000.0f, -2000.0f };
-    {
-        float dt = GetFrameTime();
-        const Rectangle bounds = { 0, 0, (float)GetScreenWidth(), (float)GetScreenHeight() };
-        attenuationChrome->Tick(dt, bounds, 1.0f);
-        WidgetInput::ProcessInput(attenuationChrome, WidgetInput::kEditorDevice, dt, mp, 1.0f);
-        attenuationChrome->Draw(bounds, 1.0f);
-    }
-
-    std::string removeName;
-    float ly = top;
-    if (names.empty()) DrawText("No attenuations yet", (int)fx + 4, (int)ly + 4, 11, theme.textSecondary);
-    for (const std::string& name : names) {
-        Rectangle row = { fx, ly, listW - 24.0f, 22.0f };
-        Rectangle del = { fx + listW - 20.0f, ly, 20.0f, 22.0f };
-        const bool selected = name == selectedAttenuation;
-        const bool hovered = !popupOpen && !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(mp, row);
-        DrawRectangleRec(row, selected ? Fade(theme.accent, 0.35f) : (hovered ? theme.surfaceHover : theme.fieldBg));
-        DrawRectangleLinesEx(row, 1, selected ? theme.accent : theme.fieldBorder);
-        DrawText(name.c_str(), (int)row.x + 6, (int)row.y + 5, 12, theme.textPrimary);
-        if (hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) selectedAttenuation = name;
-        if (InlineButton(del, "x") && !popupOpen) removeName = name;
-        ly += 24.0f;
-    }
-    DrawText("New attenuation", (int)fx, (int)(newNameRect.y - 14.0f), 11, theme.textSecondary);
-    if (InlineButton(addButton, "+ Add") && !popupOpen) {
-        std::string name = newAttenuationName;
-        if (name.empty()) {
-            name = "Attenuation";
-            for (int n = 2; registry.Find(name); n++) name = "Attenuation " + std::to_string(n);
+    SplitRowElement* buttons = SettingsUI::MakeRow(page, { 90.0f, 70.0f }, 22.0f);
+    buttons->AddChild(SettingsUI::MakeButton("Browse...", [this]() {
+        ProjectSettings& settings = Project::Get().GetSettings();
+        const std::string projectRoot = Project::Get().GetRootPath();
+        std::string chosen = NativeFileDialog::OpenFile("Choose Game Icon", projectRoot, "Image (png, jpg, bmp)", "*.png;*.jpg;*.jpeg;*.bmp");
+        if (chosen.empty()) return;
+        IconBuilder::Result built;
+        if (!IconBuilder::BuildFromFile(chosen, built)) {
+            iconError = built.error;
+            return;
         }
-        if (registry.Add(name)) {
-            selectedAttenuation = name;
-            newAttenuationName.clear();
-            newAttenuationField->text.clear();
-        }
-    }
-    if (!removeName.empty()) registry.Remove(removeName);
-
-    const AudioAttenuationDef* def = haveSelection ? registry.Find(selectedAttenuation) : nullptr;
-    if (def) {
-        DrawText("Name", (int)px, (int)top, 11, theme.textSecondary);
-        DrawText("Renaming does not update components that already use it.", (int)(px + 250.0f), (int)(top + 18.0f), 10, theme.textSecondary);
-        float py = top + 14.0f + 32.0f;
-        const AudioAttenuationSettings settings = AudioAttenuationSchema::MakeSettings(*def);
-        std::string section;
-        for (const AttenuationParamDef& param : AudioAttenuationSchema::All()) {
-            if ((param.id == "curve" || param.id == "min_distance" || param.id == "max_distance") && !settings.distanceEnabled) continue;
-            if ((param.id == "spatial_blend" || param.id == "pan_strength") && !settings.spatialization) continue;
-            if (param.section == "Occlusion" && param.id != "occlusion" && !settings.occlusion) continue;
-            if (param.section != section) {
-                section = param.section;
-                py += section == "Volume" ? 0.0f : 6.0f;
-                DrawText(section.c_str(), (int)px, (int)py, 12, theme.sectionHeader);
-                py += 20.0f;
-            }
-            DrawText(param.label.c_str(), (int)px, (int)py + 4, 11, theme.textPrimary);
-            const std::string paramId = param.id;
-            switch (param.kind) {
-                case AttenuationParamKind::Bool: {
-                    bool flag = AudioAttenuationSchema::ValueOf(*def, param) >= 0.5f;
-                    if (InlineBoolBox({ control, py + 2.0f, 16.0f, 16.0f }, flag) && !popupOpen) registry.SetValue(selectedAttenuation, paramId, flag ? 1.0f : 0.0f);
-                    break;
-                }
-                case AttenuationParamKind::Float: {
-                    AudioEffectParamDef slider;
-                    slider.minValue = param.minValue;
-                    slider.maxValue = (param.id == "min_distance" || param.id == "max_distance") ? 20000.0f : param.maxValue;
-                    slider.defaultValue = param.defaultValue;
-                    slider.unit = param.unit;
-                    float value = AudioAttenuationSchema::ValueOf(*def, param);
-                    Rectangle track = { control, py + 4.0f, 220.0f, 12.0f };
-                    bool released = false;
-                    if (EffectSlider(track, value, slider, "att." + selectedAttenuation + "." + paramId, activeEffectSlider, popupOpen, released)) {
-                        registry.SetValue(selectedAttenuation, paramId, value, false);
-                    }
-                    if (released) registry.Save();
-                    DrawText(FormatEffectValue(slider, value).c_str(), (int)(track.x + track.width + 12.0f), (int)py + 4, 11, theme.textSecondary);
-                    break;
-                }
-                case AttenuationParamKind::Choice: {
-                    Rectangle box = { control, py, 160.0f, 20.0f };
-                    DrawRectangleRec(box, theme.fieldBg);
-                    DrawRectangleLinesEx(box, 1, theme.fieldBorder);
-                    const int index = std::clamp((int)AudioAttenuationSchema::ValueOf(*def, param), 0, (int)param.choices.size() - 1);
-                    DrawText(param.choices[(size_t)index].c_str(), (int)box.x + 6, (int)box.y + 4, 12, theme.textPrimary);
-                    if (!popupOpen && !WidgetInput::IsMouseBlocked() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mp, box)) {
-                        std::vector<ChoiceOption> choices;
-                        for (const std::string& choice : param.choices) choices.push_back({ choice, true, "" });
-                        effectPopup.Open({ box.x, box.y + box.height }, box.width, choices);
-                        effectPopupMode = EffectPopupMode::AttenuationChoice;
-                        effectPopupParam = paramId;
-                    }
-                    break;
-                }
-                case AttenuationParamKind::EffectName: {
-                    Rectangle box = { control, py, 160.0f, 20.0f };
-                    const std::string current = AudioAttenuationSchema::TextOf(*def, param);
-                    DrawRectangleRec(box, theme.fieldBg);
-                    DrawRectangleLinesEx(box, 1, theme.fieldBorder);
-                    DrawText(current.empty() ? "None" : current.c_str(), (int)box.x + 6, (int)box.y + 4, 12, theme.textPrimary);
-                    if (!popupOpen && !WidgetInput::IsMouseBlocked() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mp, box)) {
-                        effectPopupValues = AudioEffectRegistry::Get().Names();
-                        std::vector<ChoiceOption> choices = { { "None", true, "" } };
-                        for (const std::string& effect : effectPopupValues) choices.push_back({ effect, true, "" });
-                        effectPopup.Open({ box.x, box.y + box.height }, box.width, choices);
-                        effectPopupMode = EffectPopupMode::AttenuationEffect;
-                        effectPopupParam = paramId;
-                    }
-                    break;
-                }
-                case AttenuationParamKind::LayerMask: {
-                    uint32_t mask = CollisionLayers::ParseMask(AudioAttenuationSchema::TextOf(*def, param));
-                    float bx = control;
-                    float by = py + 2.0f;
-                    for (int layerIndex : CollisionLayers::UsedIndices()) {
-                        const std::string layerName = CollisionLayers::NameAt(layerIndex);
-                        const float width = 22.0f + (float)MeasureText(layerName.c_str(), 11) + 12.0f;
-                        if (bx + width > px + fw && bx > control) { bx = control; by += 20.0f; py += 20.0f; }
-                        bool on = (mask & CollisionLayers::Bit(layerIndex)) != 0;
-                        if (InlineBoolBox({ bx, by, 16.0f, 16.0f }, on) && !popupOpen) {
-                            mask = on ? (mask | CollisionLayers::Bit(layerIndex)) : (mask & ~CollisionLayers::Bit(layerIndex));
-                            registry.SetText(selectedAttenuation, paramId, CollisionLayers::MaskToString(mask));
-                        }
-                        DrawText(layerName.c_str(), (int)bx + 22, (int)by + 2, 11, theme.textPrimary);
-                        bx += width;
-                    }
-                    break;
-                }
-            }
-            py += 24.0f;
-        }
-        paramsBottom = py;
-    }
-
-    (void)fw;
-    return std::max(paramsBottom, addButton.y + addButton.height) + 20.0f;
-}
-
-float ProjectSettingsTab::RenderAudioEffectsSection(float fx, float fy, float fw, Rectangle view) {
-    const UIPalette& theme = UITheme::Get();
-    AudioEffectRegistry& registry = AudioEffectRegistry::Get();
-    const bool popupOpen = effectPopup.IsOpen();
-    const Vector2 mp = GetMousePosition();
-
-    const float listW = 210.0f;
-    const float px = fx + listW + 24.0f;
-
-    DrawText("Audio Effects", (int)fx, (int)fy, 14, theme.sectionHeader);
-    fy += 24.0f;
-    DrawText("Define effects here, then add them to buses above or to audio components in their details panel. Edits are heard immediately.", (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 22.0f;
-    const float top = fy;
-    float paramsBottom = top;
-
-    std::vector<std::string> names = registry.Names();
-    if (!selectedEffect.empty() && !registry.Find(selectedEffect)) selectedEffect.clear();
-    if (selectedEffect.empty() && !names.empty()) selectedEffect = names[0];
-
-    const std::vector<AudioEffectTypeInfo>& types = AudioEffectTypes::All();
-    newEffectType = std::clamp(newEffectType, 0, (int)types.size() - 1);
-
-    const float listHeight = names.empty() ? 20.0f : (float)names.size() * 24.0f;
-    Rectangle newNameRect = { fx, top + listHeight + 6.0f + 14.0f, listW, 20.0f };
-    Rectangle typeButton = { fx, newNameRect.y + 24.0f, listW - 60.0f, 20.0f };
-    Rectangle addButton = { fx + listW - 56.0f, typeButton.y, 56.0f, 20.0f };
-    Rectangle renameRect = { px, top + 14.0f, 240.0f, 20.0f };
-
-    if (!effectsChrome) {
-        effectsChrome = new Widget();
-        auto* root = new WidgetElement();
-        effectsChrome->SetRoot(root);
-        newEffectField = new TextElement();
-        newEffectField->editable = true;
-        newEffectField->color = UITheme::Get().textPrimary;
-        newEffectField->fontSize = 12.0f;
-        newEffectField->placeholder = "Name (optional)";
-        newEffectField->backgroundColor = theme.fieldBg;
-        newEffectField->borderColor = theme.fieldBorder;
-        newEffectField->editingBorderColor = theme.accent;
-        newEffectField->onTextChanged = [this](const std::string& text) { newEffectName = text; };
-        root->AddChild(newEffectField);
-        renameEffectField = new TextElement();
-        renameEffectField->editable = true;
-        renameEffectField->color = UITheme::Get().textPrimary;
-        renameEffectField->fontSize = 12.0f;
-        renameEffectField->backgroundColor = theme.fieldBg;
-        renameEffectField->borderColor = theme.fieldBorder;
-        renameEffectField->editingBorderColor = theme.accent;
-        renameEffectField->onTextCommitted = [this](const std::string& text) {
-            AudioEffectRegistry& reg = AudioEffectRegistry::Get();
-            if (!selectedEffect.empty() && text != selectedEffect && reg.Rename(selectedEffect, text)) selectedEffect = text;
-            else renameBound.clear();
-        };
-        root->AddChild(renameEffectField);
-    }
-    if (renameBound != selectedEffect) {
-        renameEffectField->text = selectedEffect;
-        renameBound = selectedEffect;
-    }
-    newEffectField->size = { newNameRect.width, newNameRect.height };
-    newEffectField->offset = CheckCollisionRecs(newNameRect, view) ? Vector2{ newNameRect.x, newNameRect.y } : Vector2{ -2000.0f, -2000.0f };
-    const bool haveSelection = !selectedEffect.empty();
-    renameEffectField->size = { renameRect.width, renameRect.height };
-    renameEffectField->offset = haveSelection && CheckCollisionRecs(renameRect, view) ? Vector2{ renameRect.x, renameRect.y } : Vector2{ -2000.0f, -2000.0f };
-    {
-        float dt = GetFrameTime();
-        const Rectangle bounds = { 0, 0, (float)GetScreenWidth(), (float)GetScreenHeight() };
-        effectsChrome->Tick(dt, bounds, 1.0f);
-        WidgetInput::ProcessInput(effectsChrome, WidgetInput::kEditorDevice, dt, mp, 1.0f);
-        effectsChrome->Draw(bounds, 1.0f);
-    }
-
-    std::string removeName;
-    float ly = top;
-    if (names.empty()) {
-        DrawText("No effects yet", (int)fx + 4, (int)ly + 4, 11, theme.textSecondary);
-    }
-    for (const std::string& name : names) {
-        const AudioEffectDef* def = registry.Find(name);
-        Rectangle row = { fx, ly, listW - 24.0f, 22.0f };
-        Rectangle del = { fx + listW - 20.0f, ly, 20.0f, 22.0f };
-        const bool selected = name == selectedEffect;
-        const bool hovered = !popupOpen && !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(mp, row);
-        DrawRectangleRec(row, selected ? Fade(theme.accent, 0.35f) : (hovered ? theme.surfaceHover : theme.fieldBg));
-        DrawRectangleLinesEx(row, 1, selected ? theme.accent : theme.fieldBorder);
-        DrawText(name.c_str(), (int)row.x + 6, (int)row.y + 5, 12, theme.textPrimary);
-        const char* typeText = def ? def->type.c_str() : "?";
-        DrawText(typeText, (int)(row.x + row.width - (float)MeasureText(typeText, 10) - 6.0f), (int)row.y + 6, 10, theme.textSecondary);
-        if (hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) selectedEffect = name;
-        if (InlineButton(del, "x") && !popupOpen) removeName = name;
-        ly += 24.0f;
-    }
-
-    DrawText("New effect", (int)fx, (int)(newNameRect.y - 14.0f), 11, theme.textSecondary);
-    Rectangle typeBox = typeButton;
-    DrawRectangleRec(typeBox, theme.fieldBg);
-    DrawRectangleLinesEx(typeBox, 1, theme.fieldBorder);
-    DrawText(types[(size_t)newEffectType].displayName.c_str(), (int)typeBox.x + 6, (int)typeBox.y + 4, 12, theme.textPrimary);
-    if (!popupOpen && !WidgetInput::IsMouseBlocked() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mp, typeBox)) {
-        std::vector<ChoiceOption> choices;
-        for (const AudioEffectTypeInfo& info : types) choices.push_back({ info.displayName, true, "" });
-        effectPopup.Open({ typeBox.x, typeBox.y + typeBox.height }, listW, choices);
-        effectPopupMode = EffectPopupMode::NewType;
-    }
-    if (InlineButton(addButton, "+ Add") && !popupOpen) {
-        const std::string& typeName = types[(size_t)newEffectType].type;
-        std::string name = newEffectName;
-        if (name.empty()) {
-            const std::string base = types[(size_t)newEffectType].displayName;
-            name = base;
-            for (int n = 2; registry.Find(name); n++) name = base + " " + std::to_string(n);
-        }
-        if (registry.Add(name, typeName)) {
-            selectedEffect = name;
-            newEffectName.clear();
-            newEffectField->text.clear();
-        }
-    }
-
-    if (!removeName.empty()) registry.Remove(removeName);
-
-    if (haveSelection) {
-        const AudioEffectDef* def = registry.Find(selectedEffect);
-        const AudioEffectTypeInfo* info = def ? AudioEffectTypes::Find(def->type) : nullptr;
-        DrawText("Name", (int)px, (int)top, 11, theme.textSecondary);
-        float py = top + 14.0f + 28.0f;
-        if (!def || !info) {
-            DrawText("This effect has an unknown type and is ignored at runtime.", (int)px, (int)py, 11, theme.danger);
+        fs::path stored = fs::path(projectRoot) / "Config" / "GameIcon.png";
+        if (IconBuilder::WriteBytes(stored.string(), built.png)) {
+            settings.iconPath = "Config/GameIcon.png";
+            Project::Get().Save();
+            iconError.clear();
+            iconPreviewSource.clear();
         } else {
-            DrawText((info->displayName + " parameters").c_str(), (int)px, (int)py, 12, theme.sectionHeader);
-            py += 22.0f;
-            for (const AudioEffectParamDef& param : info->params) {
-                float value = AudioEffectRegistry::ParamValue(*def, param.id);
-                DrawText(param.label.c_str(), (int)px, (int)py + 4, 11, theme.textPrimary);
-                if (!param.choices.empty()) {
-                    Rectangle box = { px + 120.0f, py, 160.0f, 20.0f };
-                    DrawRectangleRec(box, theme.fieldBg);
-                    DrawRectangleLinesEx(box, 1, theme.fieldBorder);
-                    DrawText(FormatEffectValue(param, value).c_str(), (int)box.x + 6, (int)box.y + 4, 12, theme.textPrimary);
-                    if (!popupOpen && !WidgetInput::IsMouseBlocked() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mp, box)) {
-                        std::vector<ChoiceOption> choices;
-                        for (const std::string& choice : param.choices) choices.push_back({ choice, true, "" });
-                        effectPopup.Open({ box.x, box.y + box.height }, box.width, choices);
-                        effectPopupMode = EffectPopupMode::ParamChoice;
-                        effectPopupParam = param.id;
-                    }
-                } else {
-                    Rectangle track = { px + 120.0f, py + 4.0f, 220.0f, 12.0f };
-                    bool released = false;
-                    if (EffectSlider(track, value, param, selectedEffect + "." + param.id, activeEffectSlider, popupOpen, released)) {
-                        registry.SetParam(selectedEffect, param.id, value, false);
-                    }
-                    if (released) registry.Save();
-                    DrawText(FormatEffectValue(param, value).c_str(), (int)(track.x + track.width + 12.0f), (int)py + 4, 11, theme.textSecondary);
-                }
-                py += 24.0f;
-            }
-            DrawText("Drag to change, right-click a slider to reset it.", (int)px, (int)py + 6, 10, theme.textSecondary);
-            paramsBottom = py + 24.0f;
+            iconError = "The icon could not be saved into the project.";
+        }
+    }));
+    iconResetButton = SettingsUI::MakeButton("Reset", [this]() {
+        ProjectSettings& settings = Project::Get().GetSettings();
+        std::error_code ec;
+        fs::remove(fs::path(Project::Get().GetRootPath()) / settings.iconPath, ec);
+        settings.iconPath.clear();
+        Project::Get().Save();
+        iconError.clear();
+    });
+    buttons->AddChild(iconResetButton);
+
+    iconErrorText = SettingsUI::Description(page, "");
+    iconErrorText->color = theme.danger;
+    SettingsUI::Description(page, "Used for the window and, on Windows, the executable itself. Square images of 256x256 or larger work best.");
+}
+
+void ProjectSettingsTab::UpdateGeneralPage() {
+    ProjectSettings& settings = Project::Get().GetSettings();
+    if (projectNameField) projectNameField->text = settings.name;
+
+    const std::string& projectRoot = Project::Get().GetRootPath();
+    std::error_code iconEc;
+    fs::path customIconFile = settings.iconPath.empty() ? fs::path() : fs::path(projectRoot) / settings.iconPath;
+    const bool hasCustomIcon = !settings.iconPath.empty() && fs::exists(customIconFile, iconEc);
+
+    std::string wantedPreview = hasCustomIcon ? customIconFile.string() : std::string("default");
+    if (wantedPreview != iconPreviewSource) {
+        if (iconPreview.id != 0) UnloadTexture(iconPreview);
+        iconPreview = hasCustomIcon ? LoadTexture(customIconFile.string().c_str()) : EmbeddedAssets::Get().LoadTextureAsset("logo.png");
+        iconPreviewSource = wantedPreview;
+    }
+
+    if (iconPreviewElement) iconPreviewElement->texture = &iconPreview;
+    if (iconPathField) iconPathField->text = hasCustomIcon ? settings.iconPath : std::string("Default (StarEngine logo)");
+    if (iconResetButton) iconResetButton->visible = hasCustomIcon;
+    if (iconErrorText) iconErrorText->text = iconError;
+}
+
+void ProjectSettingsTab::BuildMapsPage(SettingsUI::Page& page) {
+    SettingsUI::Heading(page, "Maps", "");
+
+    SettingsUI::Label(page, "Editor Default Map");
+    mapField = SettingsUI::MakeDropdown([this]() {
+        if (mapPicker.IsOpen() || gameMapPicker.IsOpen() || !mapField) return;
+        Rectangle r = mapField->lastResolvedRect;
+        mapPicker.Open({ r.x, r.y + r.height }, ".starmap");
+    });
+    SettingsUI::AddControl(page, mapField);
+    SettingsUI::Description(page, "Map loaded automatically when the project is opened in the editor.");
+    SettingsUI::Spacer(page, 10.0f);
+
+    SettingsUI::Label(page, "Game Default Map");
+    gameMapField = SettingsUI::MakeDropdown([this]() {
+        if (mapPicker.IsOpen() || gameMapPicker.IsOpen() || !gameMapField) return;
+        Rectangle r = gameMapField->lastResolvedRect;
+        gameMapPicker.Open({ r.x, r.y + r.height }, ".starmap");
+    });
+    SettingsUI::AddControl(page, gameMapField);
+    SettingsUI::Description(page, "Startup map used by packaged builds of the game.");
+}
+
+void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
+    SettingsUI::Heading(page, "Rendering", "");
+
+    SettingsUI::Label(page, "Renderer");
+    rendererField = SettingsUI::MakeDropdown([this]() {
+        if (rendererPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !rendererField) return;
+        Rectangle r = rendererField->lastResolvedRect;
+        rendererPopup.Open({ r.x, r.y + r.height }, r.width, {
+            { "Hardware (OpenGL)", true, "" },
+            { "Software (CPU, no GPU required)", true, "" },
+        });
+    });
+    SettingsUI::AddControl(page, rendererField);
+    SettingsUI::Description(page, "Only affects packaged games; the editor always uses Hardware.");
+    SettingsUI::Spacer(page, 10.0f);
+
+    SettingsUI::Label(page, "Shading Type");
+    shadingField = SettingsUI::MakeDropdown([this]() {
+        if (rendererPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !shadingField) return;
+        shadingOptionIds.clear();
+        std::vector<ChoiceOption> choices;
+        for (const ShadingTechnique& option : ShadingTechniqueRegistry::Get().GetAllOptions()) {
+            shadingOptionIds.push_back(option.id);
+            choices.push_back({ option.displayName, true, "" });
+        }
+        Rectangle r = shadingField->lastResolvedRect;
+        shadingTypePopup.Open({ r.x, r.y + r.height }, r.width, choices);
+    });
+    SettingsUI::AddControl(page, shadingField);
+    SettingsUI::Description(page, "Unlit runs no lighting or shadow pass at all, the cheapest option. Other options come from enabled shadow modules.");
+    SettingsUI::Spacer(page, 10.0f);
+
+    SettingsUI::Label(page, "Render Scale");
+    SplitRowElement* scaleRow = SettingsUI::MakeRow(page, { 100.0f, 16.0f }, 22.0f);
+    scaleRow->gap = 6.0f;
+    renderScaleField = SettingsUI::MakeTextField("", true);
+    renderScaleField->onTextCommitted = [](const std::string& text) {
+        float pct = (float)atof(text.c_str());
+        if (pct < 10.0f) pct = 10.0f;
+        if (pct > 400.0f) pct = 400.0f;
+        RenderSettings::Get().SetRenderScale(pct / 100.0f);
+    };
+    scaleRow->AddChild(renderScaleField);
+    scaleRow->AddChild(SettingsUI::MakeCaption("%", 12.0f));
+    SettingsUI::Description(page, "Percentage of the window resolution the 3D scene renders at, upscaled with nearest-neighbor.");
+
+    builtShadingId = RenderSettings::Get().GetShadingType();
+    moduleRows.clear();
+    const ShadingTechnique* technique = ShadingTechniqueRegistry::Get().FindAvailable(builtShadingId);
+    if (!technique || !technique->settingsRows) return;
+    moduleRows = technique->settingsRows();
+    if (moduleRows.empty()) return;
+
+    SettingsUI::Spacer(page, 14.0f);
+    SettingsUI::Heading(page, technique->displayName + " Settings", "");
+    for (int i = 0; i < (int)moduleRows.size(); i++) {
+        const ModuleSettingRow& row = moduleRows[i];
+        moduleChoiceFields.push_back(nullptr);
+        moduleNumberFields.push_back(nullptr);
+        moduleToggleBoxes.push_back(nullptr);
+
+        if (row.kind == ModuleSettingRow::Kind::Choice) {
+            SettingsUI::Label(page, row.label);
+            DropdownFieldElement* field = SettingsUI::MakeDropdown([this, i]() {
+                if (rendererPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !moduleChoiceFields[i]) return;
+                moduleChoiceRow = i;
+                std::vector<ChoiceOption> choices;
+                for (const std::string& choice : moduleRows[i].choices) choices.push_back({ choice, true, "" });
+                Rectangle r = moduleChoiceFields[i]->lastResolvedRect;
+                moduleChoicePopup.Open({ r.x, r.y + r.height }, r.width, choices);
+            });
+            SettingsUI::AddControl(page, field);
+            moduleChoiceFields[i] = field;
+        } else if (row.kind == ModuleSettingRow::Kind::Number) {
+            SettingsUI::Label(page, row.label);
+            SplitRowElement* numberRow = SettingsUI::MakeRow(page, { 120.0f }, 22.0f);
+            TextElement* field = SettingsUI::MakeTextField("", true);
+            field->onTextCommitted = [this, i](const std::string& text) {
+                if (moduleRows[i].setNumber) moduleRows[i].setNumber((float)atof(text.c_str()));
+            };
+            numberRow->AddChild(field);
+            moduleNumberFields[i] = field;
+        } else {
+            SplitRowElement* toggleRow = SettingsUI::MakeRow(page, { 18.0f, 0.0f }, 18.0f);
+            toggleRow->gap = 8.0f;
+            CheckBoxElement* box = SettingsUI::MakeCheckBox([this, i](bool checked) {
+                if (moduleRows[i].setToggle) moduleRows[i].setToggle(checked);
+            });
+            toggleRow->AddChild(box);
+            const UIPalette& theme = UITheme::Get();
+            TextElement* caption = SettingsUI::MakeCaption(row.label);
+            caption->color = theme.textPrimary;
+            toggleRow->AddChild(caption);
+            moduleToggleBoxes[i] = box;
+        }
+        SettingsUI::Description(page, row.description);
+        SettingsUI::Spacer(page, 8.0f);
+    }
+}
+
+void ProjectSettingsTab::UpdateRenderingPage() {
+    ProjectSettings& settings = Project::Get().GetSettings();
+    if (rendererField) {
+        rendererField->text = settings.renderer == GameRenderer::Software ? "Software (CPU, no GPU required)" : "Hardware (OpenGL)";
+    }
+
+    if (shadingField) {
+        std::string label = "Unlit";
+        const std::string& currentId = RenderSettings::Get().GetShadingType();
+        for (const ShadingTechnique& option : ShadingTechniqueRegistry::Get().GetAllOptions()) {
+            if (option.id == currentId) { label = option.displayName; break; }
+        }
+        shadingField->text = label;
+    }
+
+    if (renderScaleField && !renderScaleField->isEditing) {
+        char text[24];
+        snprintf(text, sizeof(text), "%.2f", RenderSettings::Get().GetRenderScale() * 100.0f);
+        renderScaleField->text = text;
+    }
+
+    for (int i = 0; i < (int)moduleRows.size(); i++) {
+        const ModuleSettingRow& row = moduleRows[i];
+        if (i < (int)moduleChoiceFields.size() && moduleChoiceFields[i] && row.getChoice) {
+            int index = row.getChoice();
+            moduleChoiceFields[i]->text = (index >= 0 && index < (int)row.choices.size()) ? row.choices[index] : std::string();
+        }
+        if (i < (int)moduleNumberFields.size() && moduleNumberFields[i] && !moduleNumberFields[i]->isEditing && row.getNumber) {
+            char text[24];
+            snprintf(text, sizeof(text), "%.*f", row.decimals, (double)row.getNumber());
+            moduleNumberFields[i]->text = text;
+        }
+        if (i < (int)moduleToggleBoxes.size() && moduleToggleBoxes[i] && row.getToggle) {
+            moduleToggleBoxes[i]->checked = row.getToggle();
         }
     }
-
-    (void)fw;
-    return std::max(paramsBottom, addButton.y + addButton.height) + 20.0f;
 }
 
-void ProjectSettingsTab::RebuildLayerFields() {
+void ProjectSettingsTab::BuildSaveFilesPage(SettingsUI::Page& page) {
     const UIPalette& theme = UITheme::Get();
-    if (!layerChrome) {
-        layerChrome = new Widget();
-        layerChrome->SetRoot(new WidgetElement());
-    }
-    layerChrome->rootElement->ClearChildren();
-    layerFields.clear();
-    layerFieldIndices = CollisionLayers::UsedIndices();
-    for (int index : layerFieldIndices) {
-        auto* field = new TextElement();
-        field->editable = true;
-        field->color = UITheme::Get().textPrimary;
-        field->fontSize = 12.0f;
-        field->backgroundColor = theme.fieldBg;
-        field->borderColor = theme.fieldBorder;
-        field->editingBorderColor = theme.accent;
-        field->text = CollisionLayers::NameAt(index);
-        field->onTextChanged = [index](const std::string& text) {
-            if (CollisionLayers::Rename(index, text)) CollisionLayers::Save();
-        };
-        layerChrome->rootElement->AddChild(field);
-        layerFields.push_back(field);
-    }
-}
+    SettingsUI::Heading(page, "Save Files", "Named save files variables and component fields can be assigned to.");
 
-void ProjectSettingsTab::RenderCollisionLayersCategory(Rectangle area) {
-    const UIPalette& theme = UITheme::Get();
-    float fx = area.x + 16;
-    float fy = area.y + 16;
-    float fw = area.width - 32 > 640.0f ? 640.0f : area.width - 32;
+    saveFilesSignature = SaveFilesSignatureText();
+    const std::vector<std::string> saveFiles = NamedListRegistry::Get().GetList(SaveFileRegistry::Category());
+    for (const std::string& saveFileName : saveFiles) {
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, 18.0f, 26.0f, 22.0f }, 22.0f, 520.0f);
+        DropdownFieldElement* nameField = SettingsUI::MakeReadOnlyField();
+        nameField->text = saveFileName;
+        row->AddChild(nameField);
 
-    DrawText("Collision Layers", (int)fx, (int)fy, 14, theme.sectionHeader);
-    fy += 24;
-    DrawText("A layer is what a collider is. The same names are the channels trace nodes pick from.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 14;
-    DrawText("Colliders choose their layer and which layers they collide with. Slot 0 cannot be removed.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 22;
+        CheckBoxElement* box = SettingsUI::MakeCheckBox([saveFileName](bool checked) {
+            SaveFileRegistry::Get().SetEncrypted(saveFileName, checked);
+        });
+        box->checked = SaveFileRegistry::Get().IsEncrypted(saveFileName);
+        row->AddChild(box);
 
-    if (!layerChrome || layerFieldIndices != CollisionLayers::UsedIndices()) RebuildLayerFields();
+        TextElement* caption = SettingsUI::MakeCaption("Enc", 10.0f);
+        caption->color = theme.textSecondary;
+        row->AddChild(caption);
 
-    int removeIndex = -1;
-    for (size_t i = 0; i < layerFieldIndices.size(); i++) {
-        int index = layerFieldIndices[i];
-        DrawText(TextFormat("%d", index), (int)fx, (int)fy + 4, 12, theme.textSecondary);
-        layerFields[i]->size = { fw - 70, 20 };
-        layerFields[i]->offset = { fx + 28, fy };
-        if (index > 0 && InlineButton({fx + fw - 20, fy, 20, 20}, "x")) removeIndex = index;
-        fy += 24;
+        row->AddChild(SettingsUI::MakeButton("x", [saveFileName]() {
+            NamedListRegistry::Get().RemoveEntry(SaveFileRegistry::Category(), saveFileName);
+        }));
     }
 
-    float dt = GetFrameTime();
-    Rectangle chromeArea = {0, 0, area.width + area.x, area.height + area.y};
-    layerChrome->Tick(dt, chromeArea, 1.0f);
-    WidgetInput::ProcessInput(layerChrome, WidgetInput::kEditorDevice, dt, GetMousePosition(), 1.0f);
-    layerChrome->Draw(chromeArea, 1.0f);
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 64.0f }, 22.0f, 520.0f);
+    newSaveNameField = SettingsUI::MakeTextField("New save file name");
+    newSaveNameField->text = newSaveFileName;
+    newSaveNameField->onTextChanged = [this](const std::string& text) { newSaveFileName = text; };
+    addRow->AddChild(newSaveNameField);
+    addRow->AddChild(SettingsUI::MakeButton("+ Add", [this]() {
+        if (newSaveFileName.empty()) return;
+        NamedListRegistry::Get().AddEntry(SaveFileRegistry::Category(), newSaveFileName);
+        newSaveFileName.clear();
+        if (newSaveNameField) newSaveNameField->text.clear();
+    }));
 
-    if (removeIndex >= 0 && CollisionLayers::Remove(removeIndex)) {
-        CollisionLayers::Save();
-        RebuildLayerFields();
-    }
-
-    fy += 6;
-    Rectangle newRow = {fx + 28, fy, fw - 28 - 60, 20};
-    Rectangle addBtn = {fx + fw - 56, fy, 56, 20};
-    if (!newLayerChrome) {
-        newLayerChrome = new Widget();
-        auto* root = new WidgetElement();
-        newLayerChrome->SetRoot(root);
-        newLayerField = new TextElement();
-        newLayerField->editable = true;
-        newLayerField->color = UITheme::Get().textPrimary;
-        newLayerField->fontSize = 12.0f;
-        newLayerField->placeholder = "New layer name";
-        newLayerField->backgroundColor = theme.fieldBg;
-        newLayerField->borderColor = theme.fieldBorder;
-        newLayerField->editingBorderColor = theme.accent;
-        newLayerField->onTextChanged = [this](const std::string& text) { newLayerName = text; };
-        root->AddChild(newLayerField);
-    }
-    newLayerField->size = { newRow.width, newRow.height };
-    newLayerField->offset = { newRow.x, newRow.y };
-    newLayerChrome->Tick(dt, chromeArea, 1.0f);
-    WidgetInput::ProcessInput(newLayerChrome, WidgetInput::kEditorDevice, dt, GetMousePosition(), 1.0f);
-    newLayerChrome->Draw(chromeArea, 1.0f);
-    if (InlineButton(addBtn, "+ Add") && !newLayerName.empty()) {
-        if (CollisionLayers::Add(newLayerName) >= 0) {
-            CollisionLayers::Save();
-            newLayerName.clear();
-            newLayerField->text.clear();
-            RebuildLayerFields();
-        }
-    }
-    fy += 28;
-    if (CollisionLayers::UsedIndices().size() >= (size_t)CollisionLayers::kMaxLayers) {
-        DrawText("All 32 layer slots are in use.", (int)fx, (int)fy, 10, theme.accent);
-    }
-}
-
-static const char* MigrationTypeName(SaveMigration::MigrationOp::Type type) {
-    switch (type) {
-        case SaveMigration::MigrationOp::Type::RenameActor:    return "Rename Actor";
-        case SaveMigration::MigrationOp::Type::RenameVariable: return "Rename Variable";
-        case SaveMigration::MigrationOp::Type::RenameKey:      return "Rename Key";
-        case SaveMigration::MigrationOp::Type::DeleteKey:      return "Delete Key";
-    }
-    return "";
+    SettingsUI::Spacer(page, 18.0f);
+    BuildMigrationSection(page);
 }
 
 void ProjectSettingsTab::CommitMigrations() {
@@ -1126,51 +521,7 @@ void ProjectSettingsTab::CommitMigrations() {
     SaveMigration::Save();
 }
 
-void ProjectSettingsTab::RebuildMigrationFields() {
-    const UIPalette& theme = UITheme::Get();
-    if (!migrationChrome) {
-        migrationChrome = new Widget();
-        migrationChrome->SetRoot(new WidgetElement());
-    }
-    migrationChrome->rootElement->ClearChildren();
-    migrationFields.clear();
-    if (selectedMigrationStep < 0 || selectedMigrationStep >= (int)migrationSteps.size()) return;
-
-    SaveMigration::MigrationStep& step = migrationSteps[selectedMigrationStep];
-    for (size_t i = 0; i < step.ops.size(); i++) {
-        using OpType = SaveMigration::MigrationOp::Type;
-        OpType type = step.ops[i].type;
-        const char* placeholders[3] = {
-            "Actor",
-            type == OpType::RenameActor ? "Old actor name" : (type == OpType::RenameKey || type == OpType::DeleteKey ? "Key" : "Old variable"),
-            type == OpType::RenameActor ? "New actor name" : (type == OpType::RenameKey ? "New key" : "New variable"),
-        };
-        for (int col = 0; col < 3; col++) {
-            auto* field = new TextElement();
-            field->editable = true;
-            field->color = UITheme::Get().textPrimary;
-            field->fontSize = 12.0f;
-            field->placeholder = placeholders[col];
-            field->backgroundColor = theme.fieldBg;
-            field->borderColor = theme.fieldBorder;
-            field->editingBorderColor = theme.accent;
-            field->text = col == 0 ? step.ops[i].actor : (col == 1 ? step.ops[i].oldName : step.ops[i].newName);
-            int stepIndex = selectedMigrationStep;
-            field->onTextChanged = [this, stepIndex, i, col](const std::string& text) {
-                if (stepIndex >= (int)migrationSteps.size() || i >= migrationSteps[stepIndex].ops.size()) return;
-                SaveMigration::MigrationOp& op = migrationSteps[stepIndex].ops[i];
-                if (col == 0) op.actor = text;
-                else if (col == 1) op.oldName = text;
-                else op.newName = text;
-                CommitMigrations();
-            };
-            migrationChrome->rootElement->AddChild(field);
-            migrationFields.push_back(field);
-        }
-    }
-}
-
-void ProjectSettingsTab::RenderMigrationSection(Rectangle area, float fx, float& fy, float fw) {
+void ProjectSettingsTab::BuildMigrationSection(SettingsUI::Page& page) {
     const UIPalette& theme = UITheme::Get();
     using OpType = SaveMigration::MigrationOp::Type;
 
@@ -1179,17 +530,15 @@ void ProjectSettingsTab::RenderMigrationSection(Rectangle area, float fx, float&
         migrationVersion = SaveMigration::GetProjectVersion();
         selectedMigrationStep = migrationSteps.empty() ? -1 : (int)migrationSteps.size() - 1;
         migrationsLoaded = true;
-        migrationSignature.clear();
     }
 
-    DrawText("Save Data Version", (int)fx, (int)fy, 14, theme.sectionHeader);
-    fy += 24;
-    DrawText("Saves older than the current version are migrated when loaded, then rewritten. Keys are actor and variable name based.",
-              (int)fx, (int)fy, 10, theme.textSecondary);
-    fy += 18;
+    SettingsUI::Heading(page, "Save Data Version", "Saves older than the current version are migrated when loaded, then rewritten. Keys are actor and variable name based.");
 
-    DrawText(TextFormat("Current version: %d", migrationVersion), (int)fx, (int)fy + 4, 12, theme.textPrimary);
-    if (InlineButton({fx + 150, fy, 100, 20}, "+ Add Step")) {
+    SplitRowElement* versionRow = SettingsUI::MakeRow(page, { 150.0f, 100.0f, 100.0f }, 22.0f);
+    migrationVersionText = SettingsUI::MakeCaption("Current version: " + std::to_string(migrationVersion), 12.0f);
+    migrationVersionText->color = theme.textPrimary;
+    versionRow->AddChild(migrationVersionText);
+    versionRow->AddChild(SettingsUI::MakeButton("+ Add Step", [this]() {
         SaveMigration::MigrationStep step;
         step.fromVersion = migrationVersion;
         step.toVersion = migrationVersion + 1;
@@ -1197,14 +546,18 @@ void ProjectSettingsTab::RenderMigrationSection(Rectangle area, float fx, float&
         migrationVersion = step.toVersion;
         selectedMigrationStep = (int)migrationSteps.size() - 1;
         CommitMigrations();
+        layout.Invalidate();
+    }));
+    if (!migrationSteps.empty()) {
+        versionRow->AddChild(SettingsUI::MakeButton("Remove Last", [this]() {
+            if (migrationSteps.empty()) return;
+            migrationVersion = migrationSteps.back().fromVersion;
+            migrationSteps.pop_back();
+            if (selectedMigrationStep >= (int)migrationSteps.size()) selectedMigrationStep = (int)migrationSteps.size() - 1;
+            CommitMigrations();
+            layout.Invalidate();
+        }));
     }
-    if (!migrationSteps.empty() && InlineButton({fx + 256, fy, 100, 20}, "Remove Last")) {
-        migrationVersion = migrationSteps.back().fromVersion;
-        migrationSteps.pop_back();
-        if (selectedMigrationStep >= (int)migrationSteps.size()) selectedMigrationStep = (int)migrationSteps.size() - 1;
-        CommitMigrations();
-    }
-    fy += 28;
 
     std::string warning;
     int expectedFrom = 0;
@@ -1213,82 +566,639 @@ void ProjectSettingsTab::RenderMigrationSection(Rectangle area, float fx, float&
         expectedFrom = step.toVersion;
     }
     if (warning.empty() && !migrationSteps.empty() && expectedFrom != migrationVersion) warning = "Last step does not reach the current version.";
-    if (!warning.empty()) {
-        DrawText(warning.c_str(), (int)fx, (int)fy, 10, theme.accent);
-        fy += 16;
-    }
+    if (!warning.empty()) SettingsUI::Description(page, warning, true);
 
-    float stepX = fx;
-    for (int i = 0; i < (int)migrationSteps.size(); i++) {
-        Rectangle r = {stepX, fy, 64, 20};
-        if (i == selectedMigrationStep) DrawRectangleRec({r.x - 2, r.y - 2, r.width + 4, r.height + 4}, theme.accent);
-        std::string label = std::to_string(migrationSteps[i].fromVersion) + " > " + std::to_string(migrationSteps[i].toVersion);
-        if (InlineButton(r, label.c_str())) selectedMigrationStep = i;
-        stepX += 70;
-        if (stepX + 64 > fx + fw) break;
+    if (!migrationSteps.empty()) {
+        migrationStepGrid = new GridElement();
+        migrationStepGrid->cellSpacing = 6.0f;
+        for (int i = 0; i < (int)migrationSteps.size(); i++) {
+            std::string label = std::to_string(migrationSteps[i].fromVersion) + " > " + std::to_string(migrationSteps[i].toVersion);
+            SettingsButtonElement* button = SettingsUI::MakeButton(label, [this, i]() {
+                selectedMigrationStep = i;
+                layout.Invalidate();
+            });
+            button->active = i == selectedMigrationStep;
+            if (button->active) button->defaultColor = theme.surfaceSelected;
+            migrationStepGrid->AddChild(button);
+        }
+        migrationStepCount = (int)migrationSteps.size();
+        page.content->AddChild(migrationStepGrid);
     }
-    fy += 30;
 
     if (selectedMigrationStep < 0 || selectedMigrationStep >= (int)migrationSteps.size()) {
-        DrawText("No migration steps. Add a step when a rename would orphan existing saves.", (int)fx, (int)fy, 10, theme.textSecondary);
-        fy += 20;
+        SettingsUI::Description(page, "No migration steps. Add a step when a rename would orphan existing saves.");
         return;
     }
 
     SaveMigration::MigrationStep& step = migrationSteps[selectedMigrationStep];
-    std::string signature = std::to_string(selectedMigrationStep);
-    for (const SaveMigration::MigrationOp& op : step.ops) signature += "," + std::to_string((int)op.type);
-    if (signature != migrationSignature || !migrationChrome) {
-        migrationSignature = signature;
-        RebuildMigrationFields();
-    }
-
-    float typeW = 120.0f;
-    float delW = 20.0f;
-    float colW = (fw - typeW - delW - 4 * 6.0f) / 3.0f;
-    int removeIndex = -1;
-    int cycleIndex = -1;
+    const int stepIndex = selectedMigrationStep;
     for (size_t i = 0; i < step.ops.size(); i++) {
-        float x = fx;
-        if (InlineButton({x, fy, typeW, 20}, MigrationTypeName(step.ops[i].type))) cycleIndex = (int)i;
-        x += typeW + 6;
-        bool usesActor = step.ops[i].type != OpType::RenameActor;
+        OpType type = step.ops[i].type;
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 120.0f, 0.0f, 0.0f, 0.0f, 22.0f }, 22.0f, 760.0f);
+        row->gap = 6.0f;
+
+        row->AddChild(SettingsUI::MakeButton(MigrationTypeName(type), [this, stepIndex, i]() {
+            if (stepIndex >= (int)migrationSteps.size() || i >= migrationSteps[stepIndex].ops.size()) return;
+            SaveMigration::MigrationOp& op = migrationSteps[stepIndex].ops[i];
+            op.type = (OpType)(((int)op.type + 1) % 4);
+            CommitMigrations();
+            layout.Invalidate();
+        }));
+
+        const char* placeholders[3] = {
+            "Actor",
+            type == OpType::RenameActor ? "Old actor name" : (type == OpType::RenameKey || type == OpType::DeleteKey ? "Key" : "Old variable"),
+            type == OpType::RenameActor ? "New actor name" : (type == OpType::RenameKey ? "New key" : "New variable"),
+        };
+        bool usesActor = type != OpType::RenameActor;
         for (int col = 0; col < 3; col++) {
-            TextElement* field = (i * 3 + col < migrationFields.size()) ? migrationFields[i * 3 + col] : nullptr;
+            TextElement* field = SettingsUI::MakeTextField(placeholders[col]);
+            field->text = col == 0 ? step.ops[i].actor : (col == 1 ? step.ops[i].oldName : step.ops[i].newName);
             bool used = col != 0 || usesActor;
-            bool usesNew = col != 2 || step.ops[i].type != OpType::DeleteKey;
-            if (field) {
-                field->visible = used && usesNew;
-                field->size = { colW, 20 };
-                field->offset = { x, fy };
-            }
-            x += colW + 6;
+            bool usesNew = col != 2 || type != OpType::DeleteKey;
+            field->visible = used && usesNew;
+            field->onTextChanged = [this, stepIndex, i, col](const std::string& text) {
+                if (stepIndex >= (int)migrationSteps.size() || i >= migrationSteps[stepIndex].ops.size()) return;
+                SaveMigration::MigrationOp& op = migrationSteps[stepIndex].ops[i];
+                if (col == 0) op.actor = text;
+                else if (col == 1) op.oldName = text;
+                else op.newName = text;
+                CommitMigrations();
+            };
+            row->AddChild(field);
         }
-        if (InlineButton({x, fy, delW, 20}, "x")) removeIndex = (int)i;
-        fy += 24;
+
+        row->AddChild(SettingsUI::MakeButton("x", [this, stepIndex, i]() {
+            if (stepIndex >= (int)migrationSteps.size() || i >= migrationSteps[stepIndex].ops.size()) return;
+            migrationSteps[stepIndex].ops.erase(migrationSteps[stepIndex].ops.begin() + (long)i);
+            CommitMigrations();
+            layout.Invalidate();
+        }));
     }
 
-    float dt = GetFrameTime();
-    Rectangle chromeArea = {0, 0, area.width + area.x, area.height + area.y};
-    migrationChrome->Tick(dt, chromeArea, 1.0f);
-    WidgetInput::ProcessInput(migrationChrome, WidgetInput::kEditorDevice, dt, GetMousePosition(), 1.0f);
-    migrationChrome->Draw(chromeArea, 1.0f);
-
-    if (InlineButton({fx, fy, 70, 20}, "+ Op")) {
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 70.0f }, 22.0f);
+    addRow->AddChild(SettingsUI::MakeButton("+ Op", [this, stepIndex]() {
+        if (stepIndex >= (int)migrationSteps.size()) return;
         SaveMigration::MigrationOp op;
         op.type = OpType::RenameVariable;
-        step.ops.push_back(op);
+        migrationSteps[stepIndex].ops.push_back(op);
         CommitMigrations();
-    }
-    fy += 28;
+        layout.Invalidate();
+    }));
+}
 
-    if (cycleIndex >= 0) {
-        step.ops[cycleIndex].type = (OpType)(((int)step.ops[cycleIndex].type + 1) % 4);
-        CommitMigrations();
+void ProjectSettingsTab::UpdateSaveFilesPage(float contentWidth) {
+    if (migrationStepGrid) SettingsUI::SizeGrid(migrationStepGrid, migrationStepCount, contentWidth, 70.0f, 24.0f);
+}
+
+void ProjectSettingsTab::BuildCollisionPage(SettingsUI::Page& page) {
+    SettingsUI::Heading(page, "Collision Layers", "A layer is what a collider is. The same names are the channels trace nodes pick from.");
+    SettingsUI::Description(page, "Colliders choose their layer and which layers they collide with. Slot 0 cannot be removed.");
+    SettingsUI::Spacer(page, 6.0f);
+
+    builtLayerIndices = CollisionLayers::UsedIndices();
+    for (int index : builtLayerIndices) {
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 24.0f, 0.0f, 22.0f }, 22.0f, 520.0f);
+        row->AddChild(SettingsUI::MakeCaption(std::to_string(index), 12.0f));
+
+        TextElement* field = SettingsUI::MakeTextField("");
+        field->text = CollisionLayers::NameAt(index);
+        field->onTextChanged = [index](const std::string& text) {
+            if (CollisionLayers::Rename(index, text)) CollisionLayers::Save();
+        };
+        row->AddChild(field);
+
+        if (index > 0) {
+            row->AddChild(SettingsUI::MakeButton("x", [index]() {
+                if (CollisionLayers::Remove(index)) CollisionLayers::Save();
+            }));
+        } else {
+            row->AddChild(new WidgetElement());
+        }
     }
-    if (removeIndex >= 0) {
-        step.ops.erase(step.ops.begin() + removeIndex);
-        CommitMigrations();
+
+    SettingsUI::Spacer(page, 4.0f);
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 24.0f, 0.0f, 64.0f }, 22.0f, 520.0f);
+    addRow->AddChild(new WidgetElement());
+    newLayerField = SettingsUI::MakeTextField("New layer name");
+    newLayerField->text = newLayerName;
+    newLayerField->onTextChanged = [this](const std::string& text) { newLayerName = text; };
+    addRow->AddChild(newLayerField);
+    addRow->AddChild(SettingsUI::MakeButton("+ Add", [this]() {
+        if (newLayerName.empty()) return;
+        if (CollisionLayers::Add(newLayerName) >= 0) {
+            CollisionLayers::Save();
+            newLayerName.clear();
+            if (newLayerField) newLayerField->text.clear();
+        }
+    }));
+
+    if (builtLayerIndices.size() >= (size_t)CollisionLayers::kMaxLayers) {
+        SettingsUI::Description(page, "All 32 layer slots are in use.", true);
+    }
+}
+
+std::string ProjectSettingsTab::AudioSignature() const {
+    AudioBusRegistry& buses = AudioBusRegistry::Get();
+    AudioEffectRegistry& effects = AudioEffectRegistry::Get();
+    AudioAttenuationRegistry& attenuations = AudioAttenuationRegistry::Get();
+
+    std::string signature = "sel:" + selectedEffect + "|" + selectedAttenuation + "\n";
+    std::vector<std::string> busNames = { AudioBusRegistry::MasterName() };
+    for (const std::string& name : buses.CustomNames()) busNames.push_back(name);
+    for (const std::string& name : busNames) {
+        signature += "bus:" + name;
+        for (const std::string& effect : effects.BusEffects(name)) signature += "," + effect;
+        signature += "\n";
+    }
+    for (const std::string& name : effects.Names()) {
+        const AudioEffectDef* def = effects.Find(name);
+        signature += "fx:" + name + ":" + (def ? def->type : std::string("?")) + "\n";
+    }
+    for (const std::string& name : attenuations.Names()) {
+        signature += "att:" + name;
+        if (name == selectedAttenuation) {
+            if (const AudioAttenuationDef* def = attenuations.Find(name)) {
+                const AudioAttenuationSettings settings = AudioAttenuationSchema::MakeSettings(*def);
+                signature += settings.distanceEnabled ? ":d" : ":-";
+                signature += settings.spatialization ? "s" : "-";
+                signature += settings.occlusion ? "o" : "-";
+            }
+        }
+        signature += "\n";
+    }
+    for (int index : CollisionLayers::UsedIndices()) signature += "layer:" + std::to_string(index) + ":" + CollisionLayers::NameAt(index) + "\n";
+    return signature;
+}
+
+void ProjectSettingsTab::NormalizeAudioSelection() {
+    AudioEffectRegistry& effects = AudioEffectRegistry::Get();
+    const std::vector<std::string> effectNames = effects.Names();
+    if (!selectedEffect.empty() && !effects.Find(selectedEffect)) selectedEffect.clear();
+    if (selectedEffect.empty() && !effectNames.empty()) selectedEffect = effectNames[0];
+
+    AudioAttenuationRegistry& attenuations = AudioAttenuationRegistry::Get();
+    const std::vector<std::string> attenuationNames = attenuations.Names();
+    if (!selectedAttenuation.empty() && !attenuations.Find(selectedAttenuation)) selectedAttenuation.clear();
+    if (selectedAttenuation.empty() && !attenuationNames.empty()) selectedAttenuation = attenuationNames[0];
+}
+
+void ProjectSettingsTab::BuildAudioPage(SettingsUI::Page& page) {
+    NormalizeAudioSelection();
+    audioSignature = AudioSignature();
+    BuildBusSection(page);
+    SettingsUI::Spacer(page, 18.0f);
+    BuildEffectsSection(page);
+    SettingsUI::Spacer(page, 18.0f);
+    BuildAttenuationSection(page);
+}
+
+void ProjectSettingsTab::BuildBusSection(SettingsUI::Page& page) {
+    const UIPalette& theme = UITheme::Get();
+    AudioEffectRegistry& effects = AudioEffectRegistry::Get();
+
+    SettingsUI::Heading(page, "Audio Buses", "Sounds and sequences play through a bus. Games can change a bus volume at runtime.");
+
+    auto addBus = [&](const std::string& busName, bool removable) {
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, removable ? 22.0f : 110.0f }, 22.0f, 640.0f);
+        DropdownFieldElement* nameField = SettingsUI::MakeReadOnlyField();
+        nameField->text = busName;
+        row->AddChild(nameField);
+        if (removable) {
+            row->AddChild(SettingsUI::MakeButton("x", [busName]() { AudioBusRegistry::Get().Remove(busName); }));
+        } else {
+            row->AddChild(SettingsUI::MakeCaption("always present", 10.0f));
+        }
+
+        SettingsUI::Label(page, "Effects");
+        const std::vector<std::string> list = effects.BusEffects(busName);
+        auto* grid = new GridElement();
+        grid->cellSpacing = 6.0f;
+        for (int i = 0; i < (int)list.size(); i++) {
+            auto* cell = new SplitRowElement();
+            cell->widths = { 20.0f, 0.0f, 20.0f, 20.0f };
+            cell->gap = 2.0f;
+            cell->size = { 0.0f, 0.0f };
+
+            const std::vector<std::string> snapshot = list;
+            cell->AddChild(SettingsUI::MakeButton("<", [this, busName, snapshot, i]() {
+                if (effectPopup.IsOpen() || i <= 0) return;
+                std::vector<std::string> reordered = snapshot;
+                std::swap(reordered[(size_t)i], reordered[(size_t)i - 1]);
+                AudioEffectRegistry::Get().SetBusEffects(busName, reordered);
+            }));
+
+            DropdownFieldElement* effectField = SettingsUI::MakeReadOnlyField();
+            effectField->text = list[(size_t)i];
+            if (!effects.Find(list[(size_t)i])) effectField->textColor = theme.danger;
+            cell->AddChild(effectField);
+
+            cell->AddChild(SettingsUI::MakeButton(">", [this, busName, snapshot, i]() {
+                if (effectPopup.IsOpen() || i + 1 >= (int)snapshot.size()) return;
+                std::vector<std::string> reordered = snapshot;
+                std::swap(reordered[(size_t)i], reordered[(size_t)i + 1]);
+                AudioEffectRegistry::Get().SetBusEffects(busName, reordered);
+            }));
+            cell->AddChild(SettingsUI::MakeButton("x", [this, busName, snapshot, i]() {
+                if (effectPopup.IsOpen()) return;
+                std::vector<std::string> remaining = snapshot;
+                remaining.erase(remaining.begin() + i);
+                AudioEffectRegistry::Get().SetBusEffects(busName, remaining);
+            }));
+            grid->AddChild(cell);
+        }
+
+        SettingsButtonElement* addEffect = SettingsUI::MakeButton("+ Effect", nullptr);
+        addEffect->onActivated = [this, addEffect, busName]() {
+            if (effectPopup.IsOpen()) return;
+            const std::vector<std::string> names = AudioEffectRegistry::Get().Names();
+            effectPopupValues = names;
+            std::vector<ChoiceOption> choices;
+            for (const std::string& name : names) choices.push_back({ name, true, "" });
+            if (choices.empty()) choices.push_back({ "No effects defined yet", false, "Create one in Audio Effects below" });
+            Rectangle r = addEffect->lastResolvedRect;
+            effectPopup.Open({ r.x, r.y + r.height }, 220.0f, choices);
+            effectPopupMode = EffectPopupMode::BusAdd;
+            effectPopupBus = busName;
+        };
+        grid->AddChild(addEffect);
+        page.content->AddChild(grid);
+        audioGrids.push_back({ grid, (int)list.size() + 1, 190.0f, 22.0f });
+        SettingsUI::Spacer(page, 6.0f);
+    };
+
+    addBus(AudioBusRegistry::MasterName(), false);
+    for (const std::string& busName : AudioBusRegistry::Get().CustomNames()) addBus(busName, true);
+
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 64.0f }, 22.0f, 520.0f);
+    newBusField = SettingsUI::MakeTextField("New bus name");
+    newBusField->text = newBusName;
+    newBusField->onTextChanged = [this](const std::string& text) { newBusName = text; };
+    addRow->AddChild(newBusField);
+    addRow->AddChild(SettingsUI::MakeButton("+ Add", [this]() {
+        if (newBusName.empty() || effectPopup.IsOpen()) return;
+        if (AudioBusRegistry::Get().Add(newBusName)) {
+            newBusName.clear();
+            if (newBusField) newBusField->text.clear();
+        }
+    }));
+}
+
+void ProjectSettingsTab::AddSliderRow(SettingsUI::Page& page, const std::string& label, const AudioEffectParamDef& def,
+                                      std::function<float()> getValue, std::function<void(float)> setLive, std::function<void()> save) {
+    const UIPalette& theme = UITheme::Get();
+    SplitRowElement* row = SettingsUI::MakeRow(page, { 150.0f, 240.0f, 0.0f }, 22.0f, 640.0f);
+    row->gap = 8.0f;
+    TextElement* caption = SettingsUI::MakeCaption(label);
+    caption->color = theme.textPrimary;
+    row->AddChild(caption);
+
+    auto* slider = new ParamSliderElement();
+    slider->size = { 0.0f, 0.0f };
+    slider->def = def;
+    slider->value = getValue();
+    slider->onChanged = std::move(setLive);
+    slider->onReleased = std::move(save);
+    row->AddChild(slider);
+
+    TextElement* valueText = SettingsUI::MakeCaption(FormatEffectValue(def, slider->value));
+    row->AddChild(valueText);
+    audioSliders.push_back({ slider, valueText, def, std::move(getValue) });
+}
+
+DropdownFieldElement* ProjectSettingsTab::AddChoiceRow(SettingsUI::Page& page, const std::string& label, std::function<std::string()> getText,
+                                                      std::function<void(DropdownFieldElement*)> onOpen) {
+    const UIPalette& theme = UITheme::Get();
+    SplitRowElement* row = SettingsUI::MakeRow(page, { 150.0f, 200.0f }, 22.0f, 640.0f);
+    row->gap = 8.0f;
+    TextElement* caption = SettingsUI::MakeCaption(label);
+    caption->color = theme.textPrimary;
+    row->AddChild(caption);
+    DropdownFieldElement* field = SettingsUI::MakeDropdown(nullptr);
+    field->onActivated = [this, field, onOpen]() {
+        if (effectPopup.IsOpen()) return;
+        onOpen(field);
+    };
+    field->text = getText();
+    row->AddChild(field);
+    audioTexts.push_back({ field, std::move(getText) });
+    return field;
+}
+
+void ProjectSettingsTab::BuildEffectsSection(SettingsUI::Page& page) {
+    const UIPalette& theme = UITheme::Get();
+    AudioEffectRegistry& registry = AudioEffectRegistry::Get();
+
+    SettingsUI::Heading(page, "Audio Effects", "Define effects here, then add them to buses above or to audio components in their details panel. Edits are heard immediately.");
+
+    const std::vector<std::string> names = registry.Names();
+    if (names.empty()) SettingsUI::Description(page, "No effects yet");
+    for (const std::string& name : names) {
+        const AudioEffectDef* def = registry.Find(name);
+        const bool selected = name == selectedEffect;
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, 90.0f, 22.0f }, 22.0f, 520.0f);
+        SettingsButtonElement* nameButton = SettingsUI::MakeButton(name, [this, name]() { selectedEffect = name; });
+        nameButton->leftAligned = true;
+        nameButton->active = selected;
+        nameButton->textColor = theme.textPrimary;
+        nameButton->defaultColor = selected ? theme.surfaceSelected : theme.fieldBg;
+        nameButton->borderColor = theme.fieldBorder;
+        row->AddChild(nameButton);
+        row->AddChild(SettingsUI::MakeCaption(def ? def->type : std::string("?"), 10.0f));
+        row->AddChild(SettingsUI::MakeButton("x", [this, name]() {
+            if (!effectPopup.IsOpen()) AudioEffectRegistry::Get().Remove(name);
+        }));
+    }
+
+    SettingsUI::Spacer(page, 6.0f);
+    SettingsUI::Label(page, "New effect");
+    const std::vector<AudioEffectTypeInfo>& types = AudioEffectTypes::All();
+    newEffectType = std::clamp(newEffectType, 0, (int)types.size() - 1);
+
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 160.0f, 64.0f }, 22.0f, 520.0f);
+    newEffectField = SettingsUI::MakeTextField("Name (optional)");
+    newEffectField->text = newEffectName;
+    newEffectField->onTextChanged = [this](const std::string& text) { newEffectName = text; };
+    addRow->AddChild(newEffectField);
+
+    newEffectTypeField = SettingsUI::MakeDropdown([this]() {
+        if (effectPopup.IsOpen() || !newEffectTypeField) return;
+        std::vector<ChoiceOption> choices;
+        for (const AudioEffectTypeInfo& info : AudioEffectTypes::All()) choices.push_back({ info.displayName, true, "" });
+        Rectangle r = newEffectTypeField->lastResolvedRect;
+        effectPopup.Open({ r.x, r.y + r.height }, r.width, choices);
+        effectPopupMode = EffectPopupMode::NewType;
+    });
+    addRow->AddChild(newEffectTypeField);
+
+    addRow->AddChild(SettingsUI::MakeButton("+ Add", [this]() {
+        if (effectPopup.IsOpen()) return;
+        AudioEffectRegistry& live = AudioEffectRegistry::Get();
+        const std::vector<AudioEffectTypeInfo>& allTypes = AudioEffectTypes::All();
+        const int typeIndex = std::clamp(newEffectType, 0, (int)allTypes.size() - 1);
+        std::string name = newEffectName;
+        if (name.empty()) {
+            const std::string base = allTypes[(size_t)typeIndex].displayName;
+            name = base;
+            for (int n = 2; live.Find(name); n++) name = base + " " + std::to_string(n);
+        }
+        if (live.Add(name, allTypes[(size_t)typeIndex].type)) {
+            selectedEffect = name;
+            newEffectName.clear();
+            if (newEffectField) newEffectField->text.clear();
+        }
+    }));
+
+    if (selectedEffect.empty()) return;
+    const AudioEffectDef* def = registry.Find(selectedEffect);
+    const AudioEffectTypeInfo* info = def ? AudioEffectTypes::Find(def->type) : nullptr;
+
+    SettingsUI::Spacer(page, 10.0f);
+    SettingsUI::Label(page, "Name");
+    SplitRowElement* renameRow = SettingsUI::MakeRow(page, { 0.0f }, 22.0f, 300.0f);
+    TextElement* renameField = SettingsUI::MakeTextField("");
+    renameField->text = selectedEffect;
+    renameField->onTextCommitted = [this](const std::string& text) {
+        AudioEffectRegistry& live = AudioEffectRegistry::Get();
+        if (!selectedEffect.empty() && text != selectedEffect && live.Rename(selectedEffect, text)) selectedEffect = text;
+        else layout.Invalidate();
+    };
+    renameRow->AddChild(renameField);
+
+    if (!def || !info) {
+        SettingsUI::Spacer(page, 6.0f);
+        SettingsUI::Description(page, "This effect has an unknown type and is ignored at runtime.", true);
+        return;
+    }
+
+    SettingsUI::Spacer(page, 8.0f);
+    SettingsUI::Heading(page, info->displayName + " parameters", "");
+    const std::string effectName = selectedEffect;
+    for (const AudioEffectParamDef& param : info->params) {
+        const std::string paramId = param.id;
+        if (!param.choices.empty()) {
+            AddChoiceRow(page, param.label,
+                [effectName, param]() {
+                    const AudioEffectDef* live = AudioEffectRegistry::Get().Find(effectName);
+                    return live ? FormatEffectValue(param, AudioEffectRegistry::ParamValue(*live, param.id)) : std::string();
+                },
+                [this, param, paramId](DropdownFieldElement* field) {
+                    std::vector<ChoiceOption> choices;
+                    for (const std::string& choice : param.choices) choices.push_back({ choice, true, "" });
+                    Rectangle r = field->lastResolvedRect;
+                    effectPopup.Open({ r.x, r.y + r.height }, r.width, choices);
+                    effectPopupMode = EffectPopupMode::ParamChoice;
+                    effectPopupParam = paramId;
+                });
+        } else {
+            AddSliderRow(page, param.label, param,
+                [effectName, paramId]() {
+                    const AudioEffectDef* live = AudioEffectRegistry::Get().Find(effectName);
+                    return live ? AudioEffectRegistry::ParamValue(*live, paramId) : 0.0f;
+                },
+                [effectName, paramId](float value) { AudioEffectRegistry::Get().SetParam(effectName, paramId, value, false); },
+                []() { AudioEffectRegistry::Get().Save(); });
+        }
+    }
+    SettingsUI::Description(page, "Drag to change, right-click a slider to reset it.");
+}
+
+void ProjectSettingsTab::BuildAttenuationSection(SettingsUI::Page& page) {
+    const UIPalette& theme = UITheme::Get();
+    AudioAttenuationRegistry& registry = AudioAttenuationRegistry::Get();
+
+    SettingsUI::Heading(page, "Attenuations", "Control how sounds fade with distance, pan in 3D and get muffled by walls. Assign them on audio components and Play Sound.");
+
+    const std::vector<std::string> names = registry.Names();
+    if (names.empty()) SettingsUI::Description(page, "No attenuations yet");
+    for (const std::string& name : names) {
+        const bool selected = name == selectedAttenuation;
+        SplitRowElement* row = SettingsUI::MakeRow(page, { 0.0f, 22.0f }, 22.0f, 520.0f);
+        SettingsButtonElement* nameButton = SettingsUI::MakeButton(name, [this, name]() { selectedAttenuation = name; });
+        nameButton->leftAligned = true;
+        nameButton->active = selected;
+        nameButton->textColor = theme.textPrimary;
+        nameButton->defaultColor = selected ? theme.surfaceSelected : theme.fieldBg;
+        nameButton->borderColor = theme.fieldBorder;
+        row->AddChild(nameButton);
+        row->AddChild(SettingsUI::MakeButton("x", [this, name]() {
+            if (!effectPopup.IsOpen()) AudioAttenuationRegistry::Get().Remove(name);
+        }));
+    }
+
+    SettingsUI::Spacer(page, 6.0f);
+    SettingsUI::Label(page, "New attenuation");
+    SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 64.0f }, 22.0f, 520.0f);
+    newAttenuationField = SettingsUI::MakeTextField("Name (optional)");
+    newAttenuationField->text = newAttenuationName;
+    newAttenuationField->onTextChanged = [this](const std::string& text) { newAttenuationName = text; };
+    addRow->AddChild(newAttenuationField);
+    addRow->AddChild(SettingsUI::MakeButton("+ Add", [this]() {
+        if (effectPopup.IsOpen()) return;
+        AudioAttenuationRegistry& live = AudioAttenuationRegistry::Get();
+        std::string name = newAttenuationName;
+        if (name.empty()) {
+            name = "Attenuation";
+            for (int n = 2; live.Find(name); n++) name = "Attenuation " + std::to_string(n);
+        }
+        if (live.Add(name)) {
+            selectedAttenuation = name;
+            newAttenuationName.clear();
+            if (newAttenuationField) newAttenuationField->text.clear();
+        }
+    }));
+
+    if (selectedAttenuation.empty()) return;
+    const AudioAttenuationDef* def = registry.Find(selectedAttenuation);
+    if (!def) return;
+    const std::string attenuationName = selectedAttenuation;
+
+    SettingsUI::Spacer(page, 10.0f);
+    SettingsUI::Label(page, "Name");
+    SplitRowElement* renameRow = SettingsUI::MakeRow(page, { 0.0f }, 22.0f, 300.0f);
+    TextElement* renameField = SettingsUI::MakeTextField("");
+    renameField->text = selectedAttenuation;
+    renameField->onTextCommitted = [this](const std::string& text) {
+        AudioAttenuationRegistry& live = AudioAttenuationRegistry::Get();
+        if (!selectedAttenuation.empty() && text != selectedAttenuation && live.Rename(selectedAttenuation, text)) selectedAttenuation = text;
+        else layout.Invalidate();
+    };
+    renameRow->AddChild(renameField);
+    SettingsUI::Description(page, "Renaming does not update components that already use it.");
+
+    const AudioAttenuationSettings settings = AudioAttenuationSchema::MakeSettings(*def);
+    std::string section;
+    for (const AttenuationParamDef& param : AudioAttenuationSchema::All()) {
+        if ((param.id == "curve" || param.id == "min_distance" || param.id == "max_distance") && !settings.distanceEnabled) continue;
+        if ((param.id == "spatial_blend" || param.id == "pan_strength") && !settings.spatialization) continue;
+        if (param.section == "Occlusion" && param.id != "occlusion" && !settings.occlusion) continue;
+        if (param.section != section) {
+            section = param.section;
+            SettingsUI::Spacer(page, section == "Volume" ? 4.0f : 10.0f);
+            SettingsUI::Heading(page, section, "");
+        }
+        const std::string paramId = param.id;
+        switch (param.kind) {
+            case AttenuationParamKind::Bool: {
+                SplitRowElement* row = SettingsUI::MakeRow(page, { 150.0f, 18.0f }, 20.0f, 640.0f);
+                row->gap = 8.0f;
+                TextElement* caption = SettingsUI::MakeCaption(param.label);
+                caption->color = theme.textPrimary;
+                row->AddChild(caption);
+                CheckBoxElement* box = SettingsUI::MakeCheckBox([attenuationName, paramId](bool checked) {
+                    AudioAttenuationRegistry::Get().SetValue(attenuationName, paramId, checked ? 1.0f : 0.0f);
+                });
+                box->checked = AudioAttenuationSchema::ValueOf(*def, param) >= 0.5f;
+                row->AddChild(box);
+                break;
+            }
+            case AttenuationParamKind::Float: {
+                AudioEffectParamDef slider;
+                slider.minValue = param.minValue;
+                slider.maxValue = (param.id == "min_distance" || param.id == "max_distance") ? 20000.0f : param.maxValue;
+                slider.defaultValue = param.defaultValue;
+                slider.unit = param.unit;
+                const AttenuationParamDef paramCopy = param;
+                AddSliderRow(page, param.label, slider,
+                    [attenuationName, paramCopy]() {
+                        const AudioAttenuationDef* live = AudioAttenuationRegistry::Get().Find(attenuationName);
+                        return live ? AudioAttenuationSchema::ValueOf(*live, paramCopy) : 0.0f;
+                    },
+                    [attenuationName, paramId](float value) { AudioAttenuationRegistry::Get().SetValue(attenuationName, paramId, value, false); },
+                    []() { AudioAttenuationRegistry::Get().Save(); });
+                break;
+            }
+            case AttenuationParamKind::Choice: {
+                const AttenuationParamDef paramCopy = param;
+                AddChoiceRow(page, param.label,
+                    [attenuationName, paramCopy]() {
+                        const AudioAttenuationDef* live = AudioAttenuationRegistry::Get().Find(attenuationName);
+                        if (!live || paramCopy.choices.empty()) return std::string();
+                        int index = std::clamp((int)AudioAttenuationSchema::ValueOf(*live, paramCopy), 0, (int)paramCopy.choices.size() - 1);
+                        return paramCopy.choices[(size_t)index];
+                    },
+                    [this, paramCopy, paramId](DropdownFieldElement* field) {
+                        std::vector<ChoiceOption> choices;
+                        for (const std::string& choice : paramCopy.choices) choices.push_back({ choice, true, "" });
+                        Rectangle r = field->lastResolvedRect;
+                        effectPopup.Open({ r.x, r.y + r.height }, r.width, choices);
+                        effectPopupMode = EffectPopupMode::AttenuationChoice;
+                        effectPopupParam = paramId;
+                    });
+                break;
+            }
+            case AttenuationParamKind::EffectName: {
+                const AttenuationParamDef paramCopy = param;
+                AddChoiceRow(page, param.label,
+                    [attenuationName, paramCopy]() {
+                        const AudioAttenuationDef* live = AudioAttenuationRegistry::Get().Find(attenuationName);
+                        std::string current = live ? AudioAttenuationSchema::TextOf(*live, paramCopy) : std::string();
+                        return current.empty() ? std::string("None") : current;
+                    },
+                    [this, paramId](DropdownFieldElement* field) {
+                        effectPopupValues = AudioEffectRegistry::Get().Names();
+                        std::vector<ChoiceOption> choices = { { "None", true, "" } };
+                        for (const std::string& effect : effectPopupValues) choices.push_back({ effect, true, "" });
+                        Rectangle r = field->lastResolvedRect;
+                        effectPopup.Open({ r.x, r.y + r.height }, r.width, choices);
+                        effectPopupMode = EffectPopupMode::AttenuationEffect;
+                        effectPopupParam = paramId;
+                    });
+                break;
+            }
+            case AttenuationParamKind::LayerMask: {
+                SettingsUI::Label(page, param.label);
+                const uint32_t mask = CollisionLayers::ParseMask(AudioAttenuationSchema::TextOf(*def, param));
+                auto* grid = new GridElement();
+                grid->cellSpacing = 4.0f;
+                int count = 0;
+                for (int layerIndex : CollisionLayers::UsedIndices()) {
+                    auto* cell = new SplitRowElement();
+                    cell->widths = { 18.0f, 0.0f };
+                    cell->gap = 6.0f;
+                    cell->size = { 0.0f, 0.0f };
+                    CheckBoxElement* box = SettingsUI::MakeCheckBox([attenuationName, paramId, layerIndex](bool checked) {
+                        AudioAttenuationRegistry& live = AudioAttenuationRegistry::Get();
+                        const AudioAttenuationDef* current = live.Find(attenuationName);
+                        if (!current) return;
+                        uint32_t value = 0;
+                        for (const AttenuationParamDef& candidate : AudioAttenuationSchema::All()) {
+                            if (candidate.id == paramId) { value = CollisionLayers::ParseMask(AudioAttenuationSchema::TextOf(*current, candidate)); break; }
+                        }
+                        value = checked ? (value | CollisionLayers::Bit(layerIndex)) : (value & ~CollisionLayers::Bit(layerIndex));
+                        live.SetText(attenuationName, paramId, CollisionLayers::MaskToString(value));
+                    });
+                    box->checked = (mask & CollisionLayers::Bit(layerIndex)) != 0;
+                    cell->AddChild(box);
+                    TextElement* caption = SettingsUI::MakeCaption(CollisionLayers::NameAt(layerIndex));
+                    caption->color = theme.textPrimary;
+                    cell->AddChild(caption);
+                    grid->AddChild(cell);
+                    count++;
+                }
+                page.content->AddChild(grid);
+                audioGrids.push_back({ grid, count, 150.0f, 20.0f });
+                break;
+            }
+        }
+    }
+}
+
+void ProjectSettingsTab::UpdateAudioPage(float contentWidth) {
+    const float gridWidth = std::min(contentWidth, 760.0f);
+    for (const AudioGridBinding& binding : audioGrids) {
+        SettingsUI::SizeGrid(binding.grid, binding.count, gridWidth, binding.minCell, binding.rowHeight);
+    }
+    for (AudioSliderBinding& binding : audioSliders) {
+        if (!binding.slider->IsActive() && binding.getValue) binding.slider->value = binding.getValue();
+        binding.valueText->text = FormatEffectValue(binding.def, binding.slider->value);
+    }
+    for (AudioTextBinding& binding : audioTexts) binding.field->text = binding.getText();
+
+    if (newEffectTypeField) {
+        const std::vector<AudioEffectTypeInfo>& types = AudioEffectTypes::All();
+        newEffectType = std::clamp(newEffectType, 0, (int)types.size() - 1);
+        newEffectTypeField->text = types[(size_t)newEffectType].displayName;
     }
 }
 

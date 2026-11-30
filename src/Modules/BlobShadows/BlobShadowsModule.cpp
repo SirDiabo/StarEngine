@@ -17,7 +17,7 @@ bool BlobShadowsModule::Initialize() {
     technique.moduleName = "BlobShadows";
     technique.renderInWorld = [](Camera3D, RenderTexture2D) { ShadowPass::Run(); };
 #ifndef STARENGINE_GAME_BUILD
-    technique.renderSettings = BlobShadowsSettingsUI::Render;
+    technique.settingsRows = BlobShadowsSettingsUI::BuildRows;
 #endif
     ShadingTechniqueRegistry::Get().Register(technique);
     return true;

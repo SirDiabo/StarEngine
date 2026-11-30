@@ -2,8 +2,12 @@
 #include "EditorTab.h"
 #include "AssetPickerPopup.h"
 #include "ChoicePopup.h"
-#include "SettingsSwitcher.h"
+#include "SettingsLayout.h"
+#include "SettingsWidgets.h"
 #include "Core/SaveMigration.h"
+#include "Core/AudioEffectTypes.h"
+#include "Core/ShadingTechniqueRegistry.h"
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -11,6 +15,14 @@
 class MenuBar;
 class Widget;
 class TextElement;
+class GridElement;
+class CheckBoxElement;
+class VerticalBoxElement;
+class SettingsButtonElement;
+class DropdownFieldElement;
+class IconPreviewElement;
+class ParamSliderElement;
+class WrappedTextElement;
 
 class ProjectSettingsTab : public EditorTab {
 public:
@@ -22,47 +34,82 @@ public:
 private:
     void RefreshFromProject();
 
-    void RenderGeneralCategory(Rectangle area);
-    void RenderMapsCategory(Rectangle area);
-    void RenderRenderingCategory(Rectangle area);
-    void RenderSaveFilesCategory(Rectangle area);
-    void RenderAudioCategory(Rectangle area);
-    float RenderAudioEffectsSection(float fx, float fy, float fw, Rectangle view);
-    float RenderAttenuationSection(float fx, float fy, float fw, Rectangle view);
-    float RenderBusEffectChips(float fx, float fy, float fw, const std::string& busName);
-    void RenderCollisionLayersCategory(Rectangle area);
-    void RebuildLayerFields();
-    void RenderMigrationSection(Rectangle area, float fx, float& fy, float fw);
-    void RebuildMigrationFields();
+    void BuildPage(int category, VerticalBoxElement* content);
+    void UpdatePage(int category, float contentWidth);
+    void PollPopups();
+
+    void BuildGeneralPage(SettingsUI::Page& page);
+    void BuildMapsPage(SettingsUI::Page& page);
+    void BuildRenderingPage(SettingsUI::Page& page);
+    void BuildSaveFilesPage(SettingsUI::Page& page);
+    void BuildMigrationSection(SettingsUI::Page& page);
+    void BuildCollisionPage(SettingsUI::Page& page);
+
+    void UpdateGeneralPage();
+    void UpdateRenderingPage();
+    void UpdateSaveFilesPage(float contentWidth);
+    void UpdateCollisionPage();
+    void CheckStructuralChanges();
     void CommitMigrations();
 
-    SettingsSwitcher switcher;
+    void BuildAudioPage(SettingsUI::Page& page);
+    void BuildBusSection(SettingsUI::Page& page);
+    void BuildEffectsSection(SettingsUI::Page& page);
+    void BuildAttenuationSection(SettingsUI::Page& page);
+    void UpdateAudioPage(float contentWidth);
+    void NormalizeAudioSelection();
+    std::string AudioSignature() const;
+    void AddSliderRow(SettingsUI::Page& page, const std::string& label, const AudioEffectParamDef& def,
+                      std::function<float()> getValue, std::function<void(float)> setLive, std::function<void()> save);
+    DropdownFieldElement* AddChoiceRow(SettingsUI::Page& page, const std::string& label, std::function<std::string()> getText,
+                                       std::function<void(DropdownFieldElement*)> onOpen);
+
+    SettingsLayout layout;
+    std::vector<WrappedTextElement*> wrapped;
 
     Texture2D iconPreview{};
     std::string iconPreviewSource;
     std::string iconError;
+    IconPreviewElement* iconPreviewElement = nullptr;
+    DropdownFieldElement* projectNameField = nullptr;
+    DropdownFieldElement* iconPathField = nullptr;
+    SettingsButtonElement* iconResetButton = nullptr;
+    WrappedTextElement* iconErrorText = nullptr;
 
     AssetPickerPopup mapPicker;
     AssetPickerPopup gameMapPicker;
+    DropdownFieldElement* mapField = nullptr;
+    DropdownFieldElement* gameMapField = nullptr;
+
     ChoicePopup rendererPopup;
     ChoicePopup shadingTypePopup;
-    bool moduleSettingsPopupOpen = false;
-    float moduleSettingsSectionHeight = 0.0f;
-
-    std::vector<std::string> shadingOptionIds;
-
-    char renderScaleBuf[16] = "";
-    char newSaveFileBuf[64] = "";
-    std::string newSaveFileName;
-    int activeField = 0;
-
-    Widget* renderScaleChrome = nullptr;
+    ChoicePopup moduleChoicePopup;
+    DropdownFieldElement* rendererField = nullptr;
+    DropdownFieldElement* shadingField = nullptr;
     TextElement* renderScaleField = nullptr;
-    Widget* newSaveNameChrome = nullptr;
+    std::vector<std::string> shadingOptionIds;
+    std::string builtShadingId;
+    std::vector<ModuleSettingRow> moduleRows;
+    std::vector<DropdownFieldElement*> moduleChoiceFields;
+    std::vector<TextElement*> moduleNumberFields;
+    std::vector<CheckBoxElement*> moduleToggleBoxes;
+    int moduleChoiceRow = -1;
+
+    std::string saveFilesSignature;
+    std::string newSaveFileName;
     TextElement* newSaveNameField = nullptr;
-    Widget* newBusChrome = nullptr;
-    TextElement* newBusField = nullptr;
-    std::string newBusName;
+
+    std::vector<int> builtLayerIndices;
+    std::string newLayerName;
+    TextElement* newLayerField = nullptr;
+
+    std::vector<SaveMigration::MigrationStep> migrationSteps;
+    int migrationVersion = 1;
+    int selectedMigrationStep = -1;
+    bool migrationsLoaded = false;
+    GridElement* migrationStepGrid = nullptr;
+    int migrationStepCount = 0;
+    TextElement* migrationVersionText = nullptr;
 
     enum class EffectPopupMode { None, NewType, ParamChoice, BusAdd, AttenuationChoice, AttenuationEffect };
     ChoicePopup effectPopup;
@@ -70,36 +117,36 @@ private:
     std::string effectPopupBus;
     std::string effectPopupParam;
     std::vector<std::string> effectPopupValues;
-    std::string selectedEffect;
-    std::string activeEffectSlider;
-    std::string newEffectName;
-    int newEffectType = 0;
     int lastCategory = -1;
-    float audioScroll = 0.0f;
-    float audioContentHeight = 0.0f;
-    Widget* effectsChrome = nullptr;
-    TextElement* newEffectField = nullptr;
-    TextElement* renameEffectField = nullptr;
-    std::string renameBound;
+
+    struct AudioSliderBinding {
+        ParamSliderElement* slider = nullptr;
+        TextElement* valueText = nullptr;
+        AudioEffectParamDef def;
+        std::function<float()> getValue;
+    };
+    struct AudioGridBinding {
+        GridElement* grid = nullptr;
+        int count = 0;
+        float minCell = 150.0f;
+        float rowHeight = 22.0f;
+    };
+    struct AudioTextBinding {
+        DropdownFieldElement* field = nullptr;
+        std::function<std::string()> getText;
+    };
+    std::vector<AudioSliderBinding> audioSliders;
+    std::vector<AudioGridBinding> audioGrids;
+    std::vector<AudioTextBinding> audioTexts;
+    std::string audioSignature;
+    std::string selectedEffect;
     std::string selectedAttenuation;
+    std::string newBusName;
+    std::string newEffectName;
     std::string newAttenuationName;
-    Widget* attenuationChrome = nullptr;
+    int newEffectType = 0;
+    TextElement* newBusField = nullptr;
+    TextElement* newEffectField = nullptr;
     TextElement* newAttenuationField = nullptr;
-    TextElement* renameAttenuationField = nullptr;
-    std::string attenuationRenameBound;
-
-    std::vector<SaveMigration::MigrationStep> migrationSteps;
-    int migrationVersion = 1;
-    int selectedMigrationStep = -1;
-    bool migrationsLoaded = false;
-    std::string migrationSignature;
-    Widget* migrationChrome = nullptr;
-    std::vector<TextElement*> migrationFields;
-
-    Widget* layerChrome = nullptr;
-    std::vector<TextElement*> layerFields;
-    std::vector<int> layerFieldIndices;
-    Widget* newLayerChrome = nullptr;
-    TextElement* newLayerField = nullptr;
-    std::string newLayerName;
+    DropdownFieldElement* newEffectTypeField = nullptr;
 };

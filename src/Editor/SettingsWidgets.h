@@ -1,10 +1,15 @@
 #pragma once
 #include "Core/Widgets/ButtonElement.h"
+#include "Core/AudioEffectTypes.h"
 #include "Core/Widgets/WidgetElement.h"
 #include <functional>
 #include <string>
+#include <vector>
 
 class TextElement;
+class VerticalBoxElement;
+class GridElement;
+class CheckBoxElement;
 
 class SettingsButtonElement : public ButtonElement {
 public:
@@ -41,6 +46,89 @@ protected:
     void OnDrawSelf(Rectangle rect, float uiScale) override;
 };
 
+class WrappedTextElement : public WidgetElement {
+public:
+    const char* GetClassName() const override { return "WrappedTextElement"; }
+    std::string GetObjectKind() const override { return "WrappedTextElement"; }
+
+    std::string text;
+    Color color{ 150, 150, 160, 255 };
+    int fontSize = 10;
+    float lineHeight = 14.0f;
+
+    void FitToWidth(float width);
+
+protected:
+    void OnDrawSelf(Rectangle rect, float uiScale) override;
+
+private:
+    std::vector<std::string> lines;
+    std::string fittedText;
+    float fittedWidth = -1.0f;
+};
+
+class SplitRowElement : public WidgetElement {
+public:
+    const char* GetClassName() const override { return "SplitRowElement"; }
+    std::string GetObjectKind() const override { return "SplitRowElement"; }
+
+    std::vector<float> widths;
+    float gap = 4.0f;
+    float maxWidth = 0.0f;
+
+protected:
+    Rectangle ComputeChildRect(WidgetElement* child, Rectangle ownRect, float uiScale, int childIndex) const override;
+};
+
+class DropdownFieldElement : public ButtonElement {
+public:
+    const char* GetClassName() const override { return "DropdownFieldElement"; }
+    std::string GetObjectKind() const override { return "DropdownFieldElement"; }
+
+    std::string text;
+    Color textColor{ 220, 220, 220, 255 };
+    Color borderColor{ 80, 80, 85, 255 };
+    Color arrowColor{ 150, 150, 160, 255 };
+    bool showArrow = true;
+
+protected:
+    void OnDrawSelf(Rectangle rect, float uiScale) override;
+};
+
+class IconPreviewElement : public WidgetElement {
+public:
+    const char* GetClassName() const override { return "IconPreviewElement"; }
+    std::string GetObjectKind() const override { return "IconPreviewElement"; }
+
+    const Texture2D* texture = nullptr;
+    Color backgroundColor{ 35, 35, 40, 255 };
+    Color borderColor{ 80, 80, 85, 255 };
+
+protected:
+    void OnDrawSelf(Rectangle rect, float uiScale) override;
+};
+
+class ParamSliderElement : public WidgetElement {
+public:
+    const char* GetClassName() const override { return "ParamSliderElement"; }
+    std::string GetObjectKind() const override { return "ParamSliderElement"; }
+
+    AudioEffectParamDef def;
+    float value = 0.0f;
+    std::function<void(float)> onChanged;
+    std::function<void()> onReleased;
+
+    bool IsActive() const { return active; }
+
+protected:
+    void OnDrawSelf(Rectangle rect, float uiScale) override;
+
+private:
+    float ToT(float v) const;
+    float FromT(float t) const;
+    bool active = false;
+};
+
 class StepperRowElement : public WidgetElement {
 public:
     const char* GetClassName() const override { return "StepperRowElement"; }
@@ -53,3 +141,28 @@ public:
 protected:
     Rectangle ComputeChildRect(WidgetElement* child, Rectangle ownRect, float uiScale, int childIndex) const override;
 };
+
+namespace SettingsUI {
+
+struct Page {
+    VerticalBoxElement* content = nullptr;
+    std::vector<WrappedTextElement*>* wrapped = nullptr;
+};
+
+void Heading(Page& page, const std::string& title, const std::string& subtitle);
+void Label(Page& page, const std::string& text);
+WrappedTextElement* Description(Page& page, const std::string& text, bool warning = false);
+void Spacer(Page& page, float height);
+void FitWrapped(const std::vector<WrappedTextElement*>& texts, float width);
+
+SettingsButtonElement* MakeButton(const std::string& label, std::function<void()> onClick);
+DropdownFieldElement* MakeDropdown(std::function<void()> onClick);
+DropdownFieldElement* MakeReadOnlyField();
+TextElement* MakeTextField(const std::string& placeholder, bool numeric = false);
+CheckBoxElement* MakeCheckBox(std::function<void(bool)> onToggled);
+TextElement* MakeCaption(const std::string& text, float fontSize = 11.0f);
+SplitRowElement* MakeRow(Page& page, std::vector<float> widths, float height = 22.0f, float maxWidth = 0.0f);
+void AddControl(Page& page, WidgetElement* control, float width = 300.0f);
+void SizeGrid(GridElement* grid, int itemCount, float contentWidth, float minCellWidth, float rowHeight);
+
+}

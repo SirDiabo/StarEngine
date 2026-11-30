@@ -5,9 +5,23 @@
 #include <unordered_map>
 #include <functional>
 
-struct ModuleSettingsResult {
-    float nextY = 0.0f;
-    bool popupOpen = false;
+struct ModuleSettingRow {
+    enum class Kind { Choice, Number, Toggle };
+
+    Kind kind = Kind::Choice;
+    std::string label;
+    std::string description;
+
+    std::vector<std::string> choices;
+    std::function<int()> getChoice;
+    std::function<void(int)> setChoice;
+
+    int decimals = 0;
+    std::function<float()> getNumber;
+    std::function<void(float)> setNumber;
+
+    std::function<bool()> getToggle;
+    std::function<void(bool)> setToggle;
 };
 
 struct ShadingTechnique {
@@ -17,7 +31,7 @@ struct ShadingTechnique {
     std::function<void(Camera3D, Vector2)> renderPrePass;
     std::function<void(Camera3D, RenderTexture2D)> renderInWorld;
     std::function<void(RenderTexture2D)> renderOverlay;
-    std::function<ModuleSettingsResult(float x, float y, float width, int& activeField, bool otherPopupOpen)> renderSettings;
+    std::function<std::vector<ModuleSettingRow>()> settingsRows;
     std::function<std::unordered_map<std::string, std::string>()> collectPackagedSettings;
     std::function<void(const std::unordered_map<std::string, std::string>&)> applyPackagedSettings;
 };

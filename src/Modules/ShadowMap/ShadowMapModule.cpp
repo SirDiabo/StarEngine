@@ -25,7 +25,7 @@ bool ShadowMapModule::Initialize() {
         ShadowMapSettings::Get().ApplyKeyValues(values);
     };
 #ifndef STARENGINE_GAME_BUILD
-    technique.renderSettings = ShadowMapSettingsUI::Render;
+    technique.settingsRows = ShadowMapSettingsUI::BuildRows;
 #endif
     ShadingTechniqueRegistry::Get().Register(technique);
     return true;
