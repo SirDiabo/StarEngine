@@ -7,6 +7,7 @@
 #include "BuildCacheGuard.h"
 #include "ProjectTrust.h"
 #include "IconBuilder.h"
+#include "PackageBundle.h"
 #include "BuildDiagnostics.h"
 #include "AudioConfig.h"
 #include "BakedKey.h"
@@ -600,7 +601,37 @@ PackageResult PackageRunner::Package(const PackageOptions& options,
         result.log += "\n== Cook ==\n" + DescribeCookedPak(cookResult, options);
         if (onOutput) onOutput("\n== Cook ==\n" + DescribeCookedPak(cookResult, options));
 
-        if (!StarPak::AppendPakToExecutable(outputExe.string(), pakTempPath.string())) {
+        if (options.platform == PackagePlatform::macOS) {
+            PackageBundle::BundleInput bundleInput;
+            bundleInput.outputDir = options.outputDir;
+            bundleInput.name = settings.name.empty() ? outputExe.filename().string() : settings.name;
+            bundleInput.exePath = outputExe.string();
+            bundleInput.pakPath = pakTempPath.string();
+            if (haveIcon) bundleInput.icns = gameIcon.icns;
+
+            PackageBundle::BundleResult bundle = PackageBundle::AssembleMacBundle(bundleInput);
+            if (!bundle.success) {
+                result.error = "Could not create the macOS app bundle: " + bundle.error;
+                return result;
+            }
+            outputExe = bundle.bundlePath;
+
+            std::string bundleLog = "\n== macOS app bundle ==\n" + bundle.bundlePath + "\n";
+#if defined(__APPLE__)
+            std::string signLog;
+            int signCode = SafeProcess::Run({ "codesign", "--force", "--deep", "--sign", "-", bundle.bundlePath }, signLog);
+            if (signCode != 0) {
+                result.log += bundleLog + signLog;
+                result.error = "Signing the app bundle failed (codesign exit code " + std::to_string(signCode) + ").";
+                return result;
+            }
+            bundleLog += "Signed ad hoc. It is not notarized, so macOS asks for confirmation on first launch.\n";
+#else
+            bundleLog += "Not signed: signing needs a Mac. Run: codesign --force --deep --sign - \"" + bundle.bundlePath + "\"\n";
+#endif
+            result.log += bundleLog;
+            if (onOutput) onOutput(bundleLog);
+        } else if (!StarPak::AppendPakToExecutable(outputExe.string(), pakTempPath.string())) {
             result.error = "Could not append pak data to the packaged executable.";
             return result;
         }

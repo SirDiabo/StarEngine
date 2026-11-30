@@ -18,6 +18,23 @@ void PutU32(std::vector<uint8_t>& out, uint32_t value) {
     for (int i = 0; i < 4; i++) out.push_back((uint8_t)((value >> (8 * i)) & 0xff));
 }
 
+void PutU32BE(std::vector<uint8_t>& out, uint32_t value) {
+    for (int i = 3; i >= 0; i--) out.push_back((uint8_t)((value >> (8 * i)) & 0xff));
+}
+
+const char* IcnsTypeForSize(int size) {
+    switch (size) {
+        case 16: return "icp4";
+        case 32: return "icp5";
+        case 64: return "icp6";
+        case 128: return "ic07";
+        case 256: return "ic08";
+        case 512: return "ic09";
+        case 1024: return "ic10";
+        default: return nullptr;
+    }
+}
+
 std::vector<int> ChooseSizes(int side) {
     static const int standard[] = { 16, 24, 32, 48, 64, 128, 256 };
     std::vector<int> sizes;
@@ -78,6 +95,24 @@ std::vector<uint8_t> IconBuilder::AssembleIco(const std::vector<std::vector<uint
     return ico;
 }
 
+std::vector<uint8_t> IconBuilder::AssembleIcns(const std::vector<std::vector<uint8_t>>& pngImages, const std::vector<int>& sizes) {
+    std::vector<uint8_t> body;
+    size_t count = std::min(pngImages.size(), sizes.size());
+    for (size_t i = 0; i < count; i++) {
+        const char* type = IcnsTypeForSize(sizes[i]);
+        if (!type || pngImages[i].empty()) continue;
+        body.insert(body.end(), type, type + 4);
+        PutU32BE(body, (uint32_t)(pngImages[i].size() + 8));
+        body.insert(body.end(), pngImages[i].begin(), pngImages[i].end());
+    }
+    if (body.empty()) return {};
+
+    std::vector<uint8_t> icns = { 'i', 'c', 'n', 's' };
+    PutU32BE(icns, (uint32_t)(body.size() + 8));
+    icns.insert(icns.end(), body.begin(), body.end());
+    return icns;
+}
+
 bool IconBuilder::BuildFromImageBytes(const std::vector<uint8_t>& bytes, const std::string& fileType, Result& out) {
     out = Result();
     if (bytes.empty()) {
@@ -129,6 +164,7 @@ bool IconBuilder::BuildFromImageBytes(const std::vector<uint8_t>& bytes, const s
 
     out.png = images.back();
     out.ico = AssembleIco(images, sizes);
+    out.icns = AssembleIcns(images, sizes);
     out.success = true;
     return true;
 }

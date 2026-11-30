@@ -6,6 +6,7 @@
 #include "Core/CookedFile.h"
 #include "Core/PackageCipher.h"
 #include "Core/StarPak.h"
+#include "Core/PackageBundle.h"
 #include "Core/ExecutablePath.h"
 #include "Core/InputMappingRegistry.h"
 #include "Core/AudioConfig.h"
@@ -126,9 +127,25 @@ int main(int argc, char* argv[]) {
     const bool haveKey = BakedKey::Get(material);
 
     StarPak::Reader pak;
-    if (!exePath.empty() && haveKey && pak.LoadFromExecutable(exePath.string(), material.key)) {
+    bool packaged = !exePath.empty() && haveKey && pak.LoadFromExecutable(exePath.string(), material.key);
+    const char* pakSource = "pak";
+#ifndef __EMSCRIPTEN__
+    if (!packaged && !exePath.empty() && haveKey) {
+        for (const std::string& candidate : PackageBundle::ExternalPakCandidates(exePath.string())) {
+            if (!fs::exists(candidate)) continue;
+            StarPak::Reader external;
+            if (external.LoadFile(candidate, material.key) && external.HasEntry(StarPak::kBootConfigPath)) {
+                pak = std::move(external);
+                packaged = true;
+                pakSource = "external pak";
+                break;
+            }
+        }
+    }
+#endif
+    if (packaged) {
         if (!UsePackedContent(std::move(pak), material, &config, embeddedIcon)) return 1;
-        TraceLog(LOG_INFO, "GameMain: loaded pak, name=%s defaultMap=%s", config.name.c_str(), config.defaultMap.c_str());
+        TraceLog(LOG_INFO, "GameMain: loaded %s, name=%s defaultMap=%s", pakSource, config.name.c_str(), config.defaultMap.c_str());
     } else {
 #ifdef _WIN32
         AllocConsole();

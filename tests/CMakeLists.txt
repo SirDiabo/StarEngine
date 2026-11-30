@@ -127,6 +127,14 @@ star_add_test(test_engine_root
         "${STAR_SRC}/Core/EngineRoot.cpp"
         "${STAR_SRC}/Core/ExecutablePath.cpp")
 
+star_add_test(test_package_bundle
+    SOURCES
+        "${STAR_SRC}/Core/PackageBundle.cpp"
+        "${STAR_SRC}/Core/EngineRoot.cpp"
+        "${STAR_SRC}/Core/ExecutablePath.cpp"
+        "${STAR_SRC}/Core/IconBuilder.cpp"
+    LIBRARIES raylib)
+
 star_add_test(test_panel_cache)
 
 star_add_test(test_input_keys

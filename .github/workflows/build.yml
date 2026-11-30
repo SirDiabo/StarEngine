@@ -97,9 +97,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            libglfw3-dev libx11-dev libxcursor-dev libxrandr-dev \
-            libxinerama-dev libxi-dev libxext-dev libxfixes-dev \
-            libwayland-dev libxkbcommon-dev libopenal-dev libvorbis-dev
+            libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev \
+            libxi-dev libxext-dev libxfixes-dev libwayland-dev libxkbcommon-dev
 
       - name: Configure CMake
         run: |
@@ -194,15 +193,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            libglfw3-dev libx11-dev libxcursor-dev libxrandr-dev \
-            libxinerama-dev libxi-dev libxext-dev libxfixes-dev \
-            libwayland-dev libxkbcommon-dev libopenal-dev libvorbis-dev
-
-      # macOS Dependencies
-      - name: Install macOS Dependencies
-        if: runner.os == 'macOS'
-        run: |
-          brew install glfw openal-soft libvorbis
+            libx11-dev libxcursor-dev libxrandr-dev libxinerama-dev \
+            libxi-dev libxext-dev libxfixes-dev libwayland-dev libxkbcommon-dev
 
       # CMake Build Cache
       - name: Cache CMake Build
@@ -445,32 +437,3 @@ jobs:
           draft: false
           prerelease: false
           make_latest: true
-
-  cleanup:
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check-version.outputs.version-changed == 'true'
-    needs: check-version
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Delete Old Releases
-        run: |
-          # Keep only the last 5 releases
-          KEEP=5
-          DELETE_COUNT=$(gh release list --limit 100 | tail -n +$((KEEP+1)) | wc -l)
-          
-          if [ "$DELETE_COUNT" -gt 0 ]; then
-            echo "🗑️ Deleting $DELETE_COUNT old releases (keeping $KEEP)"
-            gh release list --limit 100 | tail -n +$((KEEP+1)) | cut -f3 | while read tag; do
-              gh release delete "$tag" --yes
-              echo "  ✓ Deleted $tag"
-            done
-          else
-            echo "✅ No old releases to delete"
-          fi
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
