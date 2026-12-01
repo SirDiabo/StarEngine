@@ -177,8 +177,11 @@ static void BuildInlineComponentRows(ActorInstance& inst, std::vector<PropertyRo
                     layerRow.label = CollisionLayers::NameAt(layerIndex);
                     layerRow.kind = PropertyRowKind::Bool;
                     layerRow.boolValue = (maskValue & CollisionLayers::Bit(layerIndex)) != 0;
-                    layerRow.setBool = [writeField, onEdited, fieldKey, maskValue, layerIndex](bool v) {
-                        uint32_t next = v ? (maskValue | CollisionLayers::Bit(layerIndex)) : (maskValue & ~CollisionLayers::Bit(layerIndex));
+                    layerRow.setBool = [currentInstance, writeField, onEdited, fieldKey, defaultMask = f.defaultValue, layerIndex](bool v) {
+                        ActorInstance* i = currentInstance();
+                        if (!i) return;
+                        uint32_t current = CollisionLayers::ParseMask(i->component.Get(fieldKey, defaultMask));
+                        uint32_t next = v ? (current | CollisionLayers::Bit(layerIndex)) : (current & ~CollisionLayers::Bit(layerIndex));
                         writeField(fieldKey, CollisionLayers::MaskToString(next));
                         if (onEdited) onEdited();
                     };

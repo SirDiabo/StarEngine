@@ -32,6 +32,7 @@
 #include "Core/Widgets/WidgetFont.h"
 #include "GizmoRenderer.h"
 #include "raymath.h"
+#include <cfloat>
 #include "rlgl.h"
 #include <filesystem>
 #include <cmath>
@@ -763,6 +764,77 @@ void ViewportPanel::RenderScene() {
     EndMode3D();
 }
 
+static bool RayHitsMeshAsset(const Ray& ray, const std::string& meshAssetPath, Vector3 pos, Vector3 rot, Vector3 scl, float& outDistance) {
+    Model* model = ResolveMeshModel(meshAssetPath);
+    if (!model) return false;
+    BoundingBox localBounds = AssetCache::Get().GetOrComputeModelBounds(model);
+    if (!Culling::IsValidBox(localBounds)) return false;
+
+    Matrix world = ShadowCasterTransform(pos, rot, scl);
+    RayCollision boxHit = GetRayCollisionBox(ray, Culling::TransformBox(localBounds, world));
+    if (!boxHit.hit) return false;
+
+    bool hasCpuGeometry = false;
+    float best = FLT_MAX;
+    for (int i = 0; i < model->meshCount; i++) {
+        const Mesh& mesh = model->meshes[i];
+        if (!mesh.vertices) continue;
+        hasCpuGeometry = true;
+        RayCollision hit = GetRayCollisionMesh(ray, mesh, world);
+        if (hit.hit && hit.distance < best) best = hit.distance;
+    }
+    if (!hasCpuGeometry) {
+        outDistance = boxHit.distance;
+        return true;
+    }
+    if (best == FLT_MAX) return false;
+    outDistance = best;
+    return true;
+}
+
+int ViewportPanel::PickInstance(Vector2 localMp, Rectangle client) {
+    float u = localMp.x / client.width;
+    float v = localMp.y / client.height;
+    Ray ray = GetScreenToWorldRayEx(
+        {u * (float)renderTargetWidth, v * (float)renderTargetHeight},
+        camera, renderTargetWidth, renderTargetHeight);
+
+    int bestIndex = -1;
+    float bestDistance = FLT_MAX;
+    auto consider = [&](int index, float distance) {
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            bestIndex = index;
+        }
+    };
+
+    const auto& instances = starMap.GetInstances();
+    for (size_t i = 0; i < instances.size(); i++) {
+        const ActorInstance& inst = instances[i];
+        Vector3 pos = {inst.posX, inst.posY, inst.posZ};
+        Vector3 rot = {inst.rotX, inst.rotY, inst.rotZ};
+        Vector3 scl = {inst.scaleX, inst.scaleY, inst.scaleZ};
+        float distance = 0.0f;
+
+        if (!inst.classAssetPath.empty()) {
+            if (const ActorAssetData* classData = GetOrLoadClass(inst.classAssetPath)) {
+                for (const ComponentDecl& comp : classData->components) {
+                    if (comp.componentType != "MeshComponent") continue;
+                    Vector3 compPos, compRot, compScale;
+                    ComputeDeclWorldTransform(classData->components, comp, pos, rot, scl, compPos, compRot, compScale);
+                    if (RayHitsMeshAsset(ray, comp.Get("Mesh"), compPos, compRot, compScale, distance)) consider((int)i, distance);
+                }
+            }
+        } else if (inst.hasComponent && inst.component.componentType == "MeshComponent") {
+            if (RayHitsMeshAsset(ray, inst.component.Get("Mesh"), pos, rot, scl, distance)) consider((int)i, distance);
+        }
+
+        Vector2 screen = GizmoRenderer::WorldToScreenPoint(camera, renderTargetWidth, renderTargetHeight, pos);
+        if (CheckCollisionPointCircle(localMp, screen, 20.0f)) consider((int)i, Vector3Distance(camera.position, pos));
+    }
+    return bestIndex;
+}
+
 void ViewportPanel::HandleMapInteraction(Rectangle client) {
     if (!mapLoaded || flying || orbiting) return;
     Vector2 mp = GetMousePosition();
@@ -795,21 +867,8 @@ void ViewportPanel::HandleMapInteraction(Rectangle client) {
     if (!CheckCollisionPointRec(mp, client) && gizmoDragState.dragAxis == -1) return;
 
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && !gizmoActive && !WidgetInput::IsMouseBlocked()) {
-        selectedActorIndex = -1;
-
         Vector2 localMp = {mp.x - client.x, mp.y - client.y};
-
-        const auto& instances = starMap.GetInstances();
-        for (size_t i = 0; i < instances.size(); i++) {
-            const ActorInstance& inst = instances[i];
-            Vector3 pos = {inst.posX, inst.posY, inst.posZ};
-            Vector2 screen = GizmoRenderer::WorldToScreenPoint(camera, renderTargetWidth, renderTargetHeight, pos);
-
-            if (CheckCollisionPointCircle(localMp, screen, 20.0f)) {
-                selectedActorIndex = (int)i;
-                break;
-            }
-        }
+        selectedActorIndex = PickInstance(localMp, client);
     }
 
     if (!playing && WidgetInput::ScopeHasKeyboard()) {

@@ -531,8 +531,11 @@ void ActorClassEditor::BuildComponentRows(std::vector<PropertyRow>& rows, int id
                     for (int layerIndex : CollisionLayers::UsedIndices()) {
                         bool enabled = (maskValue & CollisionLayers::Bit(layerIndex)) != 0;
                         rows.push_back(BoolRow(rowId + "." + std::to_string(layerIndex), CollisionLayers::NameAt(layerIndex), enabled,
-                            [this, idx, key, maskValue, layerIndex](bool v) {
-                                uint32_t next = v ? (maskValue | CollisionLayers::Bit(layerIndex)) : (maskValue & ~CollisionLayers::Bit(layerIndex));
+                            [this, idx, key, defaultMask = f.defaultValue, layerIndex](bool v) {
+                                ComponentDecl* c = DetailComponent(idx);
+                                if (!c) return;
+                                uint32_t current = CollisionLayers::ParseMask(c->Get(key, defaultMask));
+                                uint32_t next = v ? (current | CollisionLayers::Bit(layerIndex)) : (current & ~CollisionLayers::Bit(layerIndex));
                                 SetComponentField(idx, key, CollisionLayers::MaskToString(next));
                             }));
                     }
