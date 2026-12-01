@@ -125,7 +125,7 @@ void ImportDetailsPanel::OpenForImport(const std::string& srcPath, const std::st
     rotX = rotY = rotZ = 0.0f;
 
     float defaultScale = 1.0f;
-    if (type == "StaticMesh") {
+    if (type == "Mesh") {
         std::string ext = fs::path(srcPath).extension().string();
         for (char& c : ext) c = (char)tolower(c);
         defaultScale = (ext == ".gltf" || ext == ".glb") ? 1.0f : 100.0f;
@@ -149,7 +149,7 @@ void ImportDetailsPanel::OpenForImport(const std::string& srcPath, const std::st
                 if (entry.path().extension() != ".starasset") continue;
                 StarAsset meshAsset;
                 if (!StarAsset::LoadFromFile(entry.path().string(), meshAsset)) continue;
-                if (meshAsset.assetType != "StaticMesh" || !meshAsset.hasSkeleton) continue;
+                if (meshAsset.assetType != "Mesh" || !meshAsset.hasSkeleton) continue;
                 if (skeletonBoneCount > 0 && (int)meshAsset.skeleton.size() != skeletonBoneCount) continue;
                 compatibleMeshPaths.push_back(entry.path().string());
             }
@@ -240,7 +240,7 @@ void ImportDetailsPanel::ApplyPanelTheme() {
 
 std::vector<PropertyRow> ImportDetailsPanel::BuildRows(bool modal) {
     std::vector<PropertyRow> rows;
-    bool isMesh = (assetType == "StaticMesh");
+    bool isMesh = (assetType == "Mesh");
 
     if (assetType == "Sound") {
         PropertyRow info;

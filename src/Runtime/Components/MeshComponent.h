@@ -1,6 +1,7 @@
 #pragma once
 #include "raylib.h"
 #include "SceneComponent.h"
+#include "Core/MeshVisibility.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -10,6 +11,8 @@ public:
     std::string meshPath;
     std::vector<std::string> materialPaths; // parallel to the mesh asset's material slots
     bool castsShadow = true;
+    MeshVisibility::Mode visibilityMode = MeshVisibility::Mode::Everyone;
+    bool drawHiddenShadow = false;
     float maxDrawDistance = 0.0f;
 
     enum CollisionMode { CollisionMesh, CollisionNone };
@@ -34,6 +37,9 @@ public:
     void PlayAnimation(const std::string& animPath, bool loop);
     void StopAnimation();
     void SetAnimPlayRate(float rate);
+
+    bool IsVisibleTo(const Actor* viewer) const;
+    bool CastsShadowFor(const Actor* viewer) const;
 
     Model* GetCachedModel();
     bool GetLocalBounds(BoundingBox& out);

@@ -16,47 +16,22 @@ static std::string AssetDisplayName(const std::string& assetPath) {
     return fs::path(assetPath).stem().string();
 }
 
-static void BuildStaticMeshRows(ActorInstance& inst, std::vector<PropertyRow>& rows,
-                                 const std::function<ActorInstance*()>& currentInstance,
-                                 const std::function<void()>& onEdited) {
-    PropertyRow header;
-    header.kind = PropertyRowKind::Header;
-    header.label = "Mesh Component";
-    rows.push_back(header);
+static LiveComponentCache& LevelComponentCache() {
+    static LiveComponentCache cache;
+    return cache;
+}
 
-    PropertyRow meshRow;
-    meshRow.id = "mesh";
-    meshRow.kind = PropertyRowKind::Asset;
-    meshRow.label = "Mesh";
-    meshRow.stringValue = AssetDisplayName(inst.meshAssetPath);
-    meshRow.assetExtension = ".starasset";
-    rows.push_back(meshRow);
-
-    PropertyRow shadowRow;
-    shadowRow.id = "castsShadow";
-    shadowRow.kind = PropertyRowKind::Bool;
-    shadowRow.label = "Casts Shadow";
-    shadowRow.boolValue = inst.castsShadow;
-    shadowRow.setBool = [currentInstance, onEdited](bool v) {
-        ActorInstance* i = currentInstance();
-        if (!i) return;
-        i->castsShadow = v;
-        if (onEdited) onEdited();
-    };
-    rows.push_back(shadowRow);
-
+static void AddMeshMaterialRows(ActorInstance& inst, std::vector<PropertyRow>& rows) {
+    ComponentDecl& comp = inst.component;
     std::vector<MaterialSlot> meshSlots;
-    if (!inst.meshAssetPath.empty()) {
-        if (const MeshSourceInfo* source = AssetCache::Get().GetMeshSource(inst.meshAssetPath)) meshSlots = source->materialSlots;
+    const std::string meshPath = comp.Get("Mesh");
+    if (!meshPath.empty()) {
+        if (const MeshSourceInfo* source = AssetCache::Get().GetMeshSource(meshPath)) meshSlots = source->materialSlots;
     }
-    if (inst.materialAssetPaths.size() != meshSlots.size()) inst.materialAssetPaths.resize(meshSlots.size());
-
+    std::vector<std::string>& materials = comp.arrayFields["Material"];
+    if (materials.size() != meshSlots.size()) materials.resize(meshSlots.size());
     if (meshSlots.empty()) {
-        PropertyRow empty;
-        empty.kind = PropertyRowKind::ReadOnlyText;
-        empty.label = "Materials";
-        empty.stringValue = "No material slots";
-        rows.push_back(empty);
+        comp.arrayFields.erase("Material");
         return;
     }
 
@@ -70,15 +45,10 @@ static void BuildStaticMeshRows(ActorInstance& inst, std::vector<PropertyRow>& r
         matRow.id = "material:" + std::to_string(i);
         matRow.kind = PropertyRowKind::Asset;
         matRow.label = meshSlots[i].usemtlName.empty() ? ("Slot " + std::to_string(i)) : meshSlots[i].usemtlName;
-        matRow.stringValue = AssetDisplayName(inst.materialAssetPaths[i]);
+        matRow.stringValue = AssetDisplayName(materials[i]);
         matRow.assetExtension = ".starmat";
         rows.push_back(matRow);
     }
-}
-
-static LiveComponentCache& LevelComponentCache() {
-    static LiveComponentCache cache;
-    return cache;
 }
 
 static void BuildInlineComponentRows(ActorInstance& inst, std::vector<PropertyRow>& rows,
@@ -189,8 +159,7 @@ static void BuildInlineComponentRows(ActorInstance& inst, std::vector<PropertyRo
                 };
                 break;
             case ComponentFieldKind::AssetPath:
-                if (fieldKey != "Sound") continue;
-                row.id = "sound";
+                row.id = "asset:" + fieldKey;
                 row.kind = PropertyRowKind::Asset;
                 row.stringValue = AssetDisplayName(value);
                 row.assetExtension = f.assetExtension;
@@ -274,6 +243,8 @@ static void BuildInlineComponentRows(ActorInstance& inst, std::vector<PropertyRo
         }
         rows.push_back(row);
     }
+
+    if (comp.componentType == "MeshComponent") AddMeshMaterialRows(inst, rows);
 }
 
 static void BuildClassComponentsRows(const ActorInstance& inst, std::vector<PropertyRow>& rows,
@@ -388,8 +359,6 @@ std::vector<PropertyRow> BuildActorPropertyRows(
         BuildClassComponentsRows(inst, rows, onOpenAsset);
     } else if (inst.hasComponent) {
         BuildInlineComponentRows(inst, rows, currentInstance, onEdited);
-    } else if (inst.className == "StaticMeshActor") {
-        BuildStaticMeshRows(inst, rows, currentInstance, onEdited);
     }
 
     return rows;

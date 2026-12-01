@@ -9,7 +9,8 @@ const std::vector<BasicActorDef>& GetBasicActorDefs() {
         mesh.accentColor = {90, 150, 210, 255};
         mesh.iconFile = "icon_actor_mesh.png";
         mesh.kindName = "MeshActor";
-        mesh.isMeshActor = true;
+        mesh.componentType = "MeshComponent";
+        mesh.defaultComponent.componentType = "MeshComponent";
         defs.push_back(mesh);
 
         auto light = [](const char* label, Color color, const char* lightType, const char* iconFile, const char* kindName) {

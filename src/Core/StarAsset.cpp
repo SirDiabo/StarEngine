@@ -89,7 +89,7 @@ bool StarAsset::LoadFromFile(const std::string& path, StarAsset& outAsset) {
         std::string key = line.substr(0, sep);
         std::string value = line.substr(sep + 1);
 
-        if (key == "Type") outAsset.assetType = value;
+        if (key == "Type") outAsset.assetType = (value == "StaticMesh") ? std::string("Mesh") : value;
         else if (key == "Source") outAsset.sourcePath = value;
         else if (key == "VendoredSource") outAsset.vendoredSourcePath = value;
         else if (key == "LoadMode") outAsset.soundLoadMode = value;

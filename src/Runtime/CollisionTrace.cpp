@@ -128,7 +128,7 @@ int BuildKey(const Actor* actor, const Component* comp, float* k) {
 std::shared_ptr<const ModelBVH> LoadModelBVH(const std::string& meshAssetPath) {
     if (meshAssetPath.empty()) return nullptr;
     StarAsset asset;
-    if (!StarAsset::LoadFromFile(meshAssetPath, asset) || asset.assetType != "StaticMesh") return nullptr;
+    if (!StarAsset::LoadFromFile(meshAssetPath, asset) || asset.assetType != "Mesh") return nullptr;
     return AssetCache::Get().GetOrBuildModelBVH(asset.ResolveSourcePath());
 }
 

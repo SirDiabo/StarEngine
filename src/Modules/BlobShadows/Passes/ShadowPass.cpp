@@ -141,12 +141,13 @@ void Run() {
 
     {
         PROFILE_RENDER_SCOPE("Blob Shadow Decals");
+        const Actor* viewer = World::Get().GetViewTarget();
         for (const auto& actorPtr : World::Get().GetActors()) {
             Actor* actor = actorPtr.get();
             if (!actor) continue;
             for (Component* comp : actor->GetComponents()) {
                 MeshComponent* mc = dynamic_cast<MeshComponent*>(comp);
-                if (!mc || !mc->castsShadow) continue;
+                if (!mc || !mc->CastsShadowFor(viewer)) continue;
 
                 Vector3 casterPos = actor->GetComponentWorldPosition(mc);
                 Vector3 start = Vector3Add(casterPos, {0, kCastStartLift, 0});

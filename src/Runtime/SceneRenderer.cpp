@@ -104,10 +104,12 @@ void SceneRenderer::DrawWorldActors(Camera3D camera) {
     SceneRenderer::Stats stats;
     batchCount = 0;
     pendingBillboards.clear();
+    const Actor* viewer = World::Get().GetViewTarget();
 
     for (const auto& actor : World::Get().GetActors()) {
         for (Component* comp : actor->GetComponents()) {
             if (MeshComponent* mc = dynamic_cast<MeshComponent*>(comp)) {
+                if (!mc->IsVisibleTo(viewer)) continue;
                 Vector3 pos, rot, scl;
                 actor->GetComponentWorldTransform(comp, pos, rot, scl);
                 Matrix localTransform = MatrixMultiply(MatrixScale(scl.x, scl.y, scl.z), ComposeRotationDegrees(rot));

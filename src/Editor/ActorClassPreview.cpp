@@ -205,7 +205,7 @@ void ActorClassEditor::RenderPreviewScene() {
             Model* model = nullptr;
             if (!meshAssetPath.empty()) {
                 const MeshSourceInfo* source = AssetCache::Get().GetMeshSource(meshAssetPath);
-                if (source && source->assetType == "StaticMesh") {
+                if (source && source->assetType == "Mesh") {
                     model = AssetCache::Get().GetOrLoadModel(source->sourcePath);
                 }
             }

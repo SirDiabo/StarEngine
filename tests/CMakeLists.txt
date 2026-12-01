@@ -127,6 +127,25 @@ star_add_test(test_engine_root
         "${STAR_SRC}/Core/EngineRoot.cpp"
         "${STAR_SRC}/Core/ExecutablePath.cpp")
 
+star_add_test(test_mesh_visibility)
+
+star_add_test(test_star_map
+    SOURCES
+        TestModuleStub.cpp
+        "${STAR_SRC}/Runtime/StarMap.cpp"
+        "${STAR_SRC}/Runtime/ComponentRegistry.cpp"
+        "${STAR_SRC}/Runtime/Object.cpp"
+        "${STAR_SRC}/Core/ObjectRefRegistry.cpp"
+        "${STAR_SRC}/Core/CookedFile.cpp"
+        "${STAR_SRC}/Core/CookedEntry.cpp"
+        "${STAR_SRC}/Core/ContentPathResolver.cpp"
+        "${STAR_SRC}/Core/CookedText.cpp"
+        "${STAR_SRC}/Core/StarPak.cpp"
+        "${STAR_SRC}/Core/PackageCipher.cpp"
+        "${STAR_SRC}/Core/PackageCompression.cpp"
+        "${STAR_SRC}/Core/Profiler.cpp"
+    LIBRARIES raylib)
+
 star_add_test(test_package_bundle
     SOURCES
         "${STAR_SRC}/Core/PackageBundle.cpp"

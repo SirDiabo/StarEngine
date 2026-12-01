@@ -10,8 +10,6 @@ struct BasicActorDef {
     std::string iconFile;
     std::string kindName;
 
-    bool isMeshActor = false;
-
     std::string componentType;
     ComponentDecl defaultComponent;
 };

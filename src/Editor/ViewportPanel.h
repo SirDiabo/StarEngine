@@ -30,7 +30,7 @@ public:
     void SaveMap();
     void MarkDirty() { mapDirty = true; }
     void DropActorAsset(const std::string& assetPath, Vector2 screenPos);
-    void DropStaticMeshAsset(const std::string& assetPath, Vector2 screenPos);
+    void DropMeshAsset(const std::string& assetPath, Vector2 screenPos);
     void DropBasicActor(const BasicActorDef& def, Vector2 screenPos);
     const StarMap* GetStarMap() const { return &starMap; }
     int* GetSelectedActorIndexPtr() { return &selectedActorIndex; }

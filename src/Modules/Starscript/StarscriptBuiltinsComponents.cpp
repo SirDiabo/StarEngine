@@ -150,6 +150,7 @@ const std::vector<MethodDef>& ComponentMethods() {
         { Kind::Component, "get_ground_normal", {}, 0, T(Kind::Vec3), RetRule::Fixed, false, M_phys_ground_normal, "PhysicsComponent" },
         { Kind::Component, "set_simulate_physics", { T(Kind::Bool) }, 1, T(Kind::Void), RetRule::Fixed, false, M_phys_set_simulate, "PhysicsComponent" },
 
+        { Kind::Component, "set_mesh", { T(Kind::String) }, 1, T(Kind::Void), RetRule::Fixed, false, M_mesh_set_static_mesh, "MeshComponent" },
         { Kind::Component, "set_static_mesh", { T(Kind::String) }, 1, T(Kind::Void), RetRule::Fixed, false, M_mesh_set_static_mesh, "MeshComponent" },
         { Kind::Component, "set_material", { T(Kind::String), T(Kind::Int) }, 1, T(Kind::Void), RetRule::Fixed, false, M_mesh_set_material, "MeshComponent" },
 

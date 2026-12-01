@@ -459,7 +459,7 @@ void ContentBrowserPanel::CookImportedAsset(const std::string& srcPath, const st
 }
 
 void ContentBrowserPanel::BeginMeshImport(const std::string& srcPath) {
-    ImportDetailsPanel::Get().OpenForImport(srcPath, "StaticMesh", ".starasset", GetCurrentFolderPath());
+    ImportDetailsPanel::Get().OpenForImport(srcPath, "Mesh", ".starasset", GetCurrentFolderPath());
 }
 
 void ContentBrowserPanel::ImportPathAuto(const std::string& path) {
@@ -517,7 +517,7 @@ void ContentBrowserPanel::ReimportFromFilePrompt(const std::string& starAssetPat
     std::string description = "All Files";
     std::string filter = "*.*";
     if (StarAsset::LoadFromFile(starAssetPath, asset)) {
-        if (asset.assetType == "StaticMesh" || asset.assetType == "Animation") {
+        if (asset.assetType == "Mesh" || asset.assetType == "Animation") {
             description = "Mesh (obj, gltf, glb, iqm)";
             filter = "*.obj;*.gltf;*.glb;*.iqm";
         } else if (asset.assetType == "Texture") {

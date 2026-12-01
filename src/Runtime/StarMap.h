@@ -9,9 +9,6 @@ struct ActorInstance {
     std::string name;
     std::string className;
     std::string classAssetPath;
-    std::string meshAssetPath;
-    std::vector<std::string> materialAssetPaths;
-    bool castsShadow = true;
 
     bool hasComponent = false;
     ComponentDecl component;

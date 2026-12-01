@@ -175,7 +175,7 @@ void ViewportPanel::DrawInstanceOrMesh(const std::string& meshAssetPath, const s
             PROFILE_SCOPE("Mesh Asset Info (cached)");
             source = AssetCache::Get().GetMeshSource(meshAssetPath);
         }
-        if (source && source->assetType == "StaticMesh") {
+        if (source && source->assetType == "Mesh") {
             PROFILE_SCOPE("Get Model (cache)");
             model = AssetCache::Get().GetOrLoadModel(source->sourcePath);
         }
@@ -325,7 +325,7 @@ void ViewportPanel::DropActorAsset(const std::string& assetPath, Vector2 screenP
     mapDirty = true;
 }
 
-void ViewportPanel::DropStaticMeshAsset(const std::string& assetPath, Vector2 screenPos) {
+void ViewportPanel::DropMeshAsset(const std::string& assetPath, Vector2 screenPos) {
     if (!mapLoaded) return;
 
     Rectangle toolbar = {bounds.x, bounds.y, bounds.width, toolbarHeight};
@@ -354,8 +354,10 @@ void ViewportPanel::DropStaticMeshAsset(const std::string& assetPath, Vector2 sc
 
     ActorInstance inst;
     inst.name = baseName + "_" + std::to_string(starMap.GetInstances().size() + 1);
-    inst.className = "StaticMeshActor";
-    inst.meshAssetPath = ContentPathResolver::MakeRelative(assetPath);
+    inst.className = "Actor";
+    inst.hasComponent = true;
+    inst.component.componentType = "MeshComponent";
+    inst.component.fields["Mesh"] = ContentPathResolver::MakeRelative(assetPath);
     inst.actorKind = "MeshActor";
     inst.posX = worldX + asset.importPosX;
     inst.posY = asset.importPosY;
@@ -367,7 +369,9 @@ void ViewportPanel::DropStaticMeshAsset(const std::string& assetPath, Vector2 sc
     inst.scaleX = asset.importScaleX;
     inst.scaleY = asset.importScaleY;
     inst.scaleZ = asset.importScaleZ;
-    for (const MaterialSlot& slot : asset.materialSlots) inst.materialAssetPaths.push_back(slot.materialPath);
+    std::vector<std::string> materialPaths;
+    for (const MaterialSlot& slot : asset.materialSlots) materialPaths.push_back(slot.materialPath);
+    if (!materialPaths.empty()) inst.component.arrayFields["Material"] = materialPaths;
 
     starMap.AddInstance(inst);
     selectedActorIndex = (int)starMap.GetInstances().size() - 1;
@@ -403,13 +407,9 @@ void ViewportPanel::DropBasicActor(const BasicActorDef& def, Vector2 screenPos) 
     inst.posZ = worldZ;
     inst.scaleX = inst.scaleY = inst.scaleZ = 1.0f;
 
-    if (def.isMeshActor) {
-        inst.className = "StaticMeshActor";
-    } else {
-        inst.className = "Actor";
-        inst.hasComponent = true;
-        inst.component = def.defaultComponent;
-    }
+    inst.className = "Actor";
+    inst.hasComponent = true;
+    inst.component = def.defaultComponent;
     inst.actorKind = def.kindName;
 
     starMap.AddInstance(inst);
@@ -534,10 +534,10 @@ static void ComputeDeclWorldTransform(const std::vector<ComponentDecl>& comps, c
                                        Vector3 basePos, Vector3 baseRot, Vector3 baseScale,
                                        Vector3& outPos, Vector3& outRot, Vector3& outScale);
 
-static Model* ResolveStaticMeshModel(const std::string& meshAssetPath) {
+static Model* ResolveMeshModel(const std::string& meshAssetPath) {
     if (meshAssetPath.empty()) return nullptr;
     const MeshSourceInfo* source = AssetCache::Get().GetMeshSource(meshAssetPath);
-    if (!source || source->assetType != "StaticMesh") return nullptr;
+    if (!source || source->assetType != "Mesh") return nullptr;
     return AssetCache::Get().GetOrLoadModel(source->sourcePath);
 }
 
@@ -574,7 +574,7 @@ void ViewportPanel::BuildSceneSnapshot(SceneSnapshot& out) {
     out.casters.clear();
 
     auto addCaster = [&](const std::string& meshPath, Vector3 pos, Vector3 rot, Vector3 scl, const void* owner) {
-        Model* model = ResolveStaticMeshModel(meshPath);
+        Model* model = ResolveMeshModel(meshPath);
         if (!model) return;
         SceneShadowCaster caster;
         caster.model = model;
@@ -605,9 +605,9 @@ void ViewportPanel::BuildSceneSnapshot(SceneSnapshot& out) {
         } else if (inst.hasComponent) {
             if (inst.component.componentType == "LightComponent") {
                 out.lights.push_back(SceneLightFromDecl(inst.component, pos, rot, owner));
+            } else if (inst.component.componentType == "MeshComponent" && inst.component.Get("MeshCastsShadow", "true") == "true") {
+                addCaster(inst.component.Get("Mesh"), pos, rot, scl, owner);
             }
-        } else if (inst.castsShadow) {
-            addCaster(inst.meshAssetPath, pos, rot, scl, owner);
         }
     }
 }
@@ -732,10 +732,13 @@ void ViewportPanel::RenderScene() {
                 if (!drewAnyMesh && !drewBillboard) {
                     DrawActorBillboard("icon_actor.png", pos, WHITE);
                 }
-            } else if (inst.hasComponent) {
-                DrawActorBillboard(IconForActorKind(inst.actorKind), pos, WHITE);
+            } else if (inst.hasComponent && inst.component.componentType == "MeshComponent") {
+                auto materialIt = inst.component.arrayFields.find("Material");
+                static const std::vector<std::string> emptyMaterials;
+                DrawInstanceOrMesh(inst.component.Get("Mesh"), materialIt != inst.component.arrayFields.end() ? materialIt->second : emptyMaterials,
+                                    pos, rot, scl, selected, fallbackColor);
             } else {
-                DrawInstanceOrMesh(inst.meshAssetPath, inst.materialAssetPaths, pos, rot, scl, selected, fallbackColor);
+                DrawActorBillboard(IconForActorKind(inst.actorKind), pos, WHITE);
             }
 
             if (selected) {

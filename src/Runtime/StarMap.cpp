@@ -40,12 +40,6 @@ bool StarMap::SaveToStream(std::ostream& out) const {
         out << "Name=" << inst.name << "\n";
         out << "Class=" << inst.className << "\n";
         out << "Graph=" << inst.classAssetPath << "\n";
-        out << "Mesh=" << inst.meshAssetPath << "\n";
-        out << "CastsShadow=" << (inst.castsShadow ? "true" : "false") << "\n";
-        out << "MaterialCount=" << inst.materialAssetPaths.size() << "\n";
-        for (size_t m = 0; m < inst.materialAssetPaths.size(); m++) {
-            out << "Material" << m << "=" << inst.materialAssetPaths[m] << "\n";
-        }
         out << "HasComponent=" << (inst.hasComponent ? "true" : "false") << "\n";
         out << "ActorKind=" << inst.actorKind << "\n";
         if (inst.hasComponent) {
@@ -131,14 +125,17 @@ bool StarMap::LoadFromStream(std::istream& in) {
             if (const std::string* v = Find(section, "Name"))   inst.name  = *v;
             if (const std::string* v = Find(section, "Class"))  inst.className = *v;
             if (const std::string* v = Find(section, "Graph"))  inst.classAssetPath = *v;
-            if (const std::string* v = Find(section, "Mesh"))   inst.meshAssetPath = *v;
-            if (const std::string* v = Find(section, "CastsShadow")) inst.castsShadow = (*v == "true");
+            std::string legacyMesh;
+            bool legacyCastsShadow = true;
+            std::vector<std::string> legacyMaterials;
+            if (const std::string* v = Find(section, "Mesh"))   legacyMesh = *v;
+            if (const std::string* v = Find(section, "CastsShadow")) legacyCastsShadow = (*v == "true");
             if (const std::string* v = Find(section, "MaterialCount")) {
                 int count = SafeParse::ToInt(*v);
-                if (count > 0) inst.materialAssetPaths.resize((size_t)count);
+                if (count > 0) legacyMaterials.resize((size_t)count);
                 for (int m = 0; m < count; m++) {
                     if (const std::string* mv = Find(section, "Material" + std::to_string(m)))
-                        inst.materialAssetPaths[m] = *mv;
+                        legacyMaterials[m] = *mv;
                 }
             }
             if (const std::string* v = Find(section, "HasComponent")) inst.hasComponent = (*v == "true");
@@ -176,6 +173,16 @@ bool StarMap::LoadFromStream(std::istream& in) {
                     if (isArrayPart) continue;
                     inst.component.fields[compKey] = entry.second;
                 }
+            }
+            if (!inst.hasComponent && inst.classAssetPath.empty() && (inst.className == "StaticMeshActor" || !legacyMesh.empty())) {
+                inst.className = "Actor";
+                inst.hasComponent = true;
+                inst.component = ComponentDecl();
+                inst.component.componentType = "MeshComponent";
+                if (!legacyMesh.empty()) inst.component.fields["Mesh"] = legacyMesh;
+                if (!legacyCastsShadow) inst.component.fields["MeshCastsShadow"] = "false";
+                if (!legacyMaterials.empty()) inst.component.arrayFields["Material"] = legacyMaterials;
+                if (inst.actorKind.empty()) inst.actorKind = "MeshActor";
             }
             if (const std::string* v = Find(section, "PosX"))   inst.posX   = SafeParse::ToFloat(*v);
             if (const std::string* v = Find(section, "PosY"))   inst.posY   = SafeParse::ToFloat(*v);

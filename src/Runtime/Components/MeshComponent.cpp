@@ -19,6 +19,26 @@ void MeshComponent::GetEditorProperties(PropertyList& outProperties) {
     outProperties.AddFloat("Anim Play Rate", &animPlayRate);
 }
 
+bool MeshComponent::IsVisibleTo(const Actor* viewer) const {
+    return MeshVisibility::IsVisibleTo(visibilityMode, viewer && viewer == owningActor);
+}
+
+bool MeshComponent::CastsShadowFor(const Actor* viewer) const {
+    return MeshVisibility::CastsShadowFor(visibilityMode, castsShadow, drawHiddenShadow, viewer && viewer == owningActor);
+}
+
+namespace {
+ComponentFieldDesc HiddenShadowField() {
+    ComponentFieldDesc field = ComponentField::Bln("MeshHiddenShadow", "Draw Hidden Shadow", false,
+        [](Component& c, const ComponentDecl& d) { static_cast<MeshComponent&>(c).drawHiddenShadow = d.Get("MeshHiddenShadow", "false") == "true"; },
+        [](const Component& c) { return ComponentField::BoolStr(static_cast<const MeshComponent&>(c).drawHiddenShadow); });
+    field.visibleIf = [](const ComponentDecl& d) {
+        return MeshVisibility::ParseMode(d.Get("MeshVisibility", MeshVisibility::kEveryone)) == MeshVisibility::Mode::OwnerNoSee;
+    };
+    return field;
+}
+}
+
 MeshComponent::~MeshComponent() {
     ReleaseAnimModelInstance();
 }
@@ -160,7 +180,7 @@ Model* MeshComponent::GetCachedModel() {
     if (meshPath.empty()) return nullptr;
 
     StarAsset asset;
-    if (StarAsset::LoadFromFile(meshPath, asset) && asset.assetType == "StaticMesh") {
+    if (StarAsset::LoadFromFile(meshPath, asset) && asset.assetType == "Mesh") {
         cachedModel = AssetCache::Get().GetOrLoadModel(asset.ResolveSourcePath());
         cachedModelPath = meshPath;
     }
@@ -173,7 +193,7 @@ void MeshComponent::EnsureAnimModelInstance() {
     if (meshPath.empty()) return;
 
     StarAsset asset;
-    if (!StarAsset::LoadFromFile(meshPath, asset) || asset.assetType != "StaticMesh") return;
+    if (!StarAsset::LoadFromFile(meshPath, asset) || asset.assetType != "Mesh") return;
 
     Model model = AssetCache::Get().LoadPrivateModel(asset.ResolveSourcePath());
     if (model.meshCount == 0) return;
@@ -209,6 +229,12 @@ ComponentRegistrar registrar_MeshComponent({
             [](const Component& c) { return static_cast<const MeshComponent&>(c).meshPath; }),
         ComponentField::Bln("MeshCastsShadow", "Casts Shadow", true,
             [](Component& c, const ComponentDecl& d) { static_cast<MeshComponent&>(c).castsShadow = d.Get("MeshCastsShadow", "true") == "true"; }, [](const Component& c) { return ComponentField::BoolStr(static_cast<const MeshComponent&>(c).castsShadow); }),
+        ComponentField::Enm("MeshVisibility", "Visibility", {MeshVisibility::kEveryone, MeshVisibility::kOwnerNoSee, MeshVisibility::kOnlyOwnerSee}, MeshVisibility::kEveryone,
+            [](Component& c, const ComponentDecl& d) {
+                static_cast<MeshComponent&>(c).visibilityMode = MeshVisibility::ParseMode(d.Get("MeshVisibility", MeshVisibility::kEveryone));
+            },
+            [](const Component& c) -> std::string { return MeshVisibility::ModeName(static_cast<const MeshComponent&>(c).visibilityMode); }),
+        HiddenShadowField(),
         ComponentField::Flt("MeshMaxDrawDistance", "Max Draw Distance", 0.0f,
             [](Component& c, const ComponentDecl& d) {
                 float v = SafeParse::ToFloat(d.Get("MeshMaxDrawDistance", "0"));

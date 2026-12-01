@@ -6,7 +6,6 @@
 #include "ActorBehavior.h"
 #include "ActorClassCache.h"
 #include "Runtime/ComponentRegistry.h"
-#include "Components/MeshComponent.h"
 #include "raylib.h"
 #include <unordered_map>
 #include <utility>
@@ -72,14 +71,6 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
         }
     } else if (!inst.actorKind.empty()) {
         actor->SetActorClass(inst.actorKind);
-    }
-
-    if (!inst.meshAssetPath.empty()) {
-        auto* meshComp = new MeshComponent();
-        meshComp->SetMeshPath(inst.meshAssetPath);
-        meshComp->SetMaterialPaths(inst.materialAssetPaths);
-        meshComp->castsShadow = inst.castsShadow;
-        actor->AddComponent(meshComp);
     }
 
     if (inst.hasComponent && !inst.component.componentType.empty()) {

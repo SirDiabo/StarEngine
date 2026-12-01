@@ -225,7 +225,7 @@ StarAsset BuildMeshAsset(const fs::path& absoluteSrc, const std::filesystem::pat
                          const std::vector<MaterialSlot>& previousSlots) {
     std::error_code ec;
     StarAsset asset;
-    asset.assetType = "StaticMesh";
+    asset.assetType = "Mesh";
     asset.sourcePath = fs::absolute(absoluteSrc, ec).string();
     asset.vendoredSourcePath = SourceVendoring::Vendor(contentRoot.string(), asset.sourcePath, absoluteSrc.stem().string());
 
@@ -457,7 +457,7 @@ std::string Cook(const std::string& srcPath, const std::string& assetType, const
     fs::path target = UniqueTargetPath(folder, assetName, extension);
 
     StarAsset asset;
-    if (assetType == "StaticMesh") {
+    if (assetType == "Mesh") {
         asset = BuildMeshAsset(absoluteSrc, folder, contentRoot, {});
         ExtractAnimations(absoluteSrc, folder, contentRoot);
     } else {
@@ -475,7 +475,7 @@ std::string Cook(const std::string& srcPath, const std::string& assetType, const
 StarAsset RebuildFromSource(const StarAsset& original, const fs::path& absoluteSrc, const fs::path& folder,
                              const fs::path& contentRoot, const std::string& starAssetPath, bool forceRevendor) {
     StarAsset rebuilt;
-    if (original.assetType == "StaticMesh") {
+    if (original.assetType == "Mesh") {
         rebuilt = BuildMeshAsset(absoluteSrc, folder, contentRoot, original.materialSlots);
         ExtractAnimations(absoluteSrc, folder, contentRoot);
     } else if (original.assetType == "Animation") {
@@ -544,7 +544,7 @@ StarAsset RebuildFromSource(const StarAsset& original, const fs::path& absoluteS
 
 bool SaveAndRefresh(const StarAsset& rebuilt, const std::string& starAssetPath) {
     if (!rebuilt.SaveToFile(starAssetPath)) return false;
-    if (rebuilt.assetType == "StaticMesh") {
+    if (rebuilt.assetType == "Mesh") {
         AssetCache::Get().ReloadModel(rebuilt.ResolveSourcePath());
     } else if (rebuilt.assetType == "Texture") {
         AssetCache::Get().ReloadTexture(starAssetPath);

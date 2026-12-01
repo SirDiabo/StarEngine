@@ -107,7 +107,7 @@ bool Application::Initialize(int argc, char* argv[]) {
     AssetTypeRegistry::Get().RegisterType(mapType);
 
     AssetTypeInfo meshType;
-    meshType.typeName = "StaticMesh";
+    meshType.typeName = "Mesh";
     meshType.extension = ".starasset";
     meshType.category = "Mesh";
     AssetTypeRegistry::Get().RegisterType(meshType);

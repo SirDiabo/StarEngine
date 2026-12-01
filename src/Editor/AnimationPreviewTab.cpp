@@ -57,7 +57,7 @@ void AnimationPreviewTab::RefreshCompatibleMeshes() {
         if (entry.path().extension() != ".starasset") continue;
         StarAsset meshAsset;
         if (!StarAsset::LoadFromFile(entry.path().string(), meshAsset)) continue;
-        if (meshAsset.assetType != "StaticMesh" || !meshAsset.hasSkeleton) continue;
+        if (meshAsset.assetType != "Mesh" || !meshAsset.hasSkeleton) continue;
         if (animBoneCount > 0 && meshAsset.skeleton.size() != animBoneCount) continue;
         compatibleMeshPaths.push_back(entry.path().string());
     }

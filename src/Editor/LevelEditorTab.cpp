@@ -90,13 +90,12 @@ void LevelEditorTab::Initialize() {
         int* idx = viewportPanel->GetSelectedActorIndexPtr();
         if (!map || !idx || *idx < 0 || *idx >= (int)map->GetInstances().size()) return;
         ActorInstance& inst = const_cast<ActorInstance&>(map->GetInstances()[*idx]);
-        if (rowId == "mesh") {
-            inst.meshAssetPath = pickedPath;
-        } else if (rowId.rfind("material:", 0) == 0) {
+        if (rowId.rfind("material:", 0) == 0) {
             int slot = atoi(rowId.c_str() + 9);
-            if (slot >= 0 && slot < (int)inst.materialAssetPaths.size()) inst.materialAssetPaths[slot] = pickedPath;
-        } else if (rowId == "sound") {
-            inst.component.fields["Sound"] = pickedPath;
+            std::vector<std::string>& materials = inst.component.arrayFields["Material"];
+            if (slot >= 0 && slot < (int)materials.size()) materials[slot] = pickedPath;
+        } else if (rowId.rfind("asset:", 0) == 0) {
+            inst.component.fields[rowId.substr(6)] = pickedPath;
         }
         viewportPanel->MarkDirty();
     };
@@ -114,7 +113,7 @@ void LevelEditorTab::Initialize() {
         if (ext == ".staractor")
             viewportPanel->DropActorAsset(path, dropPos);
         else if (ext == ".starasset")
-            viewportPanel->DropStaticMeshAsset(path, dropPos);
+            viewportPanel->DropMeshAsset(path, dropPos);
     };
 
     placeActorsPanel->onActorDragged = [this](const BasicActorDef& def, Vector2 dropPos) {

@@ -284,12 +284,13 @@ void DrawShadowCasters(const void* excludeOwner, const Culling::Frustum& frustum
         FlushShadowBatches(instancing);
         return;
     }
+    const Actor* viewer = World::Get().GetViewTarget();
     for (const auto& actorPtr : World::Get().GetActors()) {
         Actor* actor = actorPtr.get();
         if (!actor || actor == excludeOwner) continue;
         for (Component* comp : actor->GetComponents()) {
             MeshComponent* mc = dynamic_cast<MeshComponent*>(comp);
-            if (!mc || !mc->castsShadow) continue;
+            if (!mc || !mc->CastsShadowFor(viewer)) continue;
 
             Model* model = mc->GetCachedModel();
             if (!model) continue;
