@@ -9,3 +9,5 @@ std::vector<PropertyRow> BuildActorPropertyRows(
     const std::function<ActorInstance*()>& currentInstance,
     const std::function<void()>& onEdited,
     const std::function<void(const std::string& path, const std::string& ext)>& onOpenAsset);
+
+bool ApplyDetailsAssetPick(ActorInstance& inst, const std::string& rowId, const std::string& pickedPath);

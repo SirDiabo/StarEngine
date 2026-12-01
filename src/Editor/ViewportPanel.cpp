@@ -4,6 +4,7 @@
 #include "Core/ProfilerRender.h"
 #include "Runtime/World.h"
 #include "Runtime/Actor.h"
+#include "Runtime/ActorOverrides.h"
 #include "Runtime/CollisionDebug.h"
 #include "Runtime/AssetCache.h"
 #include "Runtime/SceneRenderer.h"
@@ -570,6 +571,12 @@ static SceneLight SceneLightFromDecl(const ComponentDecl& decl, Vector3 pos, Vec
     return light;
 }
 
+static const ComponentDecl& ResolvedDecl(const ComponentDecl& base, const ActorInstance& inst, ComponentDecl& storage) {
+    if (inst.overrides.empty()) return base;
+    storage = ActorOverrides::Resolve(base, inst);
+    return storage;
+}
+
 void ViewportPanel::BuildSceneSnapshot(SceneSnapshot& out) {
     out.lights.clear();
     out.casters.clear();
@@ -593,8 +600,10 @@ void ViewportPanel::BuildSceneSnapshot(SceneSnapshot& out) {
         if (!inst.classAssetPath.empty()) {
             const ActorAssetData* classData = GetOrLoadClass(inst.classAssetPath);
             if (!classData) continue;
-            for (const ComponentDecl& comp : classData->components) {
-                if (comp.componentType != "MeshComponent" && comp.componentType != "LightComponent") continue;
+            for (const ComponentDecl& classComp : classData->components) {
+                if (classComp.componentType != "MeshComponent" && classComp.componentType != "LightComponent") continue;
+                ComponentDecl resolvedStorage;
+                const ComponentDecl& comp = ResolvedDecl(classComp, inst, resolvedStorage);
                 Vector3 compPos, compRot, compScale;
                 ComputeDeclWorldTransform(classData->components, comp, pos, rot, scl, compPos, compRot, compScale);
                 if (comp.componentType == "LightComponent") {
@@ -698,7 +707,9 @@ void ViewportPanel::RenderScene() {
                 bool drewBillboard = false;
 
                 if (classData) {
-                    for (const ComponentDecl& comp : classData->components) {
+                    for (const ComponentDecl& classComp : classData->components) {
+                        ComponentDecl resolvedStorage;
+                        const ComponentDecl& comp = ResolvedDecl(classComp, inst, resolvedStorage);
                         Vector3 compPos, compRot, compScale;
                         ComputeDeclWorldTransform(classData->components, comp, pos, rot, scl,
                                                    compPos, compRot, compScale);
@@ -818,8 +829,10 @@ int ViewportPanel::PickInstance(Vector2 localMp, Rectangle client) {
 
         if (!inst.classAssetPath.empty()) {
             if (const ActorAssetData* classData = GetOrLoadClass(inst.classAssetPath)) {
-                for (const ComponentDecl& comp : classData->components) {
-                    if (comp.componentType != "MeshComponent") continue;
+                for (const ComponentDecl& classComp : classData->components) {
+                    if (classComp.componentType != "MeshComponent") continue;
+                    ComponentDecl resolvedStorage;
+                    const ComponentDecl& comp = ResolvedDecl(classComp, inst, resolvedStorage);
                     Vector3 compPos, compRot, compScale;
                     ComputeDeclWorldTransform(classData->components, comp, pos, rot, scl, compPos, compRot, compScale);
                     if (RayHitsMeshAsset(ray, comp.Get("Mesh"), compPos, compRot, compScale, distance)) consider((int)i, distance);

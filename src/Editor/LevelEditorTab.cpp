@@ -90,13 +90,7 @@ void LevelEditorTab::Initialize() {
         int* idx = viewportPanel->GetSelectedActorIndexPtr();
         if (!map || !idx || *idx < 0 || *idx >= (int)map->GetInstances().size()) return;
         ActorInstance& inst = const_cast<ActorInstance&>(map->GetInstances()[*idx]);
-        if (rowId.rfind("material:", 0) == 0) {
-            int slot = atoi(rowId.c_str() + 9);
-            std::vector<std::string>& materials = inst.component.arrayFields["Material"];
-            if (slot >= 0 && slot < (int)materials.size()) materials[slot] = pickedPath;
-        } else if (rowId.rfind("asset:", 0) == 0) {
-            inst.component.fields[rowId.substr(6)] = pickedPath;
-        }
+        ApplyDetailsAssetPick(inst, rowId, pickedPath);
         viewportPanel->MarkDirty();
     };
     viewportPanel->onToggleFullscreen = [this]() {

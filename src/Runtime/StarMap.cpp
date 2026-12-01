@@ -42,6 +42,31 @@ bool StarMap::SaveToStream(std::ostream& out) const {
         out << "Graph=" << inst.classAssetPath << "\n";
         out << "HasComponent=" << (inst.hasComponent ? "true" : "false") << "\n";
         out << "ActorKind=" << inst.actorKind << "\n";
+        if (!inst.overrides.empty()) {
+            out << "OverrideCount=" << inst.overrides.size() << "\n";
+            for (size_t o = 0; o < inst.overrides.size(); o++) {
+                const ComponentOverride& ovr = inst.overrides[o];
+                const std::string prefix = "Override" + std::to_string(o) + ".";
+                out << prefix << "Component=" << ovr.componentName << "\n";
+                out << prefix << "FieldCount=" << ovr.fields.size() << "\n";
+                size_t f = 0;
+                for (const auto& kv : ovr.fields) {
+                    out << prefix << "Field" << f << ".Key=" << kv.first << "\n";
+                    out << prefix << "Field" << f << ".Value=" << kv.second << "\n";
+                    f++;
+                }
+                out << prefix << "ArrayCount=" << ovr.arrayFields.size() << "\n";
+                size_t a = 0;
+                for (const auto& kv : ovr.arrayFields) {
+                    out << prefix << "Array" << a << ".Key=" << kv.first << "\n";
+                    out << prefix << "Array" << a << ".Count=" << kv.second.size() << "\n";
+                    for (size_t item = 0; item < kv.second.size(); item++) {
+                        out << prefix << "Array" << a << ".Item" << item << "=" << kv.second[item] << "\n";
+                    }
+                    a++;
+                }
+            }
+        }
         if (inst.hasComponent) {
             out << "ComponentType=" << inst.component.componentType << "\n";
             const ComponentTypeInfo* typeInfo = ComponentRegistry::Get().Find(inst.component.componentType);
@@ -183,6 +208,43 @@ bool StarMap::LoadFromStream(std::istream& in) {
                 if (!legacyCastsShadow) inst.component.fields["MeshCastsShadow"] = "false";
                 if (!legacyMaterials.empty()) inst.component.arrayFields["Material"] = legacyMaterials;
                 if (inst.actorKind.empty()) inst.actorKind = "MeshActor";
+            }
+            if (const std::string* v = Find(section, "OverrideCount")) {
+                int overrideCount = SafeParse::ToInt(*v);
+                for (int o = 0; o < overrideCount; o++) {
+                    const std::string prefix = "Override" + std::to_string(o) + ".";
+                    const std::string* componentName = Find(section, prefix + "Component");
+                    if (!componentName || componentName->empty()) continue;
+                    ComponentOverride ovr;
+                    ovr.componentName = *componentName;
+                    if (const std::string* fv = Find(section, prefix + "FieldCount")) {
+                        int fieldCount = SafeParse::ToInt(*fv);
+                        for (int f = 0; f < fieldCount; f++) {
+                            const std::string fieldPrefix = prefix + "Field" + std::to_string(f);
+                            const std::string* key = Find(section, fieldPrefix + ".Key");
+                            const std::string* value = Find(section, fieldPrefix + ".Value");
+                            if (key && value) ovr.fields[*key] = *value;
+                        }
+                    }
+                    if (const std::string* av = Find(section, prefix + "ArrayCount")) {
+                        int arrayCount = SafeParse::ToInt(*av);
+                        for (int a = 0; a < arrayCount; a++) {
+                            const std::string arrayPrefix = prefix + "Array" + std::to_string(a);
+                            const std::string* key = Find(section, arrayPrefix + ".Key");
+                            if (!key) continue;
+                            std::vector<std::string> items;
+                            if (const std::string* cv = Find(section, arrayPrefix + ".Count")) {
+                                int itemCount = SafeParse::ToInt(*cv);
+                                if (itemCount > 0) items.resize((size_t)itemCount);
+                                for (int item = 0; item < itemCount; item++) {
+                                    if (const std::string* iv = Find(section, arrayPrefix + ".Item" + std::to_string(item))) items[item] = *iv;
+                                }
+                            }
+                            ovr.arrayFields[*key] = items;
+                        }
+                    }
+                    inst.overrides.push_back(ovr);
+                }
             }
             if (const std::string* v = Find(section, "PosX"))   inst.posX   = SafeParse::ToFloat(*v);
             if (const std::string* v = Find(section, "PosY"))   inst.posY   = SafeParse::ToFloat(*v);

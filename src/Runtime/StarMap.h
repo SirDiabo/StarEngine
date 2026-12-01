@@ -1,9 +1,16 @@
 #pragma once
 #include "ComponentDecl.h"
 #include <istream>
+#include <map>
 #include <ostream>
 #include <string>
 #include <vector>
+
+struct ComponentOverride {
+    std::string componentName;
+    std::map<std::string, std::string> fields;
+    std::map<std::string, std::vector<std::string>> arrayFields;
+};
 
 struct ActorInstance {
     std::string name;
@@ -13,6 +20,7 @@ struct ActorInstance {
     bool hasComponent = false;
     ComponentDecl component;
     std::string actorKind;
+    std::vector<ComponentOverride> overrides;
 
     float posX = 0, posY = 0, posZ = 0;
     float rotX = 0, rotY = 0, rotZ = 0;

@@ -5,6 +5,7 @@
 #include "ActorAsset.h"
 #include "ActorBehavior.h"
 #include "ActorClassCache.h"
+#include "ActorOverrides.h"
 #include "Runtime/ComponentRegistry.h"
 #include "raylib.h"
 #include <unordered_map>
@@ -48,7 +49,7 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
             std::unordered_map<std::string, Component*> componentsByName;
 
             for (const ComponentDecl& decl : decls) {
-                Component* comp = BuildComponentFromDecl(decl);
+                Component* comp = BuildComponentFromDecl(ActorOverrides::Resolve(decl, inst));
 
                 comp->position = {decl.posX, decl.posY, decl.posZ};
                 comp->rotation = {decl.rotX, decl.rotY, decl.rotZ};
