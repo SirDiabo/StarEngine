@@ -6,9 +6,10 @@
 struct ComponentDecl {
     std::string componentType = "SceneComponent";
     std::string name;
+    std::string id;
 
-    // Name of another component on the same actor this one is parented to.
-    std::string parentName;
+    // Id of another component on the same actor this one is parented to.
+    std::string parentId;
 
     // Transform relative to the parent named above (or the actor's root component if empty).
     float posX = 0, posY = 0, posZ = 0;

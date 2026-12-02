@@ -1,6 +1,7 @@
 #include "ActorAsset.h"
 #include "ActorBehavior.h"
 #include "ComponentRegistry.h"
+#include "ComponentIds.h"
 #include "Core/ContentPathResolver.h"
 #include "Core/CookedFile.h"
 #include "Core/ProgrammingInterfaceRegistry.h"
@@ -57,7 +58,8 @@ void WriteComponents(std::ostream& out, const std::vector<ComponentDecl>& compon
         out << "[Component" << comp.name << "]\n";
         out << "Type=" << comp.componentType << "\n";
         out << "Name=" << comp.name << "\n";
-        out << "Parent=" << comp.parentName << "\n";
+        out << "Id=" << comp.id << "\n";
+        out << "ParentId=" << comp.parentId << "\n";
         if (comp.posX != 0.0f) out << "PosX=" << comp.posX << "\n";
         if (comp.posY != 0.0f) out << "PosY=" << comp.posY << "\n";
         if (comp.posZ != 0.0f) out << "PosZ=" << comp.posZ << "\n";
@@ -162,13 +164,16 @@ ActorSettings ReadSettings(const std::vector<ParsedSection>& sections) {
 
 void ReadComponents(const std::vector<ParsedSection>& sections, std::vector<ComponentDecl>& outComponents) {
     outComponents.clear();
+    std::vector<std::string> legacyParents;
     for (const ParsedSection& section : sections) {
         if (section.name == "Components" || section.name.rfind("Component", 0) != 0) continue;
 
         ComponentDecl comp;
         if (const std::string* v = FindEntry(section, "Type")) comp.componentType = *v;
         if (const std::string* v = FindEntry(section, "Name")) comp.name = *v;
-        if (const std::string* v = FindEntry(section, "Parent")) comp.parentName = *v;
+        if (const std::string* v = FindEntry(section, "Id")) comp.id = *v;
+        if (const std::string* v = FindEntry(section, "ParentId")) comp.parentId = *v;
+        legacyParents.push_back(FindEntry(section, "Parent") ? *FindEntry(section, "Parent") : std::string());
         if (const std::string* v = FindEntry(section, "PosX")) comp.posX = SafeParse::ToFloat(*v);
         if (const std::string* v = FindEntry(section, "PosY")) comp.posY = SafeParse::ToFloat(*v);
         if (const std::string* v = FindEntry(section, "PosZ")) comp.posZ = SafeParse::ToFloat(*v);
@@ -179,7 +184,7 @@ void ReadComponents(const std::vector<ParsedSection>& sections, std::vector<Comp
         if (const std::string* v = FindEntry(section, "ScaleY")) comp.scaleY = SafeParse::ToFloat(*v);
         if (const std::string* v = FindEntry(section, "ScaleZ")) comp.scaleZ = SafeParse::ToFloat(*v);
         std::unordered_set<std::string> consumed = {
-            "Type", "Name", "Parent", "PosX", "PosY", "PosZ", "RotX", "RotY", "RotZ",
+            "Type", "Name", "Parent", "Id", "ParentId", "PosX", "PosY", "PosZ", "RotX", "RotY", "RotZ",
             "ScaleX", "ScaleY", "ScaleZ", "SavableFields"
         };
         for (const auto& entry : section.entries) {
@@ -214,6 +219,17 @@ void ReadComponents(const std::vector<ParsedSection>& sections, std::vector<Comp
             }
         }
         outComponents.push_back(comp);
+    }
+
+    ComponentIds::EnsureIds(outComponents);
+    for (size_t i = 0; i < outComponents.size() && i < legacyParents.size(); i++) {
+        if (!outComponents[i].parentId.empty() || legacyParents[i].empty()) continue;
+        for (const ComponentDecl& candidate : outComponents) {
+            if (candidate.name == legacyParents[i]) {
+                outComponents[i].parentId = candidate.id;
+                break;
+            }
+        }
     }
 }
 

@@ -47,6 +47,7 @@ bool StarMap::SaveToStream(std::ostream& out) const {
             for (size_t o = 0; o < inst.overrides.size(); o++) {
                 const ComponentOverride& ovr = inst.overrides[o];
                 const std::string prefix = "Override" + std::to_string(o) + ".";
+                out << prefix << "ComponentId=" << ovr.componentId << "\n";
                 out << prefix << "Component=" << ovr.componentName << "\n";
                 out << prefix << "FieldCount=" << ovr.fields.size() << "\n";
                 size_t f = 0;
@@ -214,9 +215,11 @@ bool StarMap::LoadFromStream(std::istream& in) {
                 for (int o = 0; o < overrideCount; o++) {
                     const std::string prefix = "Override" + std::to_string(o) + ".";
                     const std::string* componentName = Find(section, prefix + "Component");
-                    if (!componentName || componentName->empty()) continue;
+                    const std::string* componentId = Find(section, prefix + "ComponentId");
+                    if ((!componentName || componentName->empty()) && (!componentId || componentId->empty())) continue;
                     ComponentOverride ovr;
-                    ovr.componentName = *componentName;
+                    if (componentName) ovr.componentName = *componentName;
+                    if (componentId) ovr.componentId = *componentId;
                     if (const std::string* fv = Find(section, prefix + "FieldCount")) {
                         int fieldCount = SafeParse::ToInt(*fv);
                         for (int f = 0; f < fieldCount; f++) {

@@ -6,6 +6,9 @@
 #include "Core/StarAsset.h"
 #include "Runtime/ActorClassCache.h"
 #include "Runtime/ActorOverrides.h"
+#include "Runtime/ComponentIds.h"
+#include "Runtime/ComponentTree.h"
+#include "Editor/PropertyRowBuilders.h"
 #include "Core/SafeParse.h"
 #include <filesystem>
 #include <cstdio>
@@ -317,10 +320,38 @@ static size_t MeshSlotCount(const ComponentDecl& comp) {
     return source ? source->materialSlots.size() : 0;
 }
 
+struct ComponentListEntry {
+    std::string id;
+    std::string name;
+    std::string type;
+    int depth = 0;
+    bool overridden = false;
+};
+
+static void AddComponentListRows(std::vector<PropertyRow>& rows, const std::vector<ComponentListEntry>& entries,
+                                 const std::string& selectedId, const std::function<void(const std::string&)>& onSelect) {
+    PropertyRow header;
+    header.kind = PropertyRowKind::Header;
+    header.label = "Components";
+    rows.push_back(header);
+
+    for (const ComponentListEntry& entry : entries) {
+        const std::string id = entry.id;
+        Color color = id == selectedId ? Color{ 60, 100, 160, 255 } : Color{ 0, 0, 0, 0 };
+        rows.push_back(PropertyRows::CellsRow("clist." + id, {
+            PropertyRows::ButtonCell(entry.name + (entry.overridden ? " *" : ""), 0.0f,
+                                     [onSelect, id](Rectangle) { if (onSelect) onSelect(id); }, color),
+            PropertyRows::LabelCell(entry.type, 110.0f)
+        }, (float)entry.depth * 12.0f));
+    }
+}
+
 static void BuildClassComponentsRows(ActorInstance& inst, std::vector<PropertyRow>& rows,
                                       const std::function<ActorInstance*()>& currentInstance,
                                       const std::function<void()>& onEdited,
-                                      const std::function<void(const std::string&, const std::string&)>& onOpenAsset) {
+                                      const std::function<void(const std::string&, const std::string&)>& onOpenAsset,
+                                      const std::string& selectedComponentId,
+                                      const std::function<void(const std::string&)>& onSelectComponent) {
     const ActorAssetData* classData = ActorClassCache::Get().GetOrLoad(inst.classAssetPath);
 
     PropertyRow classRow;
@@ -357,68 +388,133 @@ static void BuildClassComponentsRows(ActorInstance& inst, std::vector<PropertyRo
         return;
     }
 
+    std::vector<ComponentListEntry> entries;
+    for (const ComponentTree::Entry& flat : ComponentTree::Flatten(comps)) {
+        const ComponentDecl& comp = comps[flat.index];
+        entries.push_back({ comp.id, comp.name, comp.componentType, flat.depth, ActorOverrides::HasAny(inst, comp) });
+    }
+
+    std::string activeId = entries.front().id;
+    for (const ComponentListEntry& entry : entries) {
+        if (entry.id == selectedComponentId) activeId = entry.id;
+    }
+    AddComponentListRows(rows, entries, activeId, onSelectComponent);
+
+    const ComponentDecl* base = ComponentIds::FindById(comps, activeId);
+    if (!base) return;
+
     const std::string classPath = inst.classAssetPath;
-    for (size_t idx = 0; idx < comps.size(); idx++) {
-        const ComponentDecl& base = comps[idx];
+    auto currentBase = [classPath, activeId]() -> const ComponentDecl* {
+        const ActorAssetData* data = ActorClassCache::Get().GetOrLoad(classPath);
+        return data ? ComponentIds::FindById(data->components, activeId) : nullptr;
+    };
 
-        PropertyRow header;
-        header.id = "c" + std::to_string(idx) + ".header";
-        header.kind = PropertyRowKind::Header;
-        header.label = base.name + " (" + base.componentType + ")";
-        rows.push_back(header);
+    PropertyRow header;
+    header.id = "c:" + activeId + ".header";
+    header.kind = PropertyRowKind::Header;
+    header.label = base->name + " (" + base->componentType + ")";
+    rows.push_back(header);
 
-        if (!ComponentRegistry::Get().Find(base.componentType)) continue;
-
-        const std::string baseName = base.name;
-        ComponentRowContext ctx;
-        ctx.idPrefix = "c" + std::to_string(idx) + ".";
-        ctx.cacheKey = "level:" + inst.name + ":" + ctx.idPrefix;
-        ctx.onEdited = onEdited;
-
-        auto currentBase = [classPath, idx]() -> const ComponentDecl* {
-            const ActorAssetData* data = ActorClassCache::Get().GetOrLoad(classPath);
-            return (data && idx < data->components.size()) ? &data->components[idx] : nullptr;
-        };
-
-        ctx.writeField = [currentInstance, currentBase, cacheKey = ctx.cacheKey](const std::string& key, const std::string& value) {
+    if (ActorOverrides::HasAny(inst, *base)) {
+        PropertyRow resetAll;
+        resetAll.id = "c:" + activeId + ".resetall";
+        resetAll.kind = PropertyRowKind::Button;
+        resetAll.label = "Reset Component Overrides";
+        resetAll.onButtonPressed = [currentInstance, currentBase, onEdited]() {
             ActorInstance* i = currentInstance();
             const ComponentDecl* b = currentBase();
             if (!i || !b) return;
-            ComponentDecl resolved = ActorOverrides::Resolve(*b, *i);
-            ComponentEditing::WriteField(LevelComponentCache(), cacheKey, resolved, key, value);
-            std::string newValue = resolved.Get(key);
-            std::string baseValue = b->Get(key);
-            if (const ComponentFieldDesc* f = FindFieldDesc(b->componentType, key)) {
-                ComponentDecl baseCopy = *b;
-                baseValue = ComponentEditing::ReadField(LevelComponentCache(), cacheKey + "base:", baseCopy, *f);
-                newValue = resolved.Get(key, f->defaultValue);
-            }
-            ActorOverrides::SetField(*i, b->name, key, newValue, baseValue);
+            ActorOverrides::ClearComponent(*i, *b);
+            if (onEdited) onEdited();
         };
-        ctx.readCurrent = [currentInstance, currentBase](const std::string& key, const std::string& defaultValue) {
+        rows.push_back(resetAll);
+    }
+
+    ComponentDecl resolved = ActorOverrides::Resolve(*base, inst);
+
+    const std::string idPrefix = "c:" + activeId + ".";
+    auto addTransformRow = [&](const char* suffix, const char* label, const char* key, float x, float y, float z) {
+        PropertyRow row;
+        row.id = idPrefix + "xf." + suffix;
+        row.kind = PropertyRowKind::Vec3;
+        row.label = label;
+        row.vec3[0] = x; row.vec3[1] = y; row.vec3[2] = z;
+        const std::string transformKey = key;
+        row.setVec3 = [currentInstance, currentBase, transformKey, onEdited](float vx, float vy, float vz) {
             ActorInstance* i = currentInstance();
             const ComponentDecl* b = currentBase();
-            if (!i || !b) return defaultValue;
-            return ActorOverrides::Resolve(*b, *i).Get(key, defaultValue);
+            if (!i || !b) return;
+            ActorOverrides::SetTransform(*i, *b, transformKey, vx, vy, vz);
+            if (onEdited) onEdited();
         };
-        ctx.isFieldOverridden = [currentInstance, baseName](const std::string& key) {
-            ActorInstance* i = currentInstance();
-            return i && ActorOverrides::HasField(*i, baseName, key);
-        };
-        ctx.resetField = [currentInstance, baseName](const std::string& key) {
-            if (ActorInstance* i = currentInstance()) ActorOverrides::ClearField(*i, baseName, key);
-        };
-        ctx.isArrayOverridden = [currentInstance, baseName](const std::string& key) {
-            ActorInstance* i = currentInstance();
-            return i && ActorOverrides::HasArray(*i, baseName, key);
-        };
-        ctx.resetArray = [currentInstance, baseName](const std::string& key) {
-            if (ActorInstance* i = currentInstance()) ActorOverrides::ClearArray(*i, baseName, key);
-        };
+        DecorateOverrideRow(row,
+            [currentInstance, currentBase, transformKey]() {
+                ActorInstance* i = currentInstance();
+                const ComponentDecl* b = currentBase();
+                return i && b && ActorOverrides::HasTransform(*i, *b, transformKey);
+            },
+            [currentInstance, currentBase, transformKey]() {
+                ActorInstance* i = currentInstance();
+                const ComponentDecl* b = currentBase();
+                if (i && b) ActorOverrides::ClearTransform(*i, *b, transformKey);
+            },
+            onEdited);
+        rows.push_back(row);
+    };
+    addTransformRow("pos", "Position", ActorOverrides::kPositionKey, resolved.posX, resolved.posY, resolved.posZ);
+    addTransformRow("rot", "Rotation", ActorOverrides::kRotationKey, resolved.rotX, resolved.rotY, resolved.rotZ);
+    addTransformRow("scl", "Scale", ActorOverrides::kScaleKey, resolved.scaleX, resolved.scaleY, resolved.scaleZ);
 
-        ComponentDecl resolved = ActorOverrides::Resolve(base, inst);
-        AddComponentFieldRows(resolved, ctx, rows);
-    }
+    if (!ComponentRegistry::Get().Find(base->componentType)) return;
+
+    ComponentRowContext ctx;
+    ctx.idPrefix = idPrefix;
+    ctx.cacheKey = "level:" + inst.name + ":" + idPrefix;
+    ctx.onEdited = onEdited;
+
+    ctx.writeField = [currentInstance, currentBase, cacheKey = ctx.cacheKey](const std::string& key, const std::string& value) {
+        ActorInstance* i = currentInstance();
+        const ComponentDecl* b = currentBase();
+        if (!i || !b) return;
+        ComponentDecl resolvedCopy = ActorOverrides::Resolve(*b, *i);
+        ComponentEditing::WriteField(LevelComponentCache(), cacheKey, resolvedCopy, key, value);
+        std::string newValue = resolvedCopy.Get(key);
+        std::string baseValue = b->Get(key);
+        if (const ComponentFieldDesc* f = FindFieldDesc(b->componentType, key)) {
+            ComponentDecl baseCopy = *b;
+            baseValue = ComponentEditing::ReadField(LevelComponentCache(), cacheKey + "base:", baseCopy, *f);
+            newValue = resolvedCopy.Get(key, f->defaultValue);
+        }
+        ActorOverrides::SetField(*i, *b, key, newValue, baseValue);
+    };
+    ctx.readCurrent = [currentInstance, currentBase](const std::string& key, const std::string& defaultValue) {
+        ActorInstance* i = currentInstance();
+        const ComponentDecl* b = currentBase();
+        if (!i || !b) return defaultValue;
+        return ActorOverrides::Resolve(*b, *i).Get(key, defaultValue);
+    };
+    ctx.isFieldOverridden = [currentInstance, currentBase](const std::string& key) {
+        ActorInstance* i = currentInstance();
+        const ComponentDecl* b = currentBase();
+        return i && b && ActorOverrides::HasField(*i, *b, key);
+    };
+    ctx.resetField = [currentInstance, currentBase](const std::string& key) {
+        ActorInstance* i = currentInstance();
+        const ComponentDecl* b = currentBase();
+        if (i && b) ActorOverrides::ClearField(*i, *b, key);
+    };
+    ctx.isArrayOverridden = [currentInstance, currentBase](const std::string& key) {
+        ActorInstance* i = currentInstance();
+        const ComponentDecl* b = currentBase();
+        return i && b && ActorOverrides::HasArray(*i, *b, key);
+    };
+    ctx.resetArray = [currentInstance, currentBase](const std::string& key) {
+        ActorInstance* i = currentInstance();
+        const ComponentDecl* b = currentBase();
+        if (i && b) ActorOverrides::ClearArray(*i, *b, key);
+    };
+
+    AddComponentFieldRows(resolved, ctx, rows);
 }
 
 bool ApplyDetailsAssetPick(ActorInstance& inst, const std::string& rowId, const std::string& pickedPath) {
@@ -437,19 +533,21 @@ bool ApplyDetailsAssetPick(ActorInstance& inst, const std::string& rowId, const 
         return false;
     }
 
-    if (rowId.size() < 2 || rowId[0] != 'c') return false;
+    if (rowId.rfind("c:", 0) != 0) return false;
     size_t dot = rowId.find('.');
     if (dot == std::string::npos) return false;
-    int idx = atoi(rowId.c_str() + 1);
+    const std::string componentId = rowId.substr(2, dot - 2);
     const ActorAssetData* classData = ActorClassCache::Get().GetOrLoad(inst.classAssetPath);
-    if (!classData || idx < 0 || idx >= (int)classData->components.size()) return false;
+    if (!classData) return false;
+    const ComponentDecl* basePtr = ComponentIds::FindById(classData->components, componentId);
+    if (!basePtr) return false;
 
-    const ComponentDecl& base = classData->components[idx];
+    const ComponentDecl& base = *basePtr;
     const std::string rest = rowId.substr(dot + 1);
     if (rest.rfind("asset:", 0) == 0) {
         const std::string key = rest.substr(6);
         const ComponentFieldDesc* f = FindFieldDesc(base.componentType, key);
-        ActorOverrides::SetField(inst, base.name, key, pickedPath, base.Get(key, f ? f->defaultValue : std::string()));
+        ActorOverrides::SetField(inst, base, key, pickedPath, base.Get(key, f ? f->defaultValue : std::string()));
         return true;
     }
     if (rest.rfind("material:", 0) == 0) {
@@ -461,7 +559,7 @@ bool ApplyDetailsAssetPick(ActorInstance& inst, const std::string& rowId, const 
         materials[slot] = pickedPath;
         std::vector<std::string> baseMaterials = base.arrayFields.count("Material") ? base.arrayFields.at("Material") : std::vector<std::string>();
         baseMaterials.resize(materials.size());
-        ActorOverrides::SetArray(inst, base.name, "Material", materials, baseMaterials);
+        ActorOverrides::SetArray(inst, base, "Material", materials, baseMaterials);
         return true;
     }
     return false;
@@ -471,7 +569,9 @@ std::vector<PropertyRow> BuildActorPropertyRows(
     ActorInstance& inst,
     const std::function<ActorInstance*()>& currentInstance,
     const std::function<void()>& onEdited,
-    const std::function<void(const std::string&, const std::string&)>& onOpenAsset) {
+    const std::function<void(const std::string&, const std::string&)>& onOpenAsset,
+    const std::string& selectedComponentId,
+    const std::function<void(const std::string&)>& onSelectComponent) {
 
     std::vector<PropertyRow> rows;
 
@@ -524,8 +624,10 @@ std::vector<PropertyRow> BuildActorPropertyRows(
     });
 
     if (!inst.classAssetPath.empty()) {
-        BuildClassComponentsRows(inst, rows, currentInstance, onEdited, onOpenAsset);
+        BuildClassComponentsRows(inst, rows, currentInstance, onEdited, onOpenAsset, selectedComponentId, onSelectComponent);
     } else if (inst.hasComponent) {
+        std::vector<ComponentListEntry> entries = { { "inline", inst.component.componentType, inst.component.componentType, 0, false } };
+        AddComponentListRows(rows, entries, "inline", onSelectComponent);
         BuildInlineComponentRows(inst, rows, currentInstance, onEdited);
     }
 

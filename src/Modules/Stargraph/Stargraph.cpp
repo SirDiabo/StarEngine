@@ -1,4 +1,5 @@
 #include "Stargraph.h"
+#include "Runtime/ComponentIds.h"
 #include "StargraphArray.h"
 #include "NodeRegistry.h"
 #include "Runtime/ComponentRegistry.h"
@@ -702,6 +703,7 @@ const FunctionDef* Stargraph::FindFunction(const std::string& name) const {
 
 void Stargraph::AddComponent(const ComponentDecl& comp) {
     components.push_back(comp);
+    if (components.back().id.empty()) components.back().id = ComponentIds::Generate();
 }
 
 void Stargraph::RemoveComponent(size_t index) {

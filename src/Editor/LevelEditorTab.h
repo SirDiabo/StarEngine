@@ -58,4 +58,7 @@ private:
     ModuleBrowserPanel*  modulePanel    = nullptr;
     ProfilerPanel*       profilerPanel  = nullptr;
     PlaceActorsPanel*    placeActorsPanel = nullptr;
+
+    int         detailsActorIndex = -1;
+    std::string detailsComponentId;
 };

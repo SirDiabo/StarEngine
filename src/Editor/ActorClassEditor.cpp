@@ -1,5 +1,6 @@
 #include "Editor/EffectListRows.h"
 #include "ActorClassEditor.h"
+#include "Runtime/ComponentIds.h"
 #include "Editor/PropertyRowBuilders.h"
 #include "Runtime/ComponentRegistry.h"
 #include "Core/InputKeyNames.h"
@@ -136,7 +137,7 @@ void ActorClassEditor::BuildOutlinerChrome() {
     compList->onEntrySelected = [this](const std::string& id) {
         std::vector<ComponentDecl>& comps = Components();
         for (size_t i = 0; i < comps.size(); i++) {
-            if (comps[i].name == id) {
+            if (comps[i].id == id) {
                 selfSelected = false;
                 selectedComponentIndex = (int)i;
                 lastValidComponentIndex = (int)i;
@@ -149,9 +150,9 @@ void ActorClassEditor::BuildOutlinerChrome() {
     compList->onDeleteRequested = [this](const std::string& id) {
         std::vector<ComponentDecl>& comps = Components();
         for (size_t i = 0; i < comps.size(); i++) {
-            if (comps[i].name != id) continue;
+            if (comps[i].id != id) continue;
             for (ComponentDecl& child : comps) {
-                if (child.parentName == id) child.parentName = comps[i].parentName;
+                if (child.parentId == id) child.parentId = comps[i].parentId;
             }
             comps.erase(comps.begin() + (long)i);
             selectedComponentIndex = -1;
@@ -165,25 +166,25 @@ void ActorClassEditor::BuildOutlinerChrome() {
         std::vector<ComponentDecl>& comps = Components();
         int fromIndex = -1, toIndex = -1;
         for (size_t i = 0; i < comps.size(); i++) {
-            if (comps[i].name == draggedId) fromIndex = (int)i;
-            if (comps[i].name == targetId) toIndex = (int)i;
+            if (comps[i].id == draggedId) fromIndex = (int)i;
+            if (comps[i].id == targetId) toIndex = (int)i;
         }
         if (fromIndex < 0 || toIndex < 0) return;
 
-        std::string checkName = targetId;
-        while (!checkName.empty()) {
-            if (checkName == draggedId) return;
+        std::string checkId = targetId;
+        while (!checkId.empty()) {
+            if (checkId == draggedId) return;
             std::string nextParent;
             for (const ComponentDecl& c : comps) {
-                if (c.name == checkName) { nextParent = c.parentName; break; }
+                if (c.id == checkId) { nextParent = c.parentId; break; }
             }
-            checkName = nextParent;
+            checkId = nextParent;
         }
 
         if (pos == TreeDropPosition::Into) {
-            comps[fromIndex].parentName = targetId;
+            comps[fromIndex].parentId = targetId;
         } else {
-            comps[fromIndex].parentName = comps[toIndex].parentName;
+            comps[fromIndex].parentId = comps[toIndex].parentId;
             MoveInList(comps, fromIndex, toIndex, pos);
         }
         MarkDirty();
@@ -248,9 +249,9 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
     entries.reserve(comps.size());
     for (size_t i = 0; i < comps.size(); i++) {
         TreeListElement::Entry entry;
-        entry.id = comps[i].name;
+        entry.id = comps[i].id;
         entry.label = comps[i].name + " (" + comps[i].componentType + ")";
-        entry.parentId = comps[i].parentName;
+        entry.parentId = comps[i].parentId;
         entry.iconColor = {90, 150, 210, 255};
         entry.isCurrent = (selectedComponentIndex == (int)i);
         entries.push_back(entry);
@@ -292,6 +293,7 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
             ComponentDecl comp;
             comp.componentType = picked;
             comp.name          = picked;
+            comp.id            = ComponentIds::Generate();
             Components().push_back(comp);
             selfSelected = false;
             selectedComponentIndex = (int)Components().size() - 1;
@@ -312,15 +314,15 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
 static std::vector<std::string> GetValidParentOptions(const std::vector<ComponentDecl>& comps, size_t componentIndex) {
     const ComponentDecl& self = comps[componentIndex];
 
-    std::vector<std::string> excluded = {self.name};
+    std::vector<std::string> excluded = {self.id};
     bool changed = true;
     while (changed) {
         changed = false;
         for (const ComponentDecl& c : comps) {
-            bool parentExcluded = std::find(excluded.begin(), excluded.end(), c.parentName) != excluded.end();
-            bool alreadyExcluded = std::find(excluded.begin(), excluded.end(), c.name) != excluded.end();
+            bool parentExcluded = std::find(excluded.begin(), excluded.end(), c.parentId) != excluded.end();
+            bool alreadyExcluded = std::find(excluded.begin(), excluded.end(), c.id) != excluded.end();
             if (parentExcluded && !alreadyExcluded) {
-                excluded.push_back(c.name);
+                excluded.push_back(c.id);
                 changed = true;
             }
         }
@@ -328,8 +330,8 @@ static std::vector<std::string> GetValidParentOptions(const std::vector<Componen
 
     std::vector<std::string> options = {""};
     for (const ComponentDecl& c : comps) {
-        if (std::find(excluded.begin(), excluded.end(), c.name) == excluded.end())
-            options.push_back(c.name);
+        if (std::find(excluded.begin(), excluded.end(), c.id) == excluded.end())
+            options.push_back(c.id);
     }
     return options;
 }
@@ -397,18 +399,13 @@ void ActorClassEditor::BuildComponentRows(std::vector<PropertyRow>& rows, int id
     rows.push_back(HeaderRow("comp.type", comp.componentType));
     rows.push_back(StringRow("comp.name", "Name", comp.name, [this, idx](const std::string& value) {
         if (ComponentDecl* c = DetailComponent(idx)) {
-            std::string oldName = c->name;
-            if (oldName != value) {
-                for (ComponentDecl& other : Components()) {
-                    if (other.parentName == oldName) other.parentName = value;
-                }
-            }
             c->name = value;
             MarkDirty();
         }
     }));
 
-    std::string parentLabel = comp.parentName.empty() ? std::string("None (Root)") : comp.parentName;
+    std::string parentLabel = "None (Root)";
+    if (const ComponentDecl* parentComp = ComponentIds::FindById(Components(), comp.parentId)) parentLabel = parentComp->name;
     rows.push_back(CellsRow("comp.parent", {
         LabelCell("Parent", 90.0f),
         ButtonCell(parentLabel, 0.0f, [this, idx](Rectangle) {
@@ -416,10 +413,10 @@ void ActorClassEditor::BuildComponentRows(std::vector<PropertyRow>& rows, int id
             if (!c) return;
             std::vector<std::string> options = GetValidParentOptions(Components(), (size_t)idx);
             if (options.empty()) return;
-            auto it = std::find(options.begin(), options.end(), c->parentName);
+            auto it = std::find(options.begin(), options.end(), c->parentId);
             size_t next = (it != options.end()) ? (size_t)(it - options.begin()) : 0;
             next = (next + 1) % options.size();
-            c->parentName = options[next];
+            c->parentId = options[next];
             MarkDirty();
         })
     }));
@@ -469,7 +466,7 @@ void ActorClassEditor::BuildComponentRows(std::vector<PropertyRow>& rows, int id
             if (f.hiddenInDetails) continue;
             std::string key = f.key;
             std::string rowId = "f:" + key;
-            std::string value = ComponentEditing::ReadField(liveComponents, comp.name, comp, f);
+            std::string value = ComponentEditing::ReadField(liveComponents, comp.id, comp, f);
             if (f.colorKeys.size() == 3) {
                 PropertyRow colorRow;
                 colorRow.id = rowId;
@@ -480,7 +477,7 @@ void ActorClassEditor::BuildComponentRows(std::vector<PropertyRow>& rows, int id
                 for (int c = 0; c < 3; c++) {
                     for (const ComponentFieldDesc& channel : typeInfo->fields) {
                         if (channel.key == f.colorKeys[c]) {
-                            bytes[c] = ComponentField::ChannelToByte(SafeParse::ToFloat(ComponentEditing::ReadField(liveComponents, comp.name, comp, channel)));
+                            bytes[c] = ComponentField::ChannelToByte(SafeParse::ToFloat(ComponentEditing::ReadField(liveComponents, comp.id, comp, channel)));
                         }
                     }
                 }
@@ -752,7 +749,7 @@ void ActorClassEditor::RenderPickers(Rectangle panel) {
             }
             std::string pickedDevice = inputDevicePicker.Render(deviceEntries, panel);
             if (!pickedDevice.empty()) {
-                ComponentEditing::WriteField(liveComponents, comp->name, *comp, activeDeviceFieldKey, pickedDevice);
+                ComponentEditing::WriteField(liveComponents, comp->id, *comp, activeDeviceFieldKey, pickedDevice);
                 MarkDirty();
             }
         }
@@ -842,14 +839,14 @@ void ActorClassEditor::RenderPickers(Rectangle panel) {
 void ActorClassEditor::SetComponentField(int index, const std::string& fieldKey, const std::string& value) {
     ComponentDecl* c = DetailComponent(index);
     if (!c) return;
-    ComponentEditing::WriteField(liveComponents, c->name, *c, fieldKey, value);
+    ComponentEditing::WriteField(liveComponents, c->id, *c, fieldKey, value);
     MarkDirty();
 }
 
 bool ActorClassEditor::OnAssetPicked(const std::string& rowId, const std::string& pickedPath) {
     if (rowId.rfind("f:", 0) == 0) {
         if (ComponentDecl* c = DetailComponent(lastValidComponentIndex)) {
-            ComponentEditing::WriteField(liveComponents, c->name, *c, rowId.substr(2), pickedPath);
+            ComponentEditing::WriteField(liveComponents, c->id, *c, rowId.substr(2), pickedPath);
             MarkDirty();
         }
         return true;
@@ -860,7 +857,7 @@ bool ActorClassEditor::OnAssetPicked(const std::string& rowId, const std::string
             int slot = atoi(rowId.c_str() + 4);
             if (slot >= 0 && slot < (int)mats.size()) {
                 mats[slot] = pickedPath;
-                ComponentEditing::WriteArray(liveComponents, c->name, *c, "Material", mats);
+                ComponentEditing::WriteArray(liveComponents, c->id, *c, "Material", mats);
                 MarkDirty();
             }
         }

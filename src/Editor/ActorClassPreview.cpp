@@ -1,6 +1,7 @@
 #include "Core/KeyLayout.h"
 #include "Core/RotationMath.h"
 #include "ActorClassEditor.h"
+#include "Runtime/ComponentTree.h"
 #include "Editor/EditorUndo.h"
 #include "Core/Widgets/Widget.h"
 #include "Core/Widgets/WidgetInput.h"
@@ -33,18 +34,7 @@ static void PreviewUpdateOrbitPosition(Camera3D& camera, float yaw, float pitch,
 
 static void PreviewComputeDeclWorldTransform(const std::vector<ComponentDecl>& comps, const ComponentDecl& target,
                                               Vector3& outPos, Vector3& outRot, Vector3& outScale) {
-    std::vector<const ComponentDecl*> chain;
-    const ComponentDecl* cur = &target;
-    int guard = 0;
-    while (cur && guard++ < 64) {
-        chain.push_back(cur);
-        if (cur->parentName.empty()) break;
-        const ComponentDecl* next = nullptr;
-        for (const ComponentDecl& c : comps) {
-            if (c.name == cur->parentName) { next = &c; break; }
-        }
-        cur = next;
-    }
+    std::vector<const ComponentDecl*> chain = ComponentTree::ParentChain(comps, target);
 
     outPos = {0, 0, 0};
     outRot = {0, 0, 0};

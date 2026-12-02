@@ -7,6 +7,7 @@
 #include <vector>
 
 struct ComponentOverride {
+    std::string componentId;
     std::string componentName;
     std::map<std::string, std::string> fields;
     std::map<std::string, std::vector<std::string>> arrayFields;

@@ -83,7 +83,14 @@ void LevelEditorTab::Initialize() {
             [this](const std::string& path, const std::string& ext) {
                 if (onAssetOpened) onAssetOpened(path, ext);
             };
-        return BuildActorPropertyRows(inst, currentInstance, onEdited, onOpenAsset);
+        if (*idx != detailsActorIndex) {
+            detailsActorIndex = *idx;
+            detailsComponentId.clear();
+        }
+        std::function<void(const std::string&)> onSelectComponent = [this](const std::string& componentId) {
+            detailsComponentId = componentId;
+        };
+        return BuildActorPropertyRows(inst, currentInstance, onEdited, onOpenAsset, detailsComponentId, onSelectComponent);
     };
     detailsPanel->onAssetPicked = [this](const std::string& rowId, const std::string& pickedPath) {
         const StarMap* map = viewportPanel->GetStarMap();
