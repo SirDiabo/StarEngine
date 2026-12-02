@@ -25,14 +25,6 @@ static std::vector<std::string> GetParameterlessCustomEventNames(Stargraph& grap
     return names;
 }
 
-static std::vector<std::string> GetInputComponentNames(Stargraph& graph) {
-    std::vector<std::string> names;
-    for (const ComponentDecl& comp : graph.GetComponents()) {
-        if (comp.componentType == "InputComponent") names.push_back(comp.name);
-    }
-    return names;
-}
-
 static std::vector<std::string> GetProjectInputMappingNames() {
     return NamedListRegistry::Get().GetList(InputMappingRegistry::Category());
 }
@@ -400,7 +392,7 @@ void StargraphEditorPanel::RenderKeyPickerPopup() {
     std::vector<std::string> allKeys;
     switch (keyPickerKind) {
         case PinPickerKind::FunctionName:  allKeys = GetParameterlessCustomEventNames(graph); break;
-        case PinPickerKind::ComponentRef:  allKeys = GetInputComponentNames(graph); break;
+        case PinPickerKind::ComponentRef:  break;
         case PinPickerKind::MappingName:   allKeys = GetProjectInputMappingNames(); break;
         case PinPickerKind::NodeMode: {
             const NodeTemplate* modeTemplate = ownerNode ? NodeRegistry::Get().GetTemplate(ownerNode->type) : nullptr;
@@ -411,6 +403,16 @@ void StargraphEditorPanel::RenderKeyPickerPopup() {
     }
 
     std::vector<SearchableListPopup::Entry> entries;
+    if (keyPickerKind == PinPickerKind::ComponentRef) {
+        for (const ComponentDecl& comp : graph.GetComponents()) {
+            if (comp.componentType != "InputComponent") continue;
+            SearchableListPopup::Entry e;
+            e.category = "";
+            e.id = comp.id.empty() ? comp.name : comp.id;
+            e.label = comp.name;
+            entries.push_back(e);
+        }
+    }
     for (const std::string& key : allKeys) {
         std::string label = key;
         for (char& c : label) if (c == '_') c = ' ';

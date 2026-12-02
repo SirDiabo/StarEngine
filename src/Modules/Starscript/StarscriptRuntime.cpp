@@ -511,7 +511,11 @@ bool Instance::RunComponentEvent(Component* component, const std::string& eventN
     std::string wantedName = NormalizeParamName(eventName);
     bool ran = false;
     for (const auto& e : program->events) {
-        if (e->kind != EventKind::Component || e->componentName != component->GetName()) continue;
+        if (e->kind != EventKind::Component) continue;
+        const bool sameComponent = (!e->componentId.empty() && !component->GetDeclId().empty())
+            ? e->componentId == component->GetDeclId()
+            : e->componentName == component->GetName();
+        if (!sameComponent) continue;
         if (NormalizeParamName(e->name) != wantedName) continue;
         stepCount = 0;
         std::vector<Value> args;
@@ -813,7 +817,11 @@ Value Instance::Eval(const Expr& e, Frame& frame) {
             if (e.resolution == Resolution::Local) return frame.locals[(size_t)e.slot];
             if (e.resolution == Resolution::Global) return globals[(size_t)e.slot];
             if (e.resolution == Resolution::Component) {
-                Component* c = owner ? owner->FindComponentByName(e.name) : nullptr;
+                Component* c = nullptr;
+                if (owner) {
+                    c = owner->FindComponentById(e.fieldKey);
+                    if (!c) c = owner->FindComponentByName(e.name);
+                }
                 if (!c) throw ScriptError{ "Component '" + e.name + "' does not exist on this actor" };
                 return MakeComponentValue(c);
             }

@@ -1,6 +1,7 @@
 #include "Core/KeyLayout.h"
 #include "StargraphEditorPanel.h"
 #include "Modules/Stargraph/NodeRegistry.h"
+#include "Modules/Stargraph/ComponentRefs.h"
 #include "Modules/Stargraph/ObjectEvents.h"
 #include "Core/InputKeyNames.h"
 #include "Modules/Stargraph/StargraphAssetCache.h"
@@ -1560,7 +1561,7 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
                     }
                 } else if (pin.name == "Component" && pin.type == PinType::Object) {
                     if (!keyPickerOpen || keyPickerPinId != pin.id) {
-                        std::string display = pin.defaultValue.empty() ? "Auto" : pin.defaultValue;
+                        std::string display = pin.defaultValue.empty() ? std::string("Auto") : ComponentRefs::Label(ActiveGraph().GetComponents(), pin.defaultValue);
                         for (char& c : display) if (c == '_') c = ' ';
                         DrawRectangleRec(fieldRect, {35, 35, 40, 255});
                         DrawRectangleLinesEx(fieldRect, 1, {60, 60, 70, 255});

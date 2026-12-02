@@ -21,7 +21,7 @@ Component* ResolveTargetComponent(Node& node, ExecutionContext& ctx) {
     Component* target = nullptr;
     if (!componentRef.empty()) {
         target = ObjectPinRef::ResolveAs<Component>(node, componentRef, "InputComponent", ctx);
-        if (!target && ctx.actor) target = ctx.actor->FindComponentByName(componentRef);
+        if (!target && ctx.actor) target = ctx.actor->FindComponentByRef(componentRef);
     }
     if (!target && ctx.actor) target = ctx.actor->GetInputComponent();
     return target;

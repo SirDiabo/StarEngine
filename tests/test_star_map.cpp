@@ -108,4 +108,60 @@ TEST(migrated_map_saves_in_the_new_format_and_round_trips) {
     CHECK(inst.rotY == 90.0f);
 }
 
+TEST(legacy_maps_get_stable_unique_instance_ids) {
+    const char* text =
+        "[StarMap]\nName=T\n\n"
+        "[Instance0]\nName=Rock\nClass=Actor\n\n"
+        "[Instance1]\nName=Rock\nClass=Actor\n\n"
+        "[Instance2]\nName=Tree\nClass=Actor\n";
+    StarMap first, second;
+    REQUIRE(first.LoadFromString(text));
+    REQUIRE(second.LoadFromString(text));
+    REQUIRE(first.GetInstances().size() == 3);
+
+    CHECK(!first.GetInstances()[0].id.empty());
+    CHECK(first.GetInstances()[0].id != first.GetInstances()[1].id);
+    CHECK(first.GetInstances()[0].id != first.GetInstances()[2].id);
+    for (size_t i = 0; i < 3; i++) CHECK_EQ_STR(first.GetInstances()[i].id, second.GetInstances()[i].id);
+}
+
+TEST(instance_ids_are_saved_and_survive_a_rename) {
+    StarMap map;
+    REQUIRE(map.LoadFromString("[StarMap]\nName=T\n\n[Instance0]\nName=Rock\nClass=Actor\nId=fixed-id\n"));
+    REQUIRE(map.GetInstances().size() == 1);
+    CHECK_EQ_STR(map.GetInstances()[0].id, "fixed-id");
+
+    std::string saved = map.SerializeToString();
+    CHECK(saved.find("Id=fixed-id") != std::string::npos);
+    StarMap reloaded;
+    REQUIRE(reloaded.LoadFromString(saved));
+    CHECK_EQ_STR(reloaded.GetInstances()[0].id, "fixed-id");
+}
+
+TEST(duplicate_ids_in_a_file_are_made_unique) {
+    StarMap map;
+    REQUIRE(map.LoadFromString(
+        "[StarMap]\nName=T\n\n[Instance0]\nName=A\nClass=Actor\nId=same\n\n[Instance1]\nName=B\nClass=Actor\nId=same\n"));
+    REQUIRE(map.GetInstances().size() == 2);
+    CHECK(map.GetInstances()[0].id != map.GetInstances()[1].id);
+    CHECK_EQ_STR(map.GetInstances()[0].id, "same");
+}
+
+TEST(added_instances_get_fresh_unique_ids) {
+    StarMap map;
+    ActorInstance a;
+    a.name = "Rock";
+    ActorInstance b;
+    b.name = "Rock";
+    map.AddInstance(a);
+    map.AddInstance(b);
+    REQUIRE(map.GetInstances().size() == 2);
+    CHECK(!map.GetInstances()[0].id.empty());
+    CHECK(map.GetInstances()[0].id != map.GetInstances()[1].id);
+
+    ActorInstance copy = map.GetInstances()[0];
+    map.AddInstance(copy);
+    CHECK(map.GetInstances()[2].id != map.GetInstances()[0].id);
+}
+
 TEST_MAIN()

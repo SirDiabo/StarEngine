@@ -130,6 +130,7 @@ struct EventDef {
     EventKind kind = EventKind::Custom;
     std::string name;
     std::string componentName;
+    std::string componentId;
     std::string inputName;
     std::vector<ParamDef> params;
     Block body;

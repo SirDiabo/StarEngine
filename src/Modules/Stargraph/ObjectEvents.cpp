@@ -121,7 +121,7 @@ bool NodeTargetsComponent(Node& node, Actor* owner, Component* component,
     }
 
     Component* target = ObjectPinRef::ResolveAs<Component>(node, componentRef, componentType, ctx);
-    if (!target) target = owner->FindComponentByName(componentRef);
+    if (!target) target = owner->FindComponentByRef(componentRef);
     return target == component;
 }
 

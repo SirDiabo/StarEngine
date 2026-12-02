@@ -132,6 +132,7 @@ star_add_test(test_mesh_visibility)
 star_add_test(test_star_map
     SOURCES
         TestModuleStub.cpp
+        "${STAR_SRC}/Runtime/ComponentIds.cpp"
         "${STAR_SRC}/Runtime/StarMap.cpp"
         "${STAR_SRC}/Runtime/ComponentRegistry.cpp"
         "${STAR_SRC}/Runtime/Object.cpp"
@@ -149,6 +150,7 @@ star_add_test(test_star_map
 star_add_test(test_actor_overrides
     SOURCES
         TestModuleStub.cpp
+        "${STAR_SRC}/Runtime/ComponentIds.cpp"
         "${STAR_SRC}/Runtime/ActorOverrides.cpp"
         "${STAR_SRC}/Runtime/StarMap.cpp"
         "${STAR_SRC}/Runtime/ComponentRegistry.cpp"
@@ -184,6 +186,10 @@ star_add_test(test_component_ids
         "${STAR_SRC}/Core/PackageCompression.cpp"
         "${STAR_SRC}/Core/Profiler.cpp"
     LIBRARIES raylib)
+
+star_add_test(test_save_keys)
+
+star_add_test(test_component_refs)
 
 star_add_test(test_package_bundle
     SOURCES

@@ -1,5 +1,6 @@
 #include "Stargraph.h"
 #include "Runtime/ComponentIds.h"
+#include "ComponentRefs.h"
 #include "StargraphArray.h"
 #include "NodeRegistry.h"
 #include "Runtime/ComponentRegistry.h"
@@ -706,6 +707,21 @@ void Stargraph::AddComponent(const ComponentDecl& comp) {
     if (components.back().id.empty()) components.back().id = ComponentIds::Generate();
 }
 
+void Stargraph::NormalizeComponentRefs() {
+    NormalizeComponentRefsWith(components);
+}
+
+void Stargraph::NormalizeComponentRefsWith(const std::vector<ComponentDecl>& comps) {
+    for (Node& node : nodes) {
+        for (Pin& pin : node.inputs) {
+            if (pin.name != "Component" || pin.type != PinType::Object || pin.defaultValue.empty()) continue;
+            std::string normalized = ComponentRefs::Normalize(comps, pin.defaultValue);
+            if (normalized != (const std::string&)pin.defaultValue) pin.defaultValue = normalized;
+        }
+    }
+    for (FunctionDef& fn : functions) fn.graph.NormalizeComponentRefsWith(comps);
+}
+
 void Stargraph::RemoveComponent(size_t index) {
     if (index < components.size()) components.erase(components.begin() + index);
 }
@@ -1167,6 +1183,7 @@ bool Stargraph::LoadContent(const std::vector<SectionFileIO::ParsedSection>& sec
     for (const FunctionDef& fn : functions) {
         if (fn.pure) SyncFunctionCallNodes(fn.name);
     }
+    NormalizeComponentRefs();
     return loaded;
 }
 

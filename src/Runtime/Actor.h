@@ -101,6 +101,10 @@ public:
     Component* GetRootComponent();
     const std::vector<Component*>& GetComponents() const { return components; }
     Component* FindComponentByName(const std::string& name) const;
+    Component* FindComponentById(const std::string& id) const;
+    Component* FindComponentByRef(const std::string& ref) const;
+    const std::string& GetPersistentId() const { return persistentId; }
+    void SetPersistentId(const std::string& id) { persistentId = id; }
     MeshComponent* GetMeshComponent() const { return FindComponentOfType<MeshComponent>(); }
     CollisionComponent* GetCollisionComponent() const { return FindComponentOfType<CollisionComponent>(); }
     AudioComponent* GetAudioComponent() const { return FindComponentOfType<AudioComponent>(); }
@@ -126,6 +130,7 @@ private:
 
     ActorBehavior* behavior = nullptr;
     std::string actorClass;
+    std::string persistentId;
     std::vector<Component*> components;
     Component* rootComponent = nullptr;
     uint32_t netId = 0;

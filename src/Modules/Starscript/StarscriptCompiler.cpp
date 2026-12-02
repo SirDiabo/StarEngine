@@ -46,7 +46,10 @@ class Compiler {
 public:
     Compiler(Program& prog, const std::vector<ComponentDecl>& comps, const std::vector<WidgetElementInfo>* widgetElements)
         : program(prog), components(comps), widgetMode(widgetElements != nullptr) {
-        for (const ComponentDecl& c : comps) componentTypes[c.name] = c.componentType;
+        for (const ComponentDecl& c : comps) {
+            componentTypes[c.name] = c.componentType;
+            componentIds[c.name] = c.id;
+        }
         if (widgetElements) {
             for (const WidgetElementInfo& el : *widgetElements) {
                 if (!el.id.empty() && IsIdentifier(el.id)) elementTypes[el.id] = el.className;
@@ -66,6 +69,7 @@ private:
     Program& program;
     const std::vector<ComponentDecl>& components;
     std::unordered_map<std::string, std::string> componentTypes;
+    std::unordered_map<std::string, std::string> componentIds;
     std::unordered_map<std::string, std::string> elementTypes;
     std::unordered_map<std::string, std::string> allElementIds;
     std::unordered_map<std::string, const EventDef*> customEvents;
@@ -278,6 +282,7 @@ private:
                     Error(e.line, e.column, "Unknown component '" + e.componentName + "'");
                     break;
                 }
+                e.componentId = componentIds[e.componentName];
                 const ComponentEventDecl* decl = nullptr;
                 for (const ComponentEventDecl& d : ComponentEventRegistry::Get().GetAll()) {
                     if (d.componentType == it->second && NormalizeEventName(d.name) == NormalizeEventName(e.name)) { decl = &d; break; }
@@ -631,6 +636,7 @@ private:
         if (cit != componentTypes.end()) {
             if (inInitializer) Error(e.line, e.column, "Components are not available in a variable initializer");
             e.resolution = Resolution::Component;
+            e.fieldKey = componentIds[e.name];
             return MakeObjectType(Kind::Component, cit->second);
         }
         if (program.funcIndex.count(e.name) || customEvents.count(e.name))

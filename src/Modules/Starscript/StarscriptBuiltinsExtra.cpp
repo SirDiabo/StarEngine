@@ -197,7 +197,7 @@ Value M_actor_is_class(Runtime&, Value& s, std::vector<Value>& a) {
 }
 Value M_actor_get_component(Runtime&, Value& s, std::vector<Value>& a) {
     Actor* actor = RequireActorValue(s, "get_component");
-    return MakeComponentValue(actor->FindComponentByName(a[0].s));
+    return MakeComponentValue(actor->FindComponentByRef(a[0].s));
 }
 Value P_actor_class_name(Runtime&, const Value& s) { return Value::String(RequireActorValue(s, "class_name")->GetObjectKind()); }
 

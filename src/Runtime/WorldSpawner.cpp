@@ -29,6 +29,7 @@ static Component* BuildComponentFromDecl(const ComponentDecl& decl) {
 
 Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
     Actor* actor = World::Get().SpawnActorDeferred(inst.className, inst.name);
+    actor->SetPersistentId(inst.id);
     actor->position = {inst.posX, inst.posY, inst.posZ};
     actor->rotation = {inst.rotX, inst.rotY, inst.rotZ};
     actor->scale    = {inst.scaleX, inst.scaleY, inst.scaleZ};
@@ -57,6 +58,7 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
                 comp->rotation = {resolved.rotX, resolved.rotY, resolved.rotZ};
                 comp->scale    = {resolved.scaleX, resolved.scaleY, resolved.scaleZ};
                 comp->SetName(resolved.name);
+                comp->SetDeclId(resolved.id);
                 comp->savableFields = resolved.savableFields;
 
                 built.push_back(comp);

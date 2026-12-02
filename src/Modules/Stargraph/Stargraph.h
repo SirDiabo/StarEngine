@@ -215,6 +215,8 @@ public:
     void RemoveVariable(size_t index);
     void RenameVariable(size_t index, const std::string& newName);
     void AddComponent(const ComponentDecl& comp);
+    void NormalizeComponentRefs();
+    void NormalizeComponentRefsWith(const std::vector<ComponentDecl>& comps);
     void RemoveComponent(size_t index);
 
     Pin* FindPin(int pinId);

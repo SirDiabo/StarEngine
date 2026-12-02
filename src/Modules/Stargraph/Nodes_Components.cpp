@@ -26,7 +26,7 @@ void RegisterComponentNodes() {
             if (p.name == "Target" && !p.defaultValue.empty()) targetActor = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
         }
         if (!targetActor || compName.empty()) return;
-        Component* comp = targetActor->FindComponentByName(compName);
+        Component* comp = targetActor->FindComponentByRef(compName);
         if (!comp) return;
         for (Pin& p : node.outputs) {
             if (p.name == "Component") { p.defaultValue = ObjectPinRef::Encode(comp->GetObjectKind(), comp->GetObjectId()); break; }

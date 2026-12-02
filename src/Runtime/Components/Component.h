@@ -18,7 +18,10 @@ public:
 
     Component* parent = nullptr;
     Actor* owningActor = nullptr;
+    std::string declId;
     Actor* GetOwningActor() const { return owningActor; }
+    const std::string& GetDeclId() const { return declId; }
+    void SetDeclId(const std::string& id) { declId = id; }
 
     std::unordered_map<std::string, std::string> savableFields;
 

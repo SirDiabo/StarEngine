@@ -2,10 +2,31 @@
 #include "Core/CookedFile.h"
 #include "Core/SafeParse.h"
 #include "Runtime/ComponentRegistry.h"
+#include "Runtime/ComponentIds.h"
 #include <fstream>
 #include <sstream>
 #include <vector>
 #include <unordered_set>
+
+namespace {
+
+void EnsureInstanceIds(std::vector<ActorInstance>& instances) {
+    std::unordered_set<std::string> used;
+    for (size_t i = 0; i < instances.size(); i++) {
+        ActorInstance& inst = instances[i];
+        if (inst.id.empty()) {
+            int occurrence = 0;
+            for (size_t j = 0; j < i; j++) {
+                if (instances[j].name == inst.name) occurrence++;
+            }
+            inst.id = ComponentIds::LegacyFromName(inst.name, occurrence);
+        }
+        while (used.count(inst.id)) inst.id = ComponentIds::Generate();
+        used.insert(inst.id);
+    }
+}
+
+}
 
 bool StarMap::SaveToFile(const std::string& path) const {
     std::ofstream out(path);
@@ -41,6 +62,7 @@ bool StarMap::SaveToStream(std::ostream& out) const {
         out << "Class=" << inst.className << "\n";
         out << "Graph=" << inst.classAssetPath << "\n";
         out << "HasComponent=" << (inst.hasComponent ? "true" : "false") << "\n";
+        out << "Id=" << inst.id << "\n";
         out << "ActorKind=" << inst.actorKind << "\n";
         if (!inst.overrides.empty()) {
             out << "OverrideCount=" << inst.overrides.size() << "\n";
@@ -210,6 +232,7 @@ bool StarMap::LoadFromStream(std::istream& in) {
                 if (!legacyMaterials.empty()) inst.component.arrayFields["Material"] = legacyMaterials;
                 if (inst.actorKind.empty()) inst.actorKind = "MeshActor";
             }
+            if (const std::string* v = Find(section, "Id")) inst.id = *v;
             if (const std::string* v = Find(section, "OverrideCount")) {
                 int overrideCount = SafeParse::ToInt(*v);
                 for (int o = 0; o < overrideCount; o++) {
@@ -262,11 +285,18 @@ bool StarMap::LoadFromStream(std::istream& in) {
         }
     }
 
+    EnsureInstanceIds(instances);
     return true;
 }
 
 void StarMap::AddInstance(const ActorInstance& instance) {
     instances.push_back(instance);
+    ActorInstance& added = instances.back();
+    bool duplicate = false;
+    for (size_t i = 0; i + 1 < instances.size(); i++) {
+        if (instances[i].id == added.id) duplicate = true;
+    }
+    if (added.id.empty() || duplicate) added.id = ComponentIds::Generate();
 }
 
 void StarMap::RemoveInstance(size_t index) {

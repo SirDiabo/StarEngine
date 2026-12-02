@@ -5,6 +5,7 @@
 #include "Components/Component.h"
 #include "Property.h"
 #include "Core/SaveFileFormat.h"
+#include "Core/SaveKeys.h"
 #include <cstdio>
 #include <cstdlib>
 #include <unordered_map>
@@ -105,13 +106,22 @@ std::vector<std::string> SplitArray(const std::string& text) {
 }
 
 std::string VariableKey(const Actor* actor, const std::string& name, bool isArray) {
-    return actor->GetName() + "." + name + (isArray ? "[]" : "");
+    return SaveKeys::Variable(SaveKeys::ActorKey(actor->GetPersistentId(), actor->GetName()), name, isArray);
+}
+
+std::string LegacyVariableKey(const Actor* actor, const std::string& name, bool isArray) {
+    return SaveKeys::Variable(actor->GetName(), name, isArray);
 }
 
 const char* const kComponentStateField = "@State";
 
 std::string ComponentFieldKey(const Actor* actor, const Component* comp, const std::string& fieldName) {
-    return actor->GetName() + "." + comp->GetName() + "." + fieldName;
+    return SaveKeys::Field(SaveKeys::ActorKey(actor->GetPersistentId(), actor->GetName()),
+                           SaveKeys::ComponentKey(comp->GetDeclId(), comp->GetName()), fieldName);
+}
+
+std::string LegacyComponentFieldKey(const Actor* actor, const Component* comp, const std::string& fieldName) {
+    return SaveKeys::Field(actor->GetName(), comp->GetName(), fieldName);
 }
 
 bool Wanted(const std::string& file, const std::string& onlyFile) {
@@ -164,11 +174,11 @@ void ApplyActor(Actor* actor, const std::string& onlyFile, FileEntries& cache) {
         for (const SavableVariable& v : variables) {
             if (!Wanted(v.saveFile, onlyFile)) continue;
             const EntryMap& entries = EntriesFor(cache, v.saveFile);
-            auto it = entries.find(VariableKey(actor, v.name, v.isArray));
-            if (it == entries.end()) continue;
+            const std::string* stored = SaveKeys::Lookup(entries, VariableKey(actor, v.name, v.isArray), LegacyVariableKey(actor, v.name, v.isArray));
+            if (!stored) continue;
             SavableVariable loaded = v;
-            if (v.isArray) loaded.arrayValues = SplitArray(it->second);
-            else loaded.value = it->second;
+            if (v.isArray) loaded.arrayValues = SplitArray(*stored);
+            else loaded.value = *stored;
             behavior->ApplySavedVariable(loaded);
         }
     }
@@ -180,19 +190,24 @@ void ApplyActor(Actor* actor, const std::string& onlyFile, FileEntries& cache) {
             auto sit = comp->savableFields.find(h.name);
             if (sit == comp->savableFields.end() || !Wanted(sit->second, onlyFile)) continue;
             const EntryMap& entries = EntriesFor(cache, sit->second);
-            auto eit = entries.find(ComponentFieldKey(actor, comp, h.name));
-            if (eit != entries.end()) PropertyFromString(h, eit->second);
+            const std::string* stored = SaveKeys::Lookup(entries, ComponentFieldKey(actor, comp, h.name), LegacyComponentFieldKey(actor, comp, h.name));
+            if (stored) PropertyFromString(h, *stored);
         }
         auto stateIt = comp->savableFields.find(kComponentStateField);
         if (stateIt != comp->savableFields.end() && Wanted(stateIt->second, onlyFile)) {
             const EntryMap& entries = EntriesFor(cache, stateIt->second);
-            std::string prefix = ComponentFieldKey(actor, comp, std::string(kComponentStateField) + ".");
-            ComponentState state;
-            for (const auto& kv : entries) {
-                if (kv.first.size() > prefix.size() && kv.first.compare(0, prefix.size(), prefix) == 0) {
-                    state[kv.first.substr(prefix.size())] = kv.second;
+            auto collectState = [&entries](const std::string& prefix) {
+                ComponentState state;
+                for (const auto& kv : entries) {
+                    if (kv.first.size() > prefix.size() && kv.first.compare(0, prefix.size(), prefix) == 0) {
+                        state[kv.first.substr(prefix.size())] = kv.second;
+                    }
                 }
-            }
+                return state;
+            };
+            const std::string statePrefix = std::string(kComponentStateField) + ".";
+            ComponentState state = collectState(ComponentFieldKey(actor, comp, statePrefix));
+            if (state.empty()) state = collectState(LegacyComponentFieldKey(actor, comp, statePrefix));
             if (!state.empty()) comp->Deserialize(state);
         }
     }
@@ -250,11 +265,11 @@ bool LoadVariable(Actor* actor, const std::string& variableName, const std::stri
         std::string source = !file.empty() ? file : v.saveFile;
         if (source.empty()) return false;
         EntryMap entries = SaveFileFormat::ReadEntries(source);
-        auto it = entries.find(VariableKey(actor, v.name, v.isArray));
-        if (it == entries.end()) return false;
+        const std::string* stored = SaveKeys::Lookup(entries, VariableKey(actor, v.name, v.isArray), LegacyVariableKey(actor, v.name, v.isArray));
+        if (!stored) return false;
         SavableVariable loaded = v;
-        if (v.isArray) loaded.arrayValues = SplitArray(it->second);
-        else loaded.value = it->second;
+        if (v.isArray) loaded.arrayValues = SplitArray(*stored);
+        else loaded.value = *stored;
         behavior->ApplySavedVariable(loaded);
         return true;
     }

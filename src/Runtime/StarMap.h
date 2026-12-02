@@ -14,6 +14,7 @@ struct ComponentOverride {
 };
 
 struct ActorInstance {
+    std::string id;
     std::string name;
     std::string className;
     std::string classAssetPath;

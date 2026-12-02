@@ -292,6 +292,19 @@ Component* Actor::FindComponentByName(const std::string& name) const {
     return nullptr;
 }
 
+Component* Actor::FindComponentById(const std::string& id) const {
+    if (id.empty()) return nullptr;
+    for (Component* c : components) {
+        if (c->GetDeclId() == id) return c;
+    }
+    return nullptr;
+}
+
+Component* Actor::FindComponentByRef(const std::string& ref) const {
+    if (Component* byId = FindComponentById(ref)) return byId;
+    return FindComponentByName(ref);
+}
+
 void Actor::SetControlRotation(Vector3 value) {
     controlRotation = WrapRotationDegrees(value);
 }

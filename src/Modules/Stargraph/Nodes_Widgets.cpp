@@ -198,7 +198,7 @@ void RegisterWidgetNodes() {
         WidgetComponent* target = nullptr;
         if (!componentRef.empty()) {
             target = ObjectPinRef::ResolveAs<WidgetComponent>(node, componentRef, "WidgetComponent", ctx);
-            if (!target && ctx.actor) target = dynamic_cast<WidgetComponent*>(ctx.actor->FindComponentByName(componentRef));
+            if (!target && ctx.actor) target = dynamic_cast<WidgetComponent*>(ctx.actor->FindComponentByRef(componentRef));
         }
         if (!target && ctx.actor) {
             const std::vector<Component*>& all = ctx.actor->GetComponents();
