@@ -255,7 +255,6 @@ static void AddFieldRows(const ComponentFieldDesc& f, const ComponentTypeInfo& t
             return;
     }
     rows.push_back(row);
-    rows.push_back(row);
 }
 
 static void AddComponentFieldRows(ComponentDecl& comp, const ComponentRowContext& ctx, std::vector<PropertyRow>& rows) {
@@ -305,6 +304,8 @@ struct ComponentListEntry {
 
 static void AddComponentListRows(std::vector<PropertyRow>& rows, const std::vector<ComponentListEntry>& entries,
                                  const std::string& selectedId, const std::function<void(const std::string&)>& onSelect) {
+    if (entries.size() <= 1) return;
+
     PropertyRow header;
     header.kind = PropertyRowKind::Header;
     header.label = "Components";

@@ -60,6 +60,17 @@ const std::vector<BasicActorDef>& GetBasicActorDefs() {
         audio.components.push_back(MakeComponent("AudioComponent"));
         defs.push_back(audio);
 
+        BasicActorDef trigger;
+        trigger.label = "Trigger Box";
+        trigger.accentColor = {90, 200, 255, 255};
+        trigger.iconFile = "icon_triggerbox.png";
+        trigger.kindName = "TriggerBoxActor";
+        ComponentDecl collision = MakeComponent("CollisionComponent");
+        collision.fields["IsTrigger"] = "true";
+        collision.fields["CollisionLayer"] = "Trigger";
+        trigger.components.push_back(collision);
+        defs.push_back(trigger);
+
         return defs;
     }();
     return table;

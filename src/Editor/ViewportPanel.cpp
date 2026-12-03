@@ -1049,6 +1049,9 @@ void ViewportPanel::RenderToolbar() {
             pitch = savedPitch;
             orbitRadius = savedOrbitRadius;
             cameraTarget = savedCameraTarget;
+            camera.up = {0, 1, 0};
+            camera.fovy = 50.0f;
+            camera.projection = CAMERA_PERSPECTIVE;
             UpdateOrbitPosition(camera, yaw, pitch, orbitRadius, cameraTarget);
             if (flying) { flying = false; ShowCursor(); }
             playing = false;
