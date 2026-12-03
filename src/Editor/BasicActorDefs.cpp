@@ -1,16 +1,29 @@
 #include "BasicActorDefs.h"
 
+static ComponentDecl MakeComponent(const char* type) {
+    ComponentDecl decl;
+    decl.componentType = type;
+    decl.name = type;
+    return decl;
+}
+
 const std::vector<BasicActorDef>& GetBasicActorDefs() {
     static const std::vector<BasicActorDef> table = [] {
         std::vector<BasicActorDef> defs;
+
+        BasicActorDef actor;
+        actor.label = "Actor";
+        actor.accentColor = {190, 190, 200, 255};
+        actor.iconFile = "icon_actor.png";
+        actor.kindName = "Actor";
+        defs.push_back(actor);
 
         BasicActorDef mesh;
         mesh.label = "Mesh";
         mesh.accentColor = {90, 150, 210, 255};
         mesh.iconFile = "icon_actor_mesh.png";
         mesh.kindName = "MeshActor";
-        mesh.componentType = "MeshComponent";
-        mesh.defaultComponent.componentType = "MeshComponent";
+        mesh.components.push_back(MakeComponent("MeshComponent"));
         defs.push_back(mesh);
 
         auto light = [](const char* label, Color color, const char* lightType, const char* iconFile, const char* kindName) {
@@ -19,9 +32,9 @@ const std::vector<BasicActorDef>& GetBasicActorDefs() {
             def.accentColor = color;
             def.iconFile = iconFile;
             def.kindName = kindName;
-            def.componentType = "LightComponent";
-            def.defaultComponent.componentType = "LightComponent";
-            def.defaultComponent.fields["LightType"] = lightType;
+            ComponentDecl comp = MakeComponent("LightComponent");
+            comp.fields["LightType"] = lightType;
+            def.components.push_back(comp);
             return def;
         };
 
@@ -36,8 +49,7 @@ const std::vector<BasicActorDef>& GetBasicActorDefs() {
         camera.accentColor = {120, 200, 140, 255};
         camera.iconFile = "icon_actor_camera.png";
         camera.kindName = "CameraActor";
-        camera.componentType = "CameraComponent";
-        camera.defaultComponent.componentType = "CameraComponent";
+        camera.components.push_back(MakeComponent("CameraComponent"));
         defs.push_back(camera);
 
         BasicActorDef audio;
@@ -45,8 +57,7 @@ const std::vector<BasicActorDef>& GetBasicActorDefs() {
         audio.accentColor = {220, 130, 130, 255};
         audio.iconFile = "icon_actor_audio.png";
         audio.kindName = "AudioActor";
-        audio.componentType = "AudioComponent";
-        audio.defaultComponent.componentType = "AudioComponent";
+        audio.components.push_back(MakeComponent("AudioComponent"));
         defs.push_back(audio);
 
         return defs;

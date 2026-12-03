@@ -6,6 +6,7 @@
 #include "Runtime/Actor.h"
 #include "Runtime/ActorOverrides.h"
 #include "Runtime/ComponentTree.h"
+#include "Runtime/ComponentIds.h"
 #include "Runtime/CollisionDebug.h"
 #include "Runtime/AssetCache.h"
 #include "Runtime/SceneRenderer.h"
@@ -358,9 +359,11 @@ void ViewportPanel::DropMeshAsset(const std::string& assetPath, Vector2 screenPo
     ActorInstance inst;
     inst.name = baseName + "_" + std::to_string(starMap.GetInstances().size() + 1);
     inst.className = "Actor";
-    inst.hasComponent = true;
-    inst.component.componentType = "MeshComponent";
-    inst.component.fields["Mesh"] = ContentPathResolver::MakeRelative(assetPath);
+    ComponentDecl meshComp;
+    meshComp.componentType = "MeshComponent";
+    meshComp.name = "MeshComponent";
+    meshComp.id = ComponentIds::Generate();
+    meshComp.fields["Mesh"] = ContentPathResolver::MakeRelative(assetPath);
     inst.actorKind = "MeshActor";
     inst.posX = worldX + asset.importPosX;
     inst.posY = asset.importPosY;
@@ -374,7 +377,8 @@ void ViewportPanel::DropMeshAsset(const std::string& assetPath, Vector2 screenPo
     inst.scaleZ = asset.importScaleZ;
     std::vector<std::string> materialPaths;
     for (const MaterialSlot& slot : asset.materialSlots) materialPaths.push_back(slot.materialPath);
-    if (!materialPaths.empty()) inst.component.arrayFields["Material"] = materialPaths;
+    if (!materialPaths.empty()) meshComp.arrayFields["Material"] = materialPaths;
+    inst.components.push_back(meshComp);
 
     starMap.AddInstance(inst);
     selectedActorIndex = (int)starMap.GetInstances().size() - 1;
@@ -411,8 +415,8 @@ void ViewportPanel::DropBasicActor(const BasicActorDef& def, Vector2 screenPos) 
     inst.scaleX = inst.scaleY = inst.scaleZ = 1.0f;
 
     inst.className = "Actor";
-    inst.hasComponent = true;
-    inst.component = def.defaultComponent;
+    inst.components = def.components;
+    for (ComponentDecl& comp : inst.components) comp.id = ComponentIds::Generate();
     inst.actorKind = def.kindName;
 
     starMap.AddInstance(inst);
@@ -579,6 +583,13 @@ static const std::vector<ComponentDecl>& ResolvedComponents(const std::vector<Co
     return storage;
 }
 
+const std::vector<ComponentDecl>* ViewportPanel::InstanceComponents(const ActorInstance& inst, std::vector<ComponentDecl>& storage) {
+    if (inst.classAssetPath.empty()) return &inst.components;
+    const ActorAssetData* classData = GetOrLoadClass(inst.classAssetPath);
+    if (!classData) return nullptr;
+    return &ResolvedComponents(classData->components, inst, storage);
+}
+
 void ViewportPanel::BuildSceneSnapshot(SceneSnapshot& out) {
     out.lights.clear();
     out.casters.clear();
@@ -599,26 +610,17 @@ void ViewportPanel::BuildSceneSnapshot(SceneSnapshot& out) {
         Vector3 scl = {inst.scaleX, inst.scaleY, inst.scaleZ};
         const void* owner = &inst;
 
-        if (!inst.classAssetPath.empty()) {
-            const ActorAssetData* classData = GetOrLoadClass(inst.classAssetPath);
-            if (!classData) continue;
-            std::vector<ComponentDecl> resolvedStorage;
-            const std::vector<ComponentDecl>& resolvedComps = ResolvedComponents(classData->components, inst, resolvedStorage);
-            for (const ComponentDecl& comp : resolvedComps) {
-                if (comp.componentType != "MeshComponent" && comp.componentType != "LightComponent") continue;
-                Vector3 compPos, compRot, compScale;
-                ComputeDeclWorldTransform(resolvedComps, comp, pos, rot, scl, compPos, compRot, compScale);
-                if (comp.componentType == "LightComponent") {
-                    out.lights.push_back(SceneLightFromDecl(comp, compPos, compRot, owner));
-                } else if (comp.Get("MeshCastsShadow", "true") == "true") {
-                    addCaster(comp.Get("Mesh"), compPos, compRot, compScale, owner);
-                }
-            }
-        } else if (inst.hasComponent) {
-            if (inst.component.componentType == "LightComponent") {
-                out.lights.push_back(SceneLightFromDecl(inst.component, pos, rot, owner));
-            } else if (inst.component.componentType == "MeshComponent" && inst.component.Get("MeshCastsShadow", "true") == "true") {
-                addCaster(inst.component.Get("Mesh"), pos, rot, scl, owner);
+        std::vector<ComponentDecl> resolvedStorage;
+        const std::vector<ComponentDecl>* comps = InstanceComponents(inst, resolvedStorage);
+        if (!comps) continue;
+        for (const ComponentDecl& comp : *comps) {
+            if (comp.componentType != "MeshComponent" && comp.componentType != "LightComponent") continue;
+            Vector3 compPos, compRot, compScale;
+            ComputeDeclWorldTransform(*comps, comp, pos, rot, scl, compPos, compRot, compScale);
+            if (comp.componentType == "LightComponent") {
+                out.lights.push_back(SceneLightFromDecl(comp, compPos, compRot, owner));
+            } else if (comp.Get("MeshCastsShadow", "true") == "true") {
+                addCaster(comp.Get("Mesh"), compPos, compRot, compScale, owner);
             }
         }
     }
@@ -688,21 +690,20 @@ void ViewportPanel::RenderScene() {
             bool selected = (selectedActorIndex == (int)i);
             Color fallbackColor = selected ? Color{255, 200, 50, 255} : ClassColor(inst.className);
 
-            if (!inst.classAssetPath.empty()) {
-                const ActorAssetData* classData = nullptr;
+            {
+                std::vector<ComponentDecl> resolvedStorage;
+                const std::vector<ComponentDecl>* comps = nullptr;
                 {
                     PROFILE_SCOPE("Class Graph Lookup");
-                    classData = GetOrLoadClass(inst.classAssetPath);
+                    comps = InstanceComponents(inst, resolvedStorage);
                 }
                 bool drewAnyMesh = false;
                 bool drewBillboard = false;
 
-                if (classData) {
-                    std::vector<ComponentDecl> resolvedStorage;
-                    const std::vector<ComponentDecl>& resolvedComps = ResolvedComponents(classData->components, inst, resolvedStorage);
-                    for (const ComponentDecl& comp : resolvedComps) {
+                if (comps) {
+                    for (const ComponentDecl& comp : *comps) {
                         Vector3 compPos, compRot, compScale;
-                        ComputeDeclWorldTransform(resolvedComps, comp, pos, rot, scl,
+                        ComputeDeclWorldTransform(*comps, comp, pos, rot, scl,
                                                    compPos, compRot, compScale);
 
                         if (comp.componentType == "MeshComponent") {
@@ -733,15 +734,8 @@ void ViewportPanel::RenderScene() {
                 }
 
                 if (!drewAnyMesh && !drewBillboard) {
-                    DrawActorBillboard("icon_actor.png", pos, WHITE);
+                    DrawActorBillboard(inst.classAssetPath.empty() ? IconForActorKind(inst.actorKind) : std::string("icon_actor.png"), pos, WHITE);
                 }
-            } else if (inst.hasComponent && inst.component.componentType == "MeshComponent") {
-                auto materialIt = inst.component.arrayFields.find("Material");
-                static const std::vector<std::string> emptyMaterials;
-                DrawInstanceOrMesh(inst.component.Get("Mesh"), materialIt != inst.component.arrayFields.end() ? materialIt->second : emptyMaterials,
-                                    pos, rot, scl, selected, fallbackColor);
-            } else {
-                DrawActorBillboard(IconForActorKind(inst.actorKind), pos, WHITE);
             }
 
             if (selected) {
@@ -818,19 +812,14 @@ int ViewportPanel::PickInstance(Vector2 localMp, Rectangle client) {
         Vector3 scl = {inst.scaleX, inst.scaleY, inst.scaleZ};
         float distance = 0.0f;
 
-        if (!inst.classAssetPath.empty()) {
-            if (const ActorAssetData* classData = GetOrLoadClass(inst.classAssetPath)) {
-                std::vector<ComponentDecl> resolvedStorage;
-                const std::vector<ComponentDecl>& resolvedComps = ResolvedComponents(classData->components, inst, resolvedStorage);
-                for (const ComponentDecl& comp : resolvedComps) {
-                    if (comp.componentType != "MeshComponent") continue;
-                    Vector3 compPos, compRot, compScale;
-                    ComputeDeclWorldTransform(resolvedComps, comp, pos, rot, scl, compPos, compRot, compScale);
-                    if (RayHitsMeshAsset(ray, comp.Get("Mesh"), compPos, compRot, compScale, distance)) consider((int)i, distance);
-                }
+        std::vector<ComponentDecl> resolvedStorage;
+        if (const std::vector<ComponentDecl>* comps = InstanceComponents(inst, resolvedStorage)) {
+            for (const ComponentDecl& comp : *comps) {
+                if (comp.componentType != "MeshComponent") continue;
+                Vector3 compPos, compRot, compScale;
+                ComputeDeclWorldTransform(*comps, comp, pos, rot, scl, compPos, compRot, compScale);
+                if (RayHitsMeshAsset(ray, comp.Get("Mesh"), compPos, compRot, compScale, distance)) consider((int)i, distance);
             }
-        } else if (inst.hasComponent && inst.component.componentType == "MeshComponent") {
-            if (RayHitsMeshAsset(ray, inst.component.Get("Mesh"), pos, rot, scl, distance)) consider((int)i, distance);
         }
 
         Vector2 screen = GizmoRenderer::WorldToScreenPoint(camera, renderTargetWidth, renderTargetHeight, pos);

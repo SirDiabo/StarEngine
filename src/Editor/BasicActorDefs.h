@@ -9,9 +9,7 @@ struct BasicActorDef {
     Color accentColor;
     std::string iconFile;
     std::string kindName;
-
-    std::string componentType;
-    ComponentDecl defaultComponent;
+    std::vector<ComponentDecl> components;
 };
 
 const std::vector<BasicActorDef>& GetBasicActorDefs();

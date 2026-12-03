@@ -1,4 +1,5 @@
 #include "Editor/EffectListRows.h"
+#include <algorithm>
 #include "ActorDetailsBuilder.h"
 #include "Core/CollisionLayers.h"
 #include "Runtime/AssetCache.h"
@@ -278,32 +279,6 @@ static void AddComponentFieldRows(ComponentDecl& comp, const ComponentRowContext
     if (comp.componentType == "MeshComponent") AddMeshMaterialRows(comp, ctx, rows);
 }
 
-static void BuildInlineComponentRows(ActorInstance& inst, std::vector<PropertyRow>& rows,
-                                      const std::function<ActorInstance*()>& currentInstance,
-                                      const std::function<void()>& onEdited) {
-    ComponentDecl& comp = inst.component;
-
-    PropertyRow header;
-    header.kind = PropertyRowKind::Header;
-    header.label = comp.componentType + " Component";
-    rows.push_back(header);
-
-    ComponentRowContext ctx;
-    ctx.cacheKey = "level:" + inst.name;
-    ctx.onEdited = onEdited;
-    ctx.writeField = [currentInstance, cacheKey = ctx.cacheKey](const std::string& fieldKey, const std::string& value) {
-        ActorInstance* i = currentInstance();
-        if (!i) return;
-        ComponentEditing::WriteField(LevelComponentCache(), cacheKey, i->component, fieldKey, value);
-    };
-    ctx.readCurrent = [currentInstance](const std::string& fieldKey, const std::string& defaultValue) {
-        ActorInstance* i = currentInstance();
-        return i ? i->component.Get(fieldKey, defaultValue) : defaultValue;
-    };
-
-    AddComponentFieldRows(comp, ctx, rows);
-}
-
 static const ComponentFieldDesc* FindFieldDesc(const std::string& componentType, const std::string& key) {
     const ComponentTypeInfo* info = ComponentRegistry::Get().Find(componentType);
     if (!info) return nullptr;
@@ -517,17 +492,146 @@ static void BuildClassComponentsRows(ActorInstance& inst, std::vector<PropertyRo
     AddComponentFieldRows(resolved, ctx, rows);
 }
 
+static void BuildInlineComponentsRows(ActorInstance& inst, std::vector<PropertyRow>& rows,
+                                       const std::function<ActorInstance*()>& currentInstance,
+                                       const std::function<void()>& onEdited,
+                                       const std::string& selectedComponentId,
+                                       const std::function<void(const std::string&)>& onSelectComponent,
+                                       const std::function<void()>& onAddComponent,
+                                       const std::function<void(const std::string&)>& onRemoveComponent) {
+    std::vector<ComponentListEntry> entries;
+    for (const ComponentTree::Entry& flat : ComponentTree::Flatten(inst.components)) {
+        const ComponentDecl& comp = inst.components[flat.index];
+        entries.push_back({ comp.id, comp.name, comp.componentType, flat.depth, false });
+    }
+
+    std::string activeId = entries.empty() ? std::string() : entries.front().id;
+    for (const ComponentListEntry& entry : entries) {
+        if (entry.id == selectedComponentId) activeId = entry.id;
+    }
+
+    if (entries.empty()) {
+        PropertyRow header;
+        header.kind = PropertyRowKind::Header;
+        header.label = "Components";
+        rows.push_back(header);
+    } else {
+        AddComponentListRows(rows, entries, activeId, onSelectComponent);
+    }
+
+    PropertyRow addRow;
+    addRow.id = "inline.add";
+    addRow.kind = PropertyRowKind::Button;
+    addRow.label = "Add Component";
+    addRow.onButtonPressed = [onAddComponent]() { if (onAddComponent) onAddComponent(); };
+    rows.push_back(addRow);
+
+    ComponentDecl* comp = ComponentIds::FindById(inst.components, activeId);
+    if (!comp) return;
+
+    PropertyRow removeRow;
+    removeRow.id = "inline.remove";
+    removeRow.kind = PropertyRowKind::Button;
+    removeRow.label = "Remove Component";
+    removeRow.onButtonPressed = [onRemoveComponent, activeId]() { if (onRemoveComponent) onRemoveComponent(activeId); };
+    rows.push_back(removeRow);
+
+    const std::string idPrefix = "c:" + activeId + ".";
+
+    PropertyRow header;
+    header.id = idPrefix + "header";
+    header.kind = PropertyRowKind::Header;
+    header.label = comp->name + " (" + comp->componentType + ")";
+    rows.push_back(header);
+
+    auto currentComp = [currentInstance, activeId]() -> ComponentDecl* {
+        ActorInstance* i = currentInstance();
+        return i ? ComponentIds::FindById(i->components, activeId) : nullptr;
+    };
+
+    PropertyRow nameRow;
+    nameRow.id = idPrefix + "name";
+    nameRow.kind = PropertyRowKind::String;
+    nameRow.label = "Name";
+    nameRow.stringValue = comp->name;
+    nameRow.setString = [currentComp, onEdited](const std::string& v) {
+        if (ComponentDecl* c = currentComp()) c->name = v;
+        if (onEdited) onEdited();
+    };
+    rows.push_back(nameRow);
+
+    PropertyRow parentRow;
+    parentRow.id = idPrefix + "parent";
+    parentRow.kind = PropertyRowKind::Button;
+    std::string parentLabel = "None (Root)";
+    if (const ComponentDecl* parentComp = ComponentIds::FindById(inst.components, comp->parentId)) parentLabel = parentComp->name;
+    parentRow.label = "Parent: " + parentLabel;
+    parentRow.onButtonPressed = [currentInstance, currentComp, onEdited]() {
+        ActorInstance* i = currentInstance();
+        ComponentDecl* c = currentComp();
+        if (!i || !c) return;
+        std::vector<std::string> options = ComponentTree::ValidParentIds(i->components, c->id);
+        auto it = std::find(options.begin(), options.end(), c->parentId);
+        size_t next = (it == options.end()) ? 0 : (size_t)(it - options.begin() + 1) % options.size();
+        c->parentId = options[next];
+        if (onEdited) onEdited();
+    };
+    rows.push_back(parentRow);
+
+    auto addTransformRow = [&](const char* suffix, const char* label, float x, float y, float z, int which) {
+        PropertyRow row;
+        row.id = idPrefix + "xf." + suffix;
+        row.kind = PropertyRowKind::Vec3;
+        row.label = label;
+        row.vec3[0] = x; row.vec3[1] = y; row.vec3[2] = z;
+        row.setVec3 = [currentComp, onEdited, which](float vx, float vy, float vz) {
+            ComponentDecl* c = currentComp();
+            if (!c) return;
+            if (which == 0) { c->posX = vx; c->posY = vy; c->posZ = vz; }
+            else if (which == 1) { c->rotX = vx; c->rotY = vy; c->rotZ = vz; }
+            else { c->scaleX = vx; c->scaleY = vy; c->scaleZ = vz; }
+            if (onEdited) onEdited();
+        };
+        rows.push_back(row);
+    };
+    addTransformRow("pos", "Position", comp->posX, comp->posY, comp->posZ, 0);
+    addTransformRow("rot", "Rotation", comp->rotX, comp->rotY, comp->rotZ, 1);
+    addTransformRow("scl", "Scale", comp->scaleX, comp->scaleY, comp->scaleZ, 2);
+
+    if (!ComponentRegistry::Get().Find(comp->componentType)) return;
+
+    ComponentRowContext ctx;
+    ctx.idPrefix = idPrefix;
+    ctx.cacheKey = "level:" + inst.name + ":" + idPrefix;
+    ctx.onEdited = onEdited;
+    ctx.writeField = [currentComp, cacheKey = ctx.cacheKey](const std::string& key, const std::string& value) {
+        if (ComponentDecl* c = currentComp()) ComponentEditing::WriteField(LevelComponentCache(), cacheKey, *c, key, value);
+    };
+    ctx.readCurrent = [currentComp](const std::string& key, const std::string& defaultValue) {
+        ComponentDecl* c = currentComp();
+        return c ? c->Get(key, defaultValue) : defaultValue;
+    };
+
+    AddComponentFieldRows(*comp, ctx, rows);
+}
+
 bool ApplyDetailsAssetPick(ActorInstance& inst, const std::string& rowId, const std::string& pickedPath) {
     if (inst.classAssetPath.empty()) {
-        if (rowId.rfind("material:", 0) == 0) {
-            int slot = atoi(rowId.c_str() + 9);
-            std::vector<std::string>& materials = inst.component.arrayFields["Material"];
+        if (rowId.rfind("c:", 0) != 0) return false;
+        size_t inlineDot = rowId.find('.');
+        if (inlineDot == std::string::npos) return false;
+        ComponentDecl* inlineComp = ComponentIds::FindById(inst.components, rowId.substr(2, inlineDot - 2));
+        if (!inlineComp) return false;
+        const std::string inlineRest = rowId.substr(inlineDot + 1);
+        if (inlineRest.rfind("material:", 0) == 0) {
+            int slot = atoi(inlineRest.c_str() + 9);
+            std::vector<std::string>& materials = inlineComp->arrayFields["Material"];
             if (slot < 0 || slot >= (int)materials.size()) return false;
             materials[slot] = pickedPath;
             return true;
         }
-        if (rowId.rfind("asset:", 0) == 0) {
-            inst.component.fields[rowId.substr(6)] = pickedPath;
+        if (inlineRest.rfind("asset:", 0) == 0) {
+            inlineComp->fields[inlineRest.substr(6)] = pickedPath;
             return true;
         }
         return false;
@@ -571,7 +675,9 @@ std::vector<PropertyRow> BuildActorPropertyRows(
     const std::function<void()>& onEdited,
     const std::function<void(const std::string&, const std::string&)>& onOpenAsset,
     const std::string& selectedComponentId,
-    const std::function<void(const std::string&)>& onSelectComponent) {
+    const std::function<void(const std::string&)>& onSelectComponent,
+    const std::function<void()>& onAddComponent,
+    const std::function<void(const std::string&)>& onRemoveComponent) {
 
     std::vector<PropertyRow> rows;
 
@@ -625,10 +731,9 @@ std::vector<PropertyRow> BuildActorPropertyRows(
 
     if (!inst.classAssetPath.empty()) {
         BuildClassComponentsRows(inst, rows, currentInstance, onEdited, onOpenAsset, selectedComponentId, onSelectComponent);
-    } else if (inst.hasComponent) {
-        std::vector<ComponentListEntry> entries = { { "inline", inst.component.componentType, inst.component.componentType, 0, false } };
-        AddComponentListRows(rows, entries, "inline", onSelectComponent);
-        BuildInlineComponentRows(inst, rows, currentInstance, onEdited);
+    } else {
+        BuildInlineComponentsRows(inst, rows, currentInstance, onEdited, selectedComponentId, onSelectComponent,
+                                  onAddComponent, onRemoveComponent);
     }
 
     return rows;

@@ -2,6 +2,8 @@
 #include "ViewportPanel.h"
 #include "DetailsPanel.h"
 #include "ActorDetailsBuilder.h"
+#include "Runtime/ComponentIds.h"
+#include "Runtime/ComponentTree.h"
 #include "OutlinerPanel.h"
 #include "ContentBrowserPanel.h"
 #include "LogPanel.h"
@@ -90,7 +92,31 @@ void LevelEditorTab::Initialize() {
         std::function<void(const std::string&)> onSelectComponent = [this](const std::string& componentId) {
             detailsComponentId = componentId;
         };
-        return BuildActorPropertyRows(inst, currentInstance, onEdited, onOpenAsset, detailsComponentId, onSelectComponent);
+        std::function<void()> onAddComponent = [this]() {
+            if (detailsPanel) detailsPanel->OpenAddComponentMenu();
+        };
+        std::function<void(const std::string&)> onRemoveComponent = [this, currentInstance](const std::string& componentId) {
+            ActorInstance* i = currentInstance();
+            if (!i || !ComponentTree::Remove(i->components, componentId)) return;
+            detailsComponentId.clear();
+            viewportPanel->MarkDirty();
+        };
+        return BuildActorPropertyRows(inst, currentInstance, onEdited, onOpenAsset, detailsComponentId, onSelectComponent,
+                                      onAddComponent, onRemoveComponent);
+    };
+    detailsPanel->onComponentTypePicked = [this](const std::string& componentType) {
+        const StarMap* map = viewportPanel->GetStarMap();
+        int* idx = viewportPanel->GetSelectedActorIndexPtr();
+        if (!map || !idx || *idx < 0 || *idx >= (int)map->GetInstances().size()) return;
+        ActorInstance& inst = const_cast<ActorInstance&>(map->GetInstances()[*idx]);
+        if (!inst.classAssetPath.empty()) return;
+        ComponentDecl comp;
+        comp.componentType = componentType;
+        comp.name = ComponentTree::UniqueName(inst.components, componentType);
+        comp.id = ComponentIds::Generate();
+        inst.components.push_back(comp);
+        detailsComponentId = comp.id;
+        viewportPanel->MarkDirty();
     };
     detailsPanel->onAssetPicked = [this](const std::string& rowId, const std::string& pickedPath) {
         const StarMap* map = viewportPanel->GetStarMap();

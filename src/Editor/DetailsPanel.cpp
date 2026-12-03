@@ -1,5 +1,6 @@
 #include "DetailsPanel.h"
 #include "UITheme.h"
+#include "Runtime/ComponentRegistry.h"
 #include "Core/Widgets/Widget.h"
 #include "Core/Widgets/WidgetInput.h"
 #include "raylib.h"
@@ -21,6 +22,10 @@ const PropertyRow* FindRowById(const std::vector<PropertyRow>& rows, const std::
 
 void DetailsPanel::Initialize() {
     name = "Details";
+}
+
+void DetailsPanel::OpenAddComponentMenu() {
+    addComponentMenu.Open(GetMousePosition());
 }
 
 DetailsPanel::~DetailsPanel() {
@@ -79,7 +84,7 @@ void DetailsPanel::Render() {
     panelElement->checkBoxCheckColor = theme.accent;
     panelElement->SetProperties(rows);
 
-    bool pickerOpen = assetPicker.IsOpen();
+    bool pickerOpen = assetPicker.IsOpen() || addComponentMenu.IsOpen();
 
     float dt = GetFrameTime();
     chrome->Tick(dt, bounds, 1.0f);
@@ -91,6 +96,16 @@ void DetailsPanel::Render() {
     std::string picked;
     if (assetPicker.Render(picked)) {
         if (onAssetPicked) onAssetPicked(pendingAssetRowId, picked);
+    }
+
+    if (addComponentMenu.IsOpen()) {
+        std::vector<SearchableListPopup::Entry> menuEntries;
+        menuEntries.push_back({"Components", "SceneComponent", "SceneComponent"});
+        for (const ComponentTypeInfo& typeInfo : ComponentRegistry::Get().GetAll()) {
+            menuEntries.push_back({"Components", typeInfo.componentType, typeInfo.componentType});
+        }
+        std::string pickedType = addComponentMenu.Render(menuEntries, {0, 0, (float)GetScreenWidth(), (float)GetScreenHeight()});
+        if (!pickedType.empty() && onComponentTypePicked) onComponentTypePicked(pickedType);
     }
 
     if (!pendingColorRowId.empty()) {

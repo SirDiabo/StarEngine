@@ -34,13 +34,16 @@ TEST(legacy_static_mesh_actor_becomes_mesh_component_actor) {
     CHECK_EQ_STR(inst.className, "Actor");
     CHECK_EQ_STR(inst.actorKind, "MeshActor");
     CHECK(inst.classAssetPath.empty());
-    REQUIRE(inst.hasComponent);
-    CHECK_EQ_STR(inst.component.componentType, "MeshComponent");
-    CHECK_EQ_STR(inst.component.Get("Mesh"), "Content/Rock.starasset");
-    CHECK_EQ_STR(inst.component.Get("MeshCastsShadow"), "false");
+    REQUIRE(inst.components.size() == 1);
+    const ComponentDecl& meshComp = inst.components[0];
+    CHECK_EQ_STR(meshComp.componentType, "MeshComponent");
+    CHECK_EQ_STR(meshComp.name, "MeshComponent");
+    CHECK(!meshComp.id.empty());
+    CHECK_EQ_STR(meshComp.Get("Mesh"), "Content/Rock.starasset");
+    CHECK_EQ_STR(meshComp.Get("MeshCastsShadow"), "false");
 
-    auto materials = inst.component.arrayFields.find("Material");
-    REQUIRE(materials != inst.component.arrayFields.end());
+    auto materials = meshComp.arrayFields.find("Material");
+    REQUIRE(materials != meshComp.arrayFields.end());
     REQUIRE(materials->second.size() == 2);
     CHECK_EQ_STR(materials->second[0], "Content/A.starmat");
     CHECK_EQ_STR(materials->second[1], "Content/B.starmat");
@@ -57,11 +60,12 @@ TEST(legacy_mesh_actor_without_mesh_still_migrates) {
     REQUIRE(map.GetInstances().size() == 1);
     const ActorInstance& inst = map.GetInstances()[0];
     CHECK_EQ_STR(inst.className, "Actor");
-    REQUIRE(inst.hasComponent);
-    CHECK_EQ_STR(inst.component.componentType, "MeshComponent");
-    CHECK(inst.component.Get("Mesh").empty());
-    CHECK(inst.component.fields.find("MeshCastsShadow") == inst.component.fields.end());
-    CHECK(inst.component.arrayFields.empty());
+    REQUIRE(inst.components.size() == 1);
+    const ComponentDecl& meshComp = inst.components[0];
+    CHECK_EQ_STR(meshComp.componentType, "MeshComponent");
+    CHECK(meshComp.Get("Mesh").empty());
+    CHECK(meshComp.fields.find("MeshCastsShadow") == meshComp.fields.end());
+    CHECK(meshComp.arrayFields.empty());
 }
 
 TEST(class_and_other_inline_actors_are_not_migrated) {
@@ -75,12 +79,13 @@ TEST(class_and_other_inline_actors_are_not_migrated) {
     const ActorInstance& player = map.GetInstances()[0];
     CHECK_EQ_STR(player.className, "Actor");
     CHECK_EQ_STR(player.classAssetPath, "Content/Player.staractor");
-    CHECK(!player.hasComponent);
+    CHECK(player.components.empty());
 
     const ActorInstance& lamp = map.GetInstances()[1];
-    REQUIRE(lamp.hasComponent);
-    CHECK_EQ_STR(lamp.component.componentType, "LightComponent");
-    CHECK_EQ_STR(lamp.component.Get("LightType"), "Point");
+    REQUIRE(lamp.components.size() == 1);
+    CHECK_EQ_STR(lamp.components[0].componentType, "LightComponent");
+    CHECK_EQ_STR(lamp.components[0].name, "LightComponent");
+    CHECK_EQ_STR(lamp.components[0].Get("LightType"), "Point");
     CHECK_EQ_STR(lamp.actorKind, "PointLightActor");
 }
 
@@ -93,18 +98,19 @@ TEST(migrated_map_saves_in_the_new_format_and_round_trips) {
     CHECK(saved.find("MaterialCount") == std::string::npos);
     CHECK(saved.find("\nCastsShadow=") == std::string::npos);
     CHECK(saved.find("\nMesh=") == std::string::npos);
-    CHECK(saved.find("ComponentType=MeshComponent") != std::string::npos);
+    CHECK(saved.find("Inline0.Type=MeshComponent") != std::string::npos);
+    CHECK(saved.find("HasComponent") == std::string::npos);
 
     StarMap reloaded;
     REQUIRE(reloaded.LoadFromString(saved));
     REQUIRE(reloaded.GetInstances().size() == 1);
     const ActorInstance& inst = reloaded.GetInstances()[0];
     CHECK_EQ_STR(inst.className, "Actor");
-    REQUIRE(inst.hasComponent);
-    CHECK_EQ_STR(inst.component.Get("Mesh"), "Content/Rock.starasset");
-    CHECK_EQ_STR(inst.component.Get("MeshCastsShadow"), "false");
-    REQUIRE(inst.component.arrayFields.count("Material") == 1);
-    CHECK(inst.component.arrayFields.at("Material").size() == 2);
+    REQUIRE(inst.components.size() == 1);
+    CHECK_EQ_STR(inst.components[0].Get("Mesh"), "Content/Rock.starasset");
+    CHECK_EQ_STR(inst.components[0].Get("MeshCastsShadow"), "false");
+    REQUIRE(inst.components[0].arrayFields.count("Material") == 1);
+    CHECK(inst.components[0].arrayFields.at("Material").size() == 2);
     CHECK(inst.rotY == 90.0f);
 }
 
@@ -162,6 +168,90 @@ TEST(added_instances_get_fresh_unique_ids) {
     ActorInstance copy = map.GetInstances()[0];
     map.AddInstance(copy);
     CHECK(map.GetInstances()[2].id != map.GetInstances()[0].id);
+}
+
+TEST(inline_components_round_trip_with_ids_parents_and_transforms) {
+    StarMap map;
+    ActorInstance inst;
+    inst.name = "Rig";
+    inst.className = "Actor";
+    inst.actorKind = "Actor";
+
+    ComponentDecl root;
+    root.componentType = "SceneComponent";
+    root.name = "Root";
+    root.id = "id-root";
+    ComponentDecl mesh;
+    mesh.componentType = "MeshComponent";
+    mesh.name = "Body";
+    mesh.id = "id-body";
+    mesh.parentId = "id-root";
+    mesh.posX = 1.5f; mesh.posY = -2.0f; mesh.posZ = 300.25f;
+    mesh.rotY = 90.0f;
+    mesh.scaleX = 2.0f; mesh.scaleY = 2.0f; mesh.scaleZ = 2.0f;
+    mesh.fields["Mesh"] = "Content/Rock.starasset";
+    mesh.arrayFields["Material"] = { "Content/A.starmat", "Content/B.starmat" };
+    inst.components = { root, mesh };
+    map.AddInstance(inst);
+
+    std::string saved = map.SerializeToString();
+    CHECK(saved.find("InlineCount=2") != std::string::npos);
+    CHECK(saved.find("Inline0.Pos=") == std::string::npos);
+    CHECK(saved.find("Inline1.Pos=") != std::string::npos);
+
+    StarMap reloaded;
+    REQUIRE(reloaded.LoadFromString(saved));
+    REQUIRE(reloaded.GetInstances().size() == 1);
+    const ActorInstance& loaded = reloaded.GetInstances()[0];
+    REQUIRE(loaded.components.size() == 2);
+
+    CHECK_EQ_STR(loaded.components[0].id, "id-root");
+    CHECK(loaded.components[0].parentId.empty());
+    CHECK(loaded.components[0].posX == 0.0f && loaded.components[0].scaleX == 1.0f);
+
+    const ComponentDecl& body = loaded.components[1];
+    CHECK_EQ_STR(body.name, "Body");
+    CHECK_EQ_STR(body.id, "id-body");
+    CHECK_EQ_STR(body.parentId, "id-root");
+    CHECK(body.posX == 1.5f && body.posY == -2.0f && body.posZ == 300.25f);
+    CHECK(body.rotY == 90.0f);
+    CHECK(body.scaleX == 2.0f && body.scaleZ == 2.0f);
+    CHECK_EQ_STR(body.Get("Mesh"), "Content/Rock.starasset");
+    REQUIRE(body.arrayFields.count("Material") == 1);
+    CHECK(body.arrayFields.at("Material").size() == 2);
+}
+
+TEST(an_empty_actor_has_no_components_and_round_trips) {
+    StarMap map;
+    ActorInstance inst;
+    inst.name = "Actor_1";
+    inst.className = "Actor";
+    inst.actorKind = "Actor";
+    inst.posX = 5.0f;
+    map.AddInstance(inst);
+
+    std::string saved = map.SerializeToString();
+    CHECK(saved.find("InlineCount") == std::string::npos);
+
+    StarMap reloaded;
+    REQUIRE(reloaded.LoadFromString(saved));
+    REQUIRE(reloaded.GetInstances().size() == 1);
+    CHECK(reloaded.GetInstances()[0].components.empty());
+    CHECK_EQ_STR(reloaded.GetInstances()[0].actorKind, "Actor");
+    CHECK(reloaded.GetInstances()[0].posX == 5.0f);
+}
+
+TEST(legacy_single_component_actors_get_stable_component_ids) {
+    const char* text =
+        "[StarMap]\nName=T\n\n[Instance0]\nName=Lamp\nClass=Actor\nGraph=\nHasComponent=true\nActorKind=SunLightActor\n"
+        "ComponentType=LightComponent\nComp.LightType=Sun\n";
+    StarMap first, second;
+    REQUIRE(first.LoadFromString(text));
+    REQUIRE(second.LoadFromString(text));
+    REQUIRE(first.GetInstances()[0].components.size() == 1);
+    CHECK_EQ_STR(first.GetInstances()[0].components[0].Get("LightType"), "Sun");
+    CHECK(!first.GetInstances()[0].components[0].id.empty());
+    CHECK_EQ_STR(first.GetInstances()[0].components[0].id, second.GetInstances()[0].components[0].id);
 }
 
 TEST_MAIN()

@@ -65,6 +65,7 @@ private:
     void UpdateFpsStats(float dt);
     void HandleMapInteraction(Rectangle client);
     int PickInstance(Vector2 localMp, Rectangle client);
+    const std::vector<ComponentDecl>* InstanceComponents(const ActorInstance& inst, std::vector<ComponentDecl>& storage);
     const ActorAssetData* GetOrLoadClass(const std::string& classAssetPath);
     void DrawInstanceOrMesh(const std::string& meshAssetPath, const std::vector<std::string>& materialAssetPaths,
                              Vector3 pos, Vector3 rot, Vector3 scale, bool selected, Color fallbackColor);

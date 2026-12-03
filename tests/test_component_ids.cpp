@@ -167,4 +167,37 @@ TEST(old_staractor_without_ids_gets_stable_ids_and_resolves_parent_names) {
     CHECK(first[1].fields.find("Parent") == first[1].fields.end());
 }
 
+TEST(valid_parents_exclude_self_and_descendants) {
+    std::vector<ComponentDecl> comps = { Make("Root", "r"), Make("Arm", "a", "r"), Make("Hand", "h", "a"), Make("Other", "o") };
+    std::vector<std::string> options = ComponentTree::ValidParentIds(comps, "a");
+    CHECK_EQ_STR(options[0], "");
+    std::set<std::string> set(options.begin(), options.end());
+    CHECK(set.count("r") == 1);
+    CHECK(set.count("o") == 1);
+    CHECK(set.count("a") == 0);
+    CHECK(set.count("h") == 0);
+}
+
+TEST(removing_a_component_reparents_its_children_to_its_parent) {
+    std::vector<ComponentDecl> comps = { Make("Root", "r"), Make("Arm", "a", "r"), Make("Hand", "h", "a") };
+    CHECK(ComponentTree::Remove(comps, "a"));
+    REQUIRE(comps.size() == 2);
+    CHECK_EQ_STR(comps[1].id, "h");
+    CHECK_EQ_STR(comps[1].parentId, "r");
+    CHECK(!ComponentTree::Remove(comps, "missing"));
+}
+
+TEST(removing_a_root_component_promotes_its_children_to_roots) {
+    std::vector<ComponentDecl> comps = { Make("Root", "r"), Make("Arm", "a", "r") };
+    CHECK(ComponentTree::Remove(comps, "r"));
+    REQUIRE(comps.size() == 1);
+    CHECK(comps[0].parentId.empty());
+}
+
+TEST(unique_names_get_numeric_suffixes) {
+    std::vector<ComponentDecl> comps = { Make("Light"), Make("Light_2") };
+    CHECK_EQ_STR(ComponentTree::UniqueName(comps, "Camera"), "Camera");
+    CHECK_EQ_STR(ComponentTree::UniqueName(comps, "Light"), "Light_3");
+}
+
 TEST_MAIN()

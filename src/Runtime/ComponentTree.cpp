@@ -53,4 +53,54 @@ std::vector<Entry> Flatten(const std::vector<ComponentDecl>& components) {
     return out;
 }
 
+std::vector<std::string> ValidParentIds(const std::vector<ComponentDecl>& components, const std::string& selfId) {
+    std::unordered_set<std::string> excluded = { selfId };
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (const ComponentDecl& comp : components) {
+            if (excluded.count(comp.parentId) && !excluded.count(comp.id)) {
+                excluded.insert(comp.id);
+                changed = true;
+            }
+        }
+    }
+
+    std::vector<std::string> options = { "" };
+    for (const ComponentDecl& comp : components) {
+        if (!excluded.count(comp.id)) options.push_back(comp.id);
+    }
+    return options;
+}
+
+bool Remove(std::vector<ComponentDecl>& components, const std::string& id) {
+    size_t index = components.size();
+    for (size_t i = 0; i < components.size(); i++) {
+        if (components[i].id == id) { index = i; break; }
+    }
+    if (index == components.size()) return false;
+
+    const std::string newParent = components[index].parentId;
+    for (ComponentDecl& comp : components) {
+        if (comp.parentId == id) comp.parentId = newParent;
+    }
+    components.erase(components.begin() + index);
+    return true;
+}
+
+std::string UniqueName(const std::vector<ComponentDecl>& components, const std::string& wanted) {
+    auto taken = [&](const std::string& name) {
+        for (const ComponentDecl& comp : components) {
+            if (comp.name == name) return true;
+        }
+        return false;
+    };
+    if (!taken(wanted)) return wanted;
+    for (int n = 2; n < 10000; n++) {
+        std::string candidate = wanted + "_" + std::to_string(n);
+        if (!taken(candidate)) return candidate;
+    }
+    return wanted;
+}
+
 }

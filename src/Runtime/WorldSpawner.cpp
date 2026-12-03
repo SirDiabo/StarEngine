@@ -27,6 +27,35 @@ static Component* BuildComponentFromDecl(const ComponentDecl& decl) {
     return comp;
 }
 
+static void AttachComponents(Actor* actor, const std::vector<ComponentDecl>& decls) {
+    std::vector<Component*> built;
+    built.reserve(decls.size());
+    std::unordered_map<std::string, Component*> componentsById;
+
+    for (const ComponentDecl& decl : decls) {
+        Component* comp = BuildComponentFromDecl(decl);
+
+        comp->position = {decl.posX, decl.posY, decl.posZ};
+        comp->rotation = {decl.rotX, decl.rotY, decl.rotZ};
+        comp->scale    = {decl.scaleX, decl.scaleY, decl.scaleZ};
+        comp->SetName(decl.name);
+        comp->SetDeclId(decl.id);
+        comp->savableFields = decl.savableFields;
+
+        built.push_back(comp);
+        componentsById[decl.id] = comp;
+    }
+
+    for (size_t i = 0; i < decls.size(); i++) {
+        Component* parent = nullptr;
+        if (!decls[i].parentId.empty()) {
+            auto it = componentsById.find(decls[i].parentId);
+            if (it != componentsById.end()) parent = it->second;
+        }
+        actor->AddComponent(built[i], parent);
+    }
+}
+
 Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
     Actor* actor = World::Get().SpawnActorDeferred(inst.className, inst.name);
     actor->SetPersistentId(inst.id);
@@ -45,43 +74,11 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
                          classData->programmingInterface.c_str(), inst.classAssetPath.c_str());
             }
 
-            const std::vector<ComponentDecl>& decls = classData->components;
-            std::vector<Component*> built;
-            built.reserve(decls.size());
-            std::unordered_map<std::string, Component*> componentsById;
-
-            for (const ComponentDecl& decl : decls) {
-                const ComponentDecl resolved = ActorOverrides::Resolve(decl, inst);
-                Component* comp = BuildComponentFromDecl(resolved);
-
-                comp->position = {resolved.posX, resolved.posY, resolved.posZ};
-                comp->rotation = {resolved.rotX, resolved.rotY, resolved.rotZ};
-                comp->scale    = {resolved.scaleX, resolved.scaleY, resolved.scaleZ};
-                comp->SetName(resolved.name);
-                comp->SetDeclId(resolved.id);
-                comp->savableFields = resolved.savableFields;
-
-                built.push_back(comp);
-                componentsById[decl.id] = comp;
-            }
-
-            for (size_t i = 0; i < decls.size(); i++) {
-                Component* parent = nullptr;
-                if (!decls[i].parentId.empty()) {
-                    auto it = componentsById.find(decls[i].parentId);
-                    if (it != componentsById.end()) parent = it->second;
-                }
-                actor->AddComponent(built[i], parent);
-            }
+            AttachComponents(actor, ActorOverrides::ResolveAll(classData->components, inst));
         }
-    } else if (!inst.actorKind.empty()) {
-        actor->SetActorClass(inst.actorKind);
-    }
-
-    if (inst.hasComponent && !inst.component.componentType.empty()) {
-        Component* comp = BuildComponentFromDecl(inst.component);
-        comp->SetName(inst.component.componentType);
-        actor->AddComponent(comp);
+    } else {
+        if (!inst.actorKind.empty()) actor->SetActorClass(inst.actorKind);
+        AttachComponents(actor, inst.components);
     }
 
     World::Get().FinishSpawningActor(actor);

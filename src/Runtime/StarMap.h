@@ -19,8 +19,7 @@ struct ActorInstance {
     std::string className;
     std::string classAssetPath;
 
-    bool hasComponent = false;
-    ComponentDecl component;
+    std::vector<ComponentDecl> components;
     std::string actorKind;
     std::vector<ComponentOverride> overrides;
 

@@ -3,8 +3,10 @@
 #include "Core/SafeParse.h"
 #include "Runtime/ComponentRegistry.h"
 #include "Runtime/ComponentIds.h"
+#include <cstdio>
 #include <fstream>
 #include <sstream>
+#include <utility>
 #include <vector>
 #include <unordered_set>
 
@@ -24,6 +26,57 @@ void EnsureInstanceIds(std::vector<ActorInstance>& instances) {
         while (used.count(inst.id)) inst.id = ComponentIds::Generate();
         used.insert(inst.id);
     }
+}
+
+}
+
+namespace {
+
+std::string FormatVec3(float x, float y, float z) {
+    char buffer[96];
+    std::snprintf(buffer, sizeof(buffer), "%.9g,%.9g,%.9g", x, y, z);
+    return buffer;
+}
+
+bool ParseVec3(const std::string& text, float& x, float& y, float& z) {
+    size_t first = text.find(',');
+    size_t second = first == std::string::npos ? std::string::npos : text.find(',', first + 1);
+    if (second == std::string::npos) return false;
+    x = SafeParse::ToFloat(text.substr(0, first));
+    y = SafeParse::ToFloat(text.substr(first + 1, second - first - 1));
+    z = SafeParse::ToFloat(text.substr(second + 1));
+    return true;
+}
+
+void WriteCompFields(std::ostream& out, const std::string& prefix, const ComponentDecl& comp) {
+    const ComponentTypeInfo* typeInfo = ComponentRegistry::Get().Find(comp.componentType);
+    if (typeInfo) {
+        for (const ComponentFieldDesc& fd : typeInfo->fields) {
+            auto it = comp.fields.find(fd.key);
+            if (it == comp.fields.end() || it->second == fd.defaultValue) continue;
+            out << prefix << fd.key << "=" << it->second << "\n";
+        }
+    } else {
+        for (const auto& kv : comp.fields) out << prefix << kv.first << "=" << kv.second << "\n";
+    }
+    for (const auto& kv : comp.arrayFields) {
+        const auto& arr = kv.second;
+        if (arr.empty()) continue;
+        std::string key = prefix + kv.first;
+        out << key << ".Count=" << arr.size() << "\n";
+        for (size_t a = 0; a < arr.size(); a++) out << key << "." << a << "=" << arr[a] << "\n";
+    }
+}
+
+void WriteInlineComponent(std::ostream& out, const std::string& prefix, const ComponentDecl& comp) {
+    out << prefix << "Type=" << comp.componentType << "\n";
+    out << prefix << "Name=" << comp.name << "\n";
+    out << prefix << "Id=" << comp.id << "\n";
+    if (!comp.parentId.empty()) out << prefix << "ParentId=" << comp.parentId << "\n";
+    if (comp.posX != 0 || comp.posY != 0 || comp.posZ != 0) out << prefix << "Pos=" << FormatVec3(comp.posX, comp.posY, comp.posZ) << "\n";
+    if (comp.rotX != 0 || comp.rotY != 0 || comp.rotZ != 0) out << prefix << "Rot=" << FormatVec3(comp.rotX, comp.rotY, comp.rotZ) << "\n";
+    if (comp.scaleX != 1 || comp.scaleY != 1 || comp.scaleZ != 1) out << prefix << "Scale=" << FormatVec3(comp.scaleX, comp.scaleY, comp.scaleZ) << "\n";
+    WriteCompFields(out, prefix + "Comp.", comp);
 }
 
 }
@@ -61,7 +114,6 @@ bool StarMap::SaveToStream(std::ostream& out) const {
         out << "Name=" << inst.name << "\n";
         out << "Class=" << inst.className << "\n";
         out << "Graph=" << inst.classAssetPath << "\n";
-        out << "HasComponent=" << (inst.hasComponent ? "true" : "false") << "\n";
         out << "Id=" << inst.id << "\n";
         out << "ActorKind=" << inst.actorKind << "\n";
         if (!inst.overrides.empty()) {
@@ -90,22 +142,10 @@ bool StarMap::SaveToStream(std::ostream& out) const {
                 }
             }
         }
-        if (inst.hasComponent) {
-            out << "ComponentType=" << inst.component.componentType << "\n";
-            const ComponentTypeInfo* typeInfo = ComponentRegistry::Get().Find(inst.component.componentType);
-            if (typeInfo) {
-                for (const ComponentFieldDesc& fd : typeInfo->fields) {
-                    auto it = inst.component.fields.find(fd.key);
-                    if (it == inst.component.fields.end() || it->second == fd.defaultValue) continue;
-                    out << "Comp." << fd.key << "=" << it->second << "\n";
-                }
-            }
-            for (const auto& kv : inst.component.arrayFields) {
-                const auto& arr = kv.second;
-                if (arr.empty()) continue;
-                std::string key = std::string("Comp.") + kv.first;
-                out << key << ".Count=" << arr.size() << "\n";
-                for (size_t a = 0; a < arr.size(); a++) out << key << "." << a << "=" << arr[a] << "\n";
+        if (!inst.components.empty()) {
+            out << "InlineCount=" << inst.components.size() << "\n";
+            for (size_t c = 0; c < inst.components.size(); c++) {
+                WriteInlineComponent(out, "Inline" + std::to_string(c) + ".", inst.components[c]);
             }
         }
         out << "PosX=" << inst.posX << "\n";
@@ -151,6 +191,49 @@ namespace {
         for (const auto& e : s.entries) if (e.first == key) return &e.second;
         return nullptr;
     }
+
+    void ReadCompFields(const Section& section, const std::string& prefix, ComponentDecl& comp) {
+        std::unordered_set<std::string> arrayKeys;
+        for (const auto& entry : section.entries) {
+            const std::string& key = entry.first;
+            if (key.rfind(prefix, 0) != 0) continue;
+            std::string compKey = key.substr(prefix.size());
+            if (compKey.size() > 6 && compKey.compare(compKey.size() - 6, 6, ".Count") == 0) {
+                std::string baseKey = compKey.substr(0, compKey.size() - 6);
+                int count = SafeParse::ToInt(entry.second);
+                arrayKeys.insert(baseKey);
+                if (count > 0) {
+                    std::vector<std::string> arr((size_t)count);
+                    for (int a = 0; a < count; a++) {
+                        if (const std::string* av = Find(section, prefix + baseKey + "." + std::to_string(a))) arr[(size_t)a] = *av;
+                    }
+                    comp.arrayFields[baseKey] = std::move(arr);
+                }
+            }
+        }
+        for (const auto& entry : section.entries) {
+            const std::string& key = entry.first;
+            if (key.rfind(prefix, 0) != 0) continue;
+            std::string compKey = key.substr(prefix.size());
+            bool isArrayPart = false;
+            for (const std::string& baseKey : arrayKeys) {
+                if (compKey == baseKey + ".Count" || compKey.rfind(baseKey + ".", 0) == 0) { isArrayPart = true; break; }
+            }
+            if (!isArrayPart) comp.fields[compKey] = entry.second;
+        }
+    }
+
+    void ReadInlineComponent(const Section& section, const std::string& prefix, ComponentDecl& comp) {
+        if (const std::string* v = Find(section, prefix + "Type")) comp.componentType = *v;
+        if (const std::string* v = Find(section, prefix + "Name")) comp.name = *v;
+        if (const std::string* v = Find(section, prefix + "Id")) comp.id = *v;
+        if (const std::string* v = Find(section, prefix + "ParentId")) comp.parentId = *v;
+        if (comp.name.empty()) comp.name = comp.componentType;
+        if (const std::string* v = Find(section, prefix + "Pos")) ParseVec3(*v, comp.posX, comp.posY, comp.posZ);
+        if (const std::string* v = Find(section, prefix + "Rot")) ParseVec3(*v, comp.rotX, comp.rotY, comp.rotZ);
+        if (const std::string* v = Find(section, prefix + "Scale")) ParseVec3(*v, comp.scaleX, comp.scaleY, comp.scaleZ);
+        ReadCompFields(section, prefix + "Comp.", comp);
+    }
 }
 
 bool StarMap::LoadFromFile(const std::string& path) {
@@ -186,52 +269,37 @@ bool StarMap::LoadFromStream(std::istream& in) {
                         legacyMaterials[m] = *mv;
                 }
             }
-            if (const std::string* v = Find(section, "HasComponent")) inst.hasComponent = (*v == "true");
             if (const std::string* v = Find(section, "ActorKind")) inst.actorKind = *v;
-            if (const std::string* v = Find(section, "ComponentType")) inst.component.componentType = *v;
-            if (inst.hasComponent) {
-                std::unordered_set<std::string> consumedArrayKeys;
-                for (const auto& entry : section.entries) {
-                    const std::string& key = entry.first;
-                    if (key.rfind("Comp.", 0) != 0) continue;
-                    std::string compKey = key.substr(5);
-                    if (compKey.size() > 6 && compKey.compare(compKey.size() - 6, 6, ".Count") == 0) {
-                        std::string baseKey = compKey.substr(0, compKey.size() - 6);
-                        int count = SafeParse::ToInt(entry.second);
-                        consumedArrayKeys.insert(baseKey);
-                        if (count > 0) {
-                            std::vector<std::string> arr;
-                            arr.resize((size_t)count);
-                            for (int a = 0; a < count; a++) {
-                                if (const std::string* av = Find(section, key.substr(0, key.size() - 6) + "." + std::to_string(a)))
-                                    arr[(size_t)a] = *av;
-                            }
-                            inst.component.arrayFields[baseKey] = std::move(arr);
-                        }
-                    }
+
+            if (const std::string* v = Find(section, "InlineCount")) {
+                int inlineCount = SafeParse::ToInt(*v);
+                for (int c = 0; c < inlineCount; c++) {
+                    ComponentDecl comp;
+                    ReadInlineComponent(section, "Inline" + std::to_string(c) + ".", comp);
+                    inst.components.push_back(comp);
                 }
-                for (const auto& entry : section.entries) {
-                    const std::string& key = entry.first;
-                    if (key.rfind("Comp.", 0) != 0) continue;
-                    std::string compKey = key.substr(5);
-                    bool isArrayPart = false;
-                    for (const std::string& baseKey : consumedArrayKeys) {
-                        if (compKey == baseKey + ".Count" || compKey.rfind(baseKey + ".", 0) == 0) { isArrayPart = true; break; }
-                    }
-                    if (isArrayPart) continue;
-                    inst.component.fields[compKey] = entry.second;
+            } else {
+                const std::string* legacyType = Find(section, "ComponentType");
+                const std::string* legacyHas = Find(section, "HasComponent");
+                if (legacyHas && *legacyHas == "true" && legacyType && !legacyType->empty()) {
+                    ComponentDecl comp;
+                    comp.componentType = *legacyType;
+                    comp.name = *legacyType;
+                    ReadCompFields(section, "Comp.", comp);
+                    inst.components.push_back(comp);
+                } else if (inst.classAssetPath.empty() && (inst.className == "StaticMeshActor" || !legacyMesh.empty())) {
+                    inst.className = "Actor";
+                    ComponentDecl comp;
+                    comp.componentType = "MeshComponent";
+                    comp.name = "MeshComponent";
+                    if (!legacyMesh.empty()) comp.fields["Mesh"] = legacyMesh;
+                    if (!legacyCastsShadow) comp.fields["MeshCastsShadow"] = "false";
+                    if (!legacyMaterials.empty()) comp.arrayFields["Material"] = legacyMaterials;
+                    inst.components.push_back(comp);
+                    if (inst.actorKind.empty()) inst.actorKind = "MeshActor";
                 }
             }
-            if (!inst.hasComponent && inst.classAssetPath.empty() && (inst.className == "StaticMeshActor" || !legacyMesh.empty())) {
-                inst.className = "Actor";
-                inst.hasComponent = true;
-                inst.component = ComponentDecl();
-                inst.component.componentType = "MeshComponent";
-                if (!legacyMesh.empty()) inst.component.fields["Mesh"] = legacyMesh;
-                if (!legacyCastsShadow) inst.component.fields["MeshCastsShadow"] = "false";
-                if (!legacyMaterials.empty()) inst.component.arrayFields["Material"] = legacyMaterials;
-                if (inst.actorKind.empty()) inst.actorKind = "MeshActor";
-            }
+            ComponentIds::EnsureIds(inst.components);
             if (const std::string* v = Find(section, "Id")) inst.id = *v;
             if (const std::string* v = Find(section, "OverrideCount")) {
                 int overrideCount = SafeParse::ToInt(*v);
