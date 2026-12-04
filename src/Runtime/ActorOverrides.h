@@ -29,4 +29,10 @@ void ClearArray(ActorInstance& inst, const ComponentDecl& base, const std::strin
 void ClearTransform(ActorInstance& inst, const ComponentDecl& base, const std::string& transformKey);
 void ClearComponent(ActorInstance& inst, const ComponentDecl& base);
 
+const VariableOverride* FindVariable(const ActorInstance& inst, const std::string& name);
+void SetVariable(ActorInstance& inst, const std::string& name, const std::string& value, const std::string& defaultValue);
+void SetVariableArray(ActorInstance& inst, const std::string& name, const std::vector<std::string>& values,
+                      const std::vector<std::string>& defaults);
+void ClearVariable(ActorInstance& inst, const std::string& name);
+
 }

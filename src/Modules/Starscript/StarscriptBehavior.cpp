@@ -84,6 +84,22 @@ void StarscriptBehavior::ApplySavedVariable(const SavableVariable& saved) {
     }
 }
 
+void StarscriptBehavior::ApplyExposedVariable(const SavableVariable& value) {
+    if (!program || !program->valid) return;
+    int index = instance.FindVariable(value.name);
+    if (index < 0 || (size_t)index >= instance.GlobalCount()) return;
+    const VarDef& def = *program->vars[(size_t)index];
+    if (!def.exposeOnSpawn) return;
+    if (def.type.kind == Kind::Array) {
+        if (!value.isArray) return;
+        Value arr = Value::Array();
+        for (const std::string& text : value.arrayValues) arr.arr->push_back(Deserialize(MakeType(def.type.elem), text));
+        instance.GlobalAt(index) = arr;
+    } else if (!value.isArray) {
+        instance.GlobalAt(index) = Deserialize(def.type, value.value);
+    }
+}
+
 void StarscriptBehavior::VisitReplicatedVariables(const ReplicatedVariableVisitor& visitor) {
     if (!program || !program->valid) return;
     for (size_t n = 0; n < program->vars.size() && n < instance.GlobalCount(); n++) {

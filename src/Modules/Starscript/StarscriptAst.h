@@ -109,6 +109,7 @@ struct VarDef {
     std::vector<Annotation> annotations;
     ReplicationMode replication = ReplicationMode::Local;
     std::string saveFile;
+    bool exposeOnSpawn = false;
     int line = 0;
     int column = 0;
 };

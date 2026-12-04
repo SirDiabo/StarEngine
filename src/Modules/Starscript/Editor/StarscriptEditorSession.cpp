@@ -468,7 +468,7 @@ void StarscriptEditorSession::BuildCompletions(const CompletionRequest& request,
     static const char* types[] = { "bool", "int", "float", "string", "Vec3", "Rotator", "Actor", "Element", "Array[float]", "Array[int]", "Array[string]" };
     for (const char* t : types) add(t, t, "type", CompletionKind::Type);
 
-    static const char* annotations[] = { "@replicated", "@server_only", "@save(\"|\")", "@reliable" };
+    static const char* annotations[] = { "@replicated", "@server_only", "@save(\"|\")", "@expose_on_spawn", "@reliable" };
     for (const char* a : annotations) {
         std::string label = a;
         size_t bar = label.find('|');

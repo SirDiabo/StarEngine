@@ -138,6 +138,7 @@ void StarscriptOutlinePanel::Render() {
             if (v->replication == ReplicationMode::Replicated) tag = "replicated";
             else if (v->replication == ReplicationMode::ServerOnly) tag = "server only";
             if (!v->saveFile.empty()) tag += (tag.empty() ? "" : ", ") + std::string("saved");
+            if (v->exposeOnSpawn) tag += (tag.empty() ? "" : ", ") + std::string("exposed");
             rows.push_back({ v->name + ": " + v->type.ToString(), tag, v->line - 1, false, theme.textPrimary });
         }
         rows.push_back({ "Functions", "", -1, true, theme.sectionHeader });

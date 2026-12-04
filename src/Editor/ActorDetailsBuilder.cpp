@@ -8,6 +8,7 @@
 #include "Runtime/ActorClassCache.h"
 #include "Runtime/ActorOverrides.h"
 #include "Runtime/ComponentIds.h"
+#include "Core/ExposedValueText.h"
 #include "Runtime/ComponentTree.h"
 #include "Editor/PropertyRowBuilders.h"
 #include "Core/SafeParse.h"
@@ -322,6 +323,109 @@ static void AddComponentListRows(std::vector<PropertyRow>& rows, const std::vect
     }
 }
 
+static PropertyRow MakeVariableValueRow(const std::string& id, const std::string& label, ExposedType type,
+                                         const std::string& value, std::function<void(const std::string&)> setText) {
+    switch (type) {
+        case ExposedType::Bool:
+            return PropertyRows::BoolRow(id, label, ExposedValueText::ParseBool(value),
+                [setText](bool enabled) { setText(ExposedValueText::FormatBool(enabled)); });
+        case ExposedType::Int:
+            return PropertyRows::FloatRow(id, label, ExposedValueText::ParseFloat(value), true,
+                [setText](float v) { setText(ExposedValueText::FormatInt(v)); });
+        case ExposedType::Float:
+            return PropertyRows::FloatRow(id, label, ExposedValueText::ParseFloat(value), false,
+                [setText](float v) { setText(ExposedValueText::FormatFloat(v)); });
+        case ExposedType::String:
+            return PropertyRows::StringRow(id, label, value, [setText](const std::string& v) { setText(v); });
+        case ExposedType::Vec3:
+        case ExposedType::Rotator: {
+            float x = 0, y = 0, z = 0;
+            ExposedValueText::ParseVec3(value, x, y, z);
+            return PropertyRows::Vec3Row(id, label, x, y, z,
+                [setText](float vx, float vy, float vz) { setText(ExposedValueText::FormatVec3(vx, vy, vz)); });
+        }
+    }
+    return PropertyRows::ReadOnlyRow(id, label, value);
+}
+
+static std::vector<std::string> EffectiveVariableArray(const ActorInstance& inst, const ExposedVariable& var) {
+    const VariableOverride* ovr = ActorOverrides::FindVariable(inst, var.name);
+    return (ovr && ovr->isArray) ? ovr->arrayValues : var.arrayDefaults;
+}
+
+static void AddExposedVariableRows(ActorInstance& inst, const ActorAssetData& classData, std::vector<PropertyRow>& rows,
+                                   const std::function<ActorInstance*()>& currentInstance,
+                                   const std::function<void()>& onEdited) {
+    const std::vector<ExposedVariable>& variables = ActorAsset::GetExposedVariables(classData);
+    if (variables.empty()) return;
+
+    rows.push_back(PropertyRows::HeaderRow("vars.header", "Variables"));
+
+    for (const ExposedVariable& var : variables) {
+        const std::string name = var.name;
+        const VariableOverride* ovr = ActorOverrides::FindVariable(inst, name);
+        auto overridden = [currentInstance, name]() {
+            ActorInstance* i = currentInstance();
+            return i && ActorOverrides::FindVariable(*i, name) != nullptr;
+        };
+        auto reset = [currentInstance, name]() {
+            if (ActorInstance* i = currentInstance()) ActorOverrides::ClearVariable(*i, name);
+        };
+
+        if (!var.isArray) {
+            const std::string current = (ovr && !ovr->isArray) ? ovr->value : var.defaultValue;
+            PropertyRow row = MakeVariableValueRow("var." + name, name, var.type, current,
+                [currentInstance, onEdited, name, defaultValue = var.defaultValue](const std::string& text) {
+                    ActorInstance* i = currentInstance();
+                    if (!i) return;
+                    ActorOverrides::SetVariable(*i, name, text, defaultValue);
+                    if (onEdited) onEdited();
+                });
+            DecorateOverrideRow(row, overridden, reset, onEdited);
+            rows.push_back(row);
+            continue;
+        }
+
+        const std::vector<std::string> values = EffectiveVariableArray(inst, var);
+        PropertyRow header = PropertyRows::HeaderRow("var." + name + ".h", name + " (" + std::to_string(values.size()) + ")");
+        DecorateOverrideRow(header, overridden, reset, onEdited);
+        rows.push_back(header);
+
+        for (size_t i = 0; i < values.size(); i++) {
+            rows.push_back(MakeVariableValueRow("var." + name + "." + std::to_string(i), "[" + std::to_string(i) + "]", var.type, values[i],
+                [currentInstance, onEdited, var, i](const std::string& text) {
+                    ActorInstance* inst = currentInstance();
+                    if (!inst) return;
+                    std::vector<std::string> next = EffectiveVariableArray(*inst, var);
+                    if (i >= next.size()) return;
+                    next[i] = text;
+                    ActorOverrides::SetVariableArray(*inst, var.name, next, var.arrayDefaults);
+                    if (onEdited) onEdited();
+                }));
+        }
+
+        rows.push_back(PropertyRows::CellsRow("var." + name + ".buttons", {
+            PropertyRows::ButtonCell("Add", 0.0f, [currentInstance, onEdited, var](Rectangle) {
+                ActorInstance* inst = currentInstance();
+                if (!inst) return;
+                std::vector<std::string> next = EffectiveVariableArray(*inst, var);
+                next.push_back(ExposedValueText::DefaultFor(var.type));
+                ActorOverrides::SetVariableArray(*inst, var.name, next, var.arrayDefaults);
+                if (onEdited) onEdited();
+            }),
+            PropertyRows::ButtonCell("Remove Last", 0.0f, [currentInstance, onEdited, var](Rectangle) {
+                ActorInstance* inst = currentInstance();
+                if (!inst) return;
+                std::vector<std::string> next = EffectiveVariableArray(*inst, var);
+                if (next.empty()) return;
+                next.pop_back();
+                ActorOverrides::SetVariableArray(*inst, var.name, next, var.arrayDefaults);
+                if (onEdited) onEdited();
+            })
+        }));
+    }
+}
+
 static void BuildClassComponentsRows(ActorInstance& inst, std::vector<PropertyRow>& rows,
                                       const std::function<ActorInstance*()>& currentInstance,
                                       const std::function<void()>& onEdited,
@@ -353,6 +457,8 @@ static void BuildClassComponentsRows(ActorInstance& inst, std::vector<PropertyRo
         rows.push_back(msg);
         return;
     }
+
+    AddExposedVariableRows(inst, *classData, rows, currentInstance, onEdited);
 
     const auto& comps = classData->components;
     if (comps.empty()) {

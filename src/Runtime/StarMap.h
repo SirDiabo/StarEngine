@@ -13,6 +13,13 @@ struct ComponentOverride {
     std::map<std::string, std::vector<std::string>> arrayFields;
 };
 
+struct VariableOverride {
+    std::string name;
+    bool isArray = false;
+    std::string value;
+    std::vector<std::string> arrayValues;
+};
+
 struct ActorInstance {
     std::string id;
     std::string name;
@@ -22,6 +29,7 @@ struct ActorInstance {
     std::vector<ComponentDecl> components;
     std::string actorKind;
     std::vector<ComponentOverride> overrides;
+    std::vector<VariableOverride> variableOverrides;
 
     float posX = 0, posY = 0, posZ = 0;
     float rotX = 0, rotY = 0, rotZ = 0;

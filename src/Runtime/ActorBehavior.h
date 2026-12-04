@@ -36,6 +36,7 @@ public:
 
     virtual void CollectSavableVariables(std::vector<SavableVariable>& out) {}
     virtual void ApplySavedVariable(const SavableVariable& saved) {}
+    virtual void ApplyExposedVariable(const SavableVariable& value) {}
 
     virtual void VisitReplicatedVariables(const ReplicatedVariableVisitor& visitor) {}
     virtual bool FindReplicatedVariable(const std::string& name, ReplicationMode& outMode) { return false; }

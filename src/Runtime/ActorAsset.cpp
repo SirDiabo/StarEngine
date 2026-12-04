@@ -303,4 +303,17 @@ ActorBehavior* CreateBehavior(const ActorAssetData& data) {
     return provider->createActorBehavior(*data.behaviorContent, data.components);
 }
 
+const std::vector<ExposedVariable>& GetExposedVariables(const ActorAssetData& data) {
+    if (!data.exposedComputed) {
+        data.exposedComputed = true;
+        if (!data.programmingInterface.empty() && data.behaviorContent) {
+            const ProgrammingInterfaceInfo* provider = ProgrammingInterfaceRegistry::Get().Find(data.programmingInterface);
+            if (provider && provider->listExposedVariables) {
+                data.exposedVariables = provider->listExposedVariables(*data.behaviorContent, data.components);
+            }
+        }
+    }
+    return data.exposedVariables;
+}
+
 }

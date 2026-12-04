@@ -385,6 +385,13 @@ void StargraphEditorPanel::BuildVariableRows(std::vector<PropertyRow>& rows, int
             }
         }));
 
+    if (var.type == PinType::Boolean || var.type == PinType::Integer || var.type == PinType::Float ||
+        var.type == PinType::String || var.type == PinType::Vec3 || var.type == PinType::Rotator) {
+        rows.push_back(BoolRow(prefix + "expose", "Expose On Spawn", var.exposeOnSpawn, [this, idx](bool enabled) {
+            if (Variable* v = DetailVariable(idx, false)) { v->exposeOnSpawn = enabled; isDirty = true; }
+        }));
+    }
+
     rows.push_back(CellsRow(prefix + "save", {
         LabelCell("Save File", 90.0f),
         ButtonCell(var.saveFile.empty() ? std::string("None") : var.saveFile, 0.0f, [this, idx](Rectangle r) {

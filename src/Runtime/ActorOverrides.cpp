@@ -157,6 +157,56 @@ void ClearTransform(ActorInstance& inst, const ComponentDecl& base, const std::s
     ClearField(inst, base, transformKey);
 }
 
+const VariableOverride* FindVariable(const ActorInstance& inst, const std::string& name) {
+    for (const VariableOverride& var : inst.variableOverrides) {
+        if (var.name == name) return &var;
+    }
+    return nullptr;
+}
+
+void SetVariable(ActorInstance& inst, const std::string& name, const std::string& value, const std::string& defaultValue) {
+    if (value == defaultValue) {
+        ClearVariable(inst, name);
+        return;
+    }
+    for (VariableOverride& var : inst.variableOverrides) {
+        if (var.name != name) continue;
+        var.isArray = false;
+        var.value = value;
+        var.arrayValues.clear();
+        return;
+    }
+    VariableOverride added;
+    added.name = name;
+    added.value = value;
+    inst.variableOverrides.push_back(added);
+}
+
+void SetVariableArray(ActorInstance& inst, const std::string& name, const std::vector<std::string>& values,
+                      const std::vector<std::string>& defaults) {
+    if (values == defaults) {
+        ClearVariable(inst, name);
+        return;
+    }
+    for (VariableOverride& var : inst.variableOverrides) {
+        if (var.name != name) continue;
+        var.isArray = true;
+        var.value.clear();
+        var.arrayValues = values;
+        return;
+    }
+    VariableOverride added;
+    added.name = name;
+    added.isArray = true;
+    added.arrayValues = values;
+    inst.variableOverrides.push_back(added);
+}
+
+void ClearVariable(ActorInstance& inst, const std::string& name) {
+    inst.variableOverrides.erase(std::remove_if(inst.variableOverrides.begin(), inst.variableOverrides.end(),
+        [&](const VariableOverride& var) { return var.name == name; }), inst.variableOverrides.end());
+}
+
 void ClearComponent(ActorInstance& inst, const ComponentDecl& base) {
     inst.overrides.erase(std::remove_if(inst.overrides.begin(), inst.overrides.end(),
         [&](const ComponentOverride& ovr) { return Matches(ovr, base); }), inst.overrides.end());

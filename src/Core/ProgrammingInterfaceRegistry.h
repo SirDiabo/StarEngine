@@ -1,5 +1,6 @@
 #pragma once
 #include "Runtime/ComponentDecl.h"
+#include "Core/ExposedVariable.h"
 #include "Core/SectionFileIO.h"
 #include <ostream>
 #include <string>
@@ -62,6 +63,7 @@ struct ProgrammingInterfaceInfo {
     std::function<void(std::ostream&, const IBehaviorContent&, const std::string& prefix)> saveActorContent;
     std::function<IBehaviorContent*(const std::vector<SectionFileIO::ParsedSection>&, const std::string& prefix)> loadActorContent;
     std::function<ActorBehavior*(IBehaviorContent&, const std::vector<ComponentDecl>& components)> createActorBehavior;
+    std::function<std::vector<ExposedVariable>(IBehaviorContent&, const std::vector<ComponentDecl>& components)> listExposedVariables;
     std::function<EditorTab*(const std::string& fullPath, const EditorServices& services)> createActorEditorTab;
 
     bool SupportsWidgets() const { return static_cast<bool>(createWidgetBehavior); }

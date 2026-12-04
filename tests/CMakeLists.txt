@@ -195,6 +195,25 @@ star_add_test(test_asset_save_path
     SOURCES
         "${STAR_SRC}/Core/PathSafety.cpp")
 
+star_add_test(test_exposed_values
+    SOURCES
+        TestModuleStub.cpp
+        "${STAR_SRC}/Runtime/ActorOverrides.cpp"
+        "${STAR_SRC}/Runtime/StarMap.cpp"
+        "${STAR_SRC}/Runtime/ComponentIds.cpp"
+        "${STAR_SRC}/Runtime/ComponentRegistry.cpp"
+        "${STAR_SRC}/Runtime/Object.cpp"
+        "${STAR_SRC}/Core/ObjectRefRegistry.cpp"
+        "${STAR_SRC}/Core/CookedFile.cpp"
+        "${STAR_SRC}/Core/CookedEntry.cpp"
+        "${STAR_SRC}/Core/ContentPathResolver.cpp"
+        "${STAR_SRC}/Core/CookedText.cpp"
+        "${STAR_SRC}/Core/StarPak.cpp"
+        "${STAR_SRC}/Core/PackageCipher.cpp"
+        "${STAR_SRC}/Core/PackageCompression.cpp"
+        "${STAR_SRC}/Core/Profiler.cpp"
+    LIBRARIES raylib)
+
 star_add_test(test_package_bundle
     SOURCES
         "${STAR_SRC}/Core/PackageBundle.cpp"

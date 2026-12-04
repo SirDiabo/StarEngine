@@ -60,6 +60,29 @@ void RegisterStargraphInterface() {
         return new StargraphBehavior(static_cast<StargraphBehaviorContent&>(content).graph);
     };
 
+    info.listExposedVariables = [](IBehaviorContent& content, const std::vector<ComponentDecl>&) {
+        std::vector<ExposedVariable> out;
+        for (const Variable& var : static_cast<StargraphBehaviorContent&>(content).graph.GetVariables()) {
+            if (!var.exposeOnSpawn) continue;
+            ExposedVariable exposed;
+            switch (var.type) {
+                case PinType::Boolean: exposed.type = ExposedType::Bool; break;
+                case PinType::Integer: exposed.type = ExposedType::Int; break;
+                case PinType::Float: exposed.type = ExposedType::Float; break;
+                case PinType::String: exposed.type = ExposedType::String; break;
+                case PinType::Vec3: exposed.type = ExposedType::Vec3; break;
+                case PinType::Rotator: exposed.type = ExposedType::Rotator; break;
+                default: continue;
+            }
+            exposed.name = var.name;
+            exposed.isArray = var.isArray;
+            exposed.defaultValue = var.isArray ? std::string() : std::string(var.value);
+            if (var.isArray) exposed.arrayDefaults = var.arrayValues;
+            out.push_back(std::move(exposed));
+        }
+        return out;
+    };
+
 #ifndef STARENGINE_GAME_BUILD
     info.createActorEditorTab = [](const std::string& fullPath, const EditorServices& services) -> EditorTab* {
         auto* tab = new StargraphEditorTab(fullPath);

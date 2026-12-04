@@ -116,6 +116,23 @@ bool StarMap::SaveToStream(std::ostream& out) const {
         out << "Graph=" << inst.classAssetPath << "\n";
         out << "Id=" << inst.id << "\n";
         out << "ActorKind=" << inst.actorKind << "\n";
+        if (!inst.variableOverrides.empty()) {
+            out << "VariableCount=" << inst.variableOverrides.size() << "\n";
+            for (size_t v = 0; v < inst.variableOverrides.size(); v++) {
+                const VariableOverride& var = inst.variableOverrides[v];
+                const std::string prefix = "Variable" + std::to_string(v) + ".";
+                out << prefix << "Name=" << var.name << "\n";
+                out << prefix << "IsArray=" << (var.isArray ? "true" : "false") << "\n";
+                if (var.isArray) {
+                    out << prefix << "Count=" << var.arrayValues.size() << "\n";
+                    for (size_t item = 0; item < var.arrayValues.size(); item++) {
+                        out << prefix << "Item" << item << "=" << var.arrayValues[item] << "\n";
+                    }
+                } else {
+                    out << prefix << "Value=" << var.value << "\n";
+                }
+            }
+        }
         if (!inst.overrides.empty()) {
             out << "OverrideCount=" << inst.overrides.size() << "\n";
             for (size_t o = 0; o < inst.overrides.size(); o++) {
@@ -301,6 +318,29 @@ bool StarMap::LoadFromStream(std::istream& in) {
             }
             ComponentIds::EnsureIds(inst.components);
             if (const std::string* v = Find(section, "Id")) inst.id = *v;
+            if (const std::string* v = Find(section, "VariableCount")) {
+                int variableCount = SafeParse::ToInt(*v);
+                for (int n = 0; n < variableCount; n++) {
+                    const std::string prefix = "Variable" + std::to_string(n) + ".";
+                    const std::string* name = Find(section, prefix + "Name");
+                    if (!name || name->empty()) continue;
+                    VariableOverride var;
+                    var.name = *name;
+                    if (const std::string* arr = Find(section, prefix + "IsArray")) var.isArray = (*arr == "true");
+                    if (var.isArray) {
+                        if (const std::string* count = Find(section, prefix + "Count")) {
+                            int itemCount = SafeParse::ToInt(*count);
+                            if (itemCount > 0) var.arrayValues.resize((size_t)itemCount);
+                            for (int item = 0; item < itemCount; item++) {
+                                if (const std::string* iv = Find(section, prefix + "Item" + std::to_string(item))) var.arrayValues[(size_t)item] = *iv;
+                            }
+                        }
+                    } else if (const std::string* value = Find(section, prefix + "Value")) {
+                        var.value = *value;
+                    }
+                    inst.variableOverrides.push_back(var);
+                }
+            }
             if (const std::string* v = Find(section, "OverrideCount")) {
                 int overrideCount = SafeParse::ToInt(*v);
                 for (int o = 0; o < overrideCount; o++) {

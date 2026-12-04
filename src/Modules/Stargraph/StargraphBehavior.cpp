@@ -146,6 +146,13 @@ void StargraphBehavior::ApplySavedVariable(const SavableVariable& saved) {
     else if (!saved.isArray && !var->isArray) var->value = saved.value;
 }
 
+void StargraphBehavior::ApplyExposedVariable(const SavableVariable& value) {
+    Variable* var = graph.FindVariable(value.name);
+    if (!var || !var->exposeOnSpawn) return;
+    if (value.isArray && var->isArray) var->arrayValues = value.arrayValues;
+    else if (!value.isArray && !var->isArray) var->value = value.value;
+}
+
 void StargraphBehavior::VisitReplicatedVariables(const ReplicatedVariableVisitor& visitor) {
     for (const Variable& var : graph.GetVariables()) visitor(var.name, var.value, var.replication);
 }

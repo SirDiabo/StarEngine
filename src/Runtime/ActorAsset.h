@@ -1,6 +1,7 @@
 #pragma once
 #include "ActorSettings.h"
 #include "ComponentDecl.h"
+#include "Core/ExposedVariable.h"
 #include "Core/SectionFileIO.h"
 #include <istream>
 #include <ostream>
@@ -17,6 +18,8 @@ struct ActorAssetData {
     ActorSettings settings;
     std::vector<ComponentDecl> components;
     IBehaviorContent* behaviorContent = nullptr;
+    mutable bool exposedComputed = false;
+    mutable std::vector<ExposedVariable> exposedVariables;
 
     ActorAssetData() = default;
     ActorAssetData(const ActorAssetData&) = delete;
@@ -53,5 +56,6 @@ ActorAssetHeader ReadHeader(const std::vector<SectionFileIO::ParsedSection>& sec
 void ReadComponents(const std::vector<SectionFileIO::ParsedSection>& sections, std::vector<ComponentDecl>& outComponents);
 
 ActorBehavior* CreateBehavior(const ActorAssetData& data);
+const std::vector<ExposedVariable>& GetExposedVariables(const ActorAssetData& data);
 
 }

@@ -185,6 +185,7 @@ struct Variable {
 
     ReplicationMode replication = ReplicationMode::Local;
     std::string saveFile; // Name of a project Save File (SaveFileRegistry). Empty = not saved.
+    bool exposeOnSpawn = false;
 
     std::string DefaultElementText() const;
 };

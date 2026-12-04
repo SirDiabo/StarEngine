@@ -154,6 +154,13 @@ private:
                 Error(v->line, v->column, "Widget variables cannot be replicated");
             if (widgetMode && !v->saveFile.empty())
                 Error(v->line, v->column, "Widget variables cannot be saved");
+            if (v->exposeOnSpawn) {
+                Kind valueKind = v->type.kind == Kind::Array ? v->type.elem : v->type.kind;
+                bool supported = valueKind == Kind::Bool || valueKind == Kind::Int || valueKind == Kind::Float ||
+                                 valueKind == Kind::String || valueKind == Kind::Vec3 || valueKind == Kind::Rotator;
+                if (widgetMode) Error(v->line, v->column, "Widget variables cannot be exposed on spawn");
+                else if (!supported) Error(v->line, v->column, "Variables of type " + v->type.ToString() + " cannot be exposed on spawn");
+            }
             if (v->replication != ReplicationMode::Local && (v->type.kind == Kind::Array || v->type.kind == Kind::Actor || v->type.kind == Kind::Component || v->type.kind == Kind::Element || v->type.kind == Kind::Hit))
                 Error(v->line, v->column, "Variables of type " + v->type.ToString() + " cannot be replicated");
             if (!v->saveFile.empty() && (v->type.kind == Kind::Actor || v->type.kind == Kind::Component || v->type.kind == Kind::Element || v->type.kind == Kind::Hit || (v->type.kind == Kind::Array && v->type.elem == Kind::Actor)))
@@ -193,6 +200,7 @@ private:
         for (const Annotation& a : v.annotations) {
             if (a.name == "replicated") v.replication = ReplicationMode::Replicated;
             else if (a.name == "server_only") v.replication = ReplicationMode::ServerOnly;
+            else if (a.name == "expose_on_spawn") v.exposeOnSpawn = true;
             else if (a.name == "save") {
                 if (!a.hasArg || a.arg.empty()) Error(a.line, a.column, "@save needs a save file name, e.g. @save(\"player\")");
                 else v.saveFile = a.arg;

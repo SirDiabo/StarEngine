@@ -68,6 +68,14 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
         if (const ActorAssetData* classData = ActorClassCache::Get().GetOrLoad(inst.classAssetPath)) {
             actor->ApplySettings(classData->settings);
             if (ActorBehavior* behavior = ActorAsset::CreateBehavior(*classData)) {
+                for (const VariableOverride& variable : inst.variableOverrides) {
+                    SavableVariable value;
+                    value.name = variable.name;
+                    value.isArray = variable.isArray;
+                    value.value = variable.value;
+                    value.arrayValues = variable.arrayValues;
+                    behavior->ApplyExposedVariable(value);
+                }
                 actor->SetBehavior(behavior);
             } else if (!classData->programmingInterface.empty()) {
                 TraceLog(LOG_WARNING, "WorldSpawner: programming interface \"%s\" is unavailable for \"%s\"; actor spawned without logic",

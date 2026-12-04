@@ -1005,6 +1005,7 @@ void Stargraph::SaveGraphContent(std::ostream& out, const std::string& prefix) c
         }
         out << "Replication=" << ReplicationModeToString(var.replication) << "\n";
         out << "SaveFile=" << var.saveFile << "\n";
+        if (var.exposeOnSpawn) out << "ExposeOnSpawn=true\n";
         out << "\n";
     }
 
@@ -1332,6 +1333,7 @@ bool Stargraph::LoadGraphContent(const std::vector<SectionFileIO::ParsedSection>
             }
             if (const std::string* v = FindEntry(section, "Replication")) var.replication = ReplicationModeFromString(*v);
             if (const std::string* v = FindEntry(section, "SaveFile")) var.saveFile = *v;
+            if (const std::string* v = FindEntry(section, "ExposeOnSpawn")) var.exposeOnSpawn = (*v == "true");
             variables.push_back(var);
         }
     }

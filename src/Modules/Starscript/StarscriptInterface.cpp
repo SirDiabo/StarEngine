@@ -2,6 +2,7 @@
 #include "StarscriptBehavior.h"
 #include "StarscriptWidgetBehavior.h"
 #include "StarscriptCompiler.h"
+#include "StarscriptRuntime.h"
 #include "Core/SectionFileIO.h"
 #include "Core/SafeParse.h"
 #include <sstream>
@@ -90,6 +91,42 @@ void RegisterStarscriptInterface() {
         StarscriptContent& content = static_cast<StarscriptContent&>(base);
         if (!content.compiled) content.compiled = Compile(content.source, components);
         return new StarscriptBehavior(content.compiled);
+    };
+
+    info.listExposedVariables = [](IBehaviorContent& base, const std::vector<ComponentDecl>& components) {
+        std::vector<ExposedVariable> out;
+        StarscriptContent& content = static_cast<StarscriptContent&>(base);
+        if (!content.compiled) content.compiled = Compile(content.source, components);
+        if (!content.compiled || !content.compiled->valid) return out;
+
+        Instance defaults(content.compiled);
+        for (size_t n = 0; n < content.compiled->vars.size() && n < defaults.GlobalCount(); n++) {
+            const VarDef& def = *content.compiled->vars[n];
+            if (!def.exposeOnSpawn) continue;
+
+            const bool isArray = def.type.kind == Kind::Array;
+            const Kind valueKind = isArray ? def.type.elem : def.type.kind;
+            ExposedVariable exposed;
+            switch (valueKind) {
+                case Kind::Bool: exposed.type = ExposedType::Bool; break;
+                case Kind::Int: exposed.type = ExposedType::Int; break;
+                case Kind::Float: exposed.type = ExposedType::Float; break;
+                case Kind::String: exposed.type = ExposedType::String; break;
+                case Kind::Vec3: exposed.type = ExposedType::Vec3; break;
+                case Kind::Rotator: exposed.type = ExposedType::Rotator; break;
+                default: continue;
+            }
+            exposed.name = def.name;
+            exposed.isArray = isArray;
+            const Value& value = defaults.GlobalAt((int)n);
+            if (isArray) {
+                if (value.arr) for (const Value& element : *value.arr) exposed.arrayDefaults.push_back(Serialize(element));
+            } else {
+                exposed.defaultValue = Serialize(value);
+            }
+            out.push_back(std::move(exposed));
+        }
+        return out;
     };
 
     info.createDefaultContent = []() -> IBehaviorContent* {
