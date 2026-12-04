@@ -499,7 +499,8 @@ static void BuildInlineComponentsRows(ActorInstance& inst, std::vector<PropertyR
                                        const std::string& selectedComponentId,
                                        const std::function<void(const std::string&)>& onSelectComponent,
                                        const std::function<void()>& onAddComponent,
-                                       const std::function<void(const std::string&)>& onRemoveComponent) {
+                                       const std::function<void(const std::string&)>& onRemoveComponent,
+                                       const std::function<void()>& onPromoteToClass) {
     std::vector<ComponentListEntry> entries;
     for (const ComponentTree::Entry& flat : ComponentTree::Flatten(inst.components)) {
         const ComponentDecl& comp = inst.components[flat.index];
@@ -526,6 +527,15 @@ static void BuildInlineComponentsRows(ActorInstance& inst, std::vector<PropertyR
     addRow.label = "Add Component";
     addRow.onButtonPressed = [onAddComponent]() { if (onAddComponent) onAddComponent(); };
     rows.push_back(addRow);
+
+    if (onPromoteToClass) {
+        PropertyRow promoteRow;
+        promoteRow.id = "inline.promote";
+        promoteRow.kind = PropertyRowKind::Button;
+        promoteRow.label = "Promote To Class";
+        promoteRow.onButtonPressed = [onPromoteToClass]() { onPromoteToClass(); };
+        rows.push_back(promoteRow);
+    }
 
     ComponentDecl* comp = ComponentIds::FindById(inst.components, activeId);
     if (!comp) return;
@@ -678,7 +688,8 @@ std::vector<PropertyRow> BuildActorPropertyRows(
     const std::string& selectedComponentId,
     const std::function<void(const std::string&)>& onSelectComponent,
     const std::function<void()>& onAddComponent,
-    const std::function<void(const std::string&)>& onRemoveComponent) {
+    const std::function<void(const std::string&)>& onRemoveComponent,
+    const std::function<void()>& onPromoteToClass) {
 
     std::vector<PropertyRow> rows;
 
@@ -734,7 +745,7 @@ std::vector<PropertyRow> BuildActorPropertyRows(
         BuildClassComponentsRows(inst, rows, currentInstance, onEdited, onOpenAsset, selectedComponentId, onSelectComponent);
     } else {
         BuildInlineComponentsRows(inst, rows, currentInstance, onEdited, selectedComponentId, onSelectComponent,
-                                  onAddComponent, onRemoveComponent);
+                                  onAddComponent, onRemoveComponent, onPromoteToClass);
     }
 
     return rows;

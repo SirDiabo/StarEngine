@@ -191,6 +191,10 @@ star_add_test(test_save_keys)
 
 star_add_test(test_component_refs)
 
+star_add_test(test_asset_save_path
+    SOURCES
+        "${STAR_SRC}/Core/PathSafety.cpp")
+
 star_add_test(test_package_bundle
     SOURCES
         "${STAR_SRC}/Core/PackageBundle.cpp"

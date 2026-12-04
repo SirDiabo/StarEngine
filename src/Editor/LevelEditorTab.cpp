@@ -3,6 +3,11 @@
 #include "DetailsPanel.h"
 #include "ActorDetailsBuilder.h"
 #include "Runtime/ComponentIds.h"
+#include "Runtime/ActorAsset.h"
+#include "Runtime/ActorClassCache.h"
+#include "Core/AssetSavePath.h"
+#include "Core/ContentPathResolver.h"
+#include "Core/ProgrammingInterfaceRegistry.h"
 #include "Runtime/ComponentTree.h"
 #include "OutlinerPanel.h"
 #include "ContentBrowserPanel.h"
@@ -101,8 +106,9 @@ void LevelEditorTab::Initialize() {
             detailsComponentId.clear();
             viewportPanel->MarkDirty();
         };
+        std::function<void()> onPromoteToClass = [this]() { PromoteSelectedToClass(); };
         return BuildActorPropertyRows(inst, currentInstance, onEdited, onOpenAsset, detailsComponentId, onSelectComponent,
-                                      onAddComponent, onRemoveComponent);
+                                      onAddComponent, onRemoveComponent, onPromoteToClass);
     };
     detailsPanel->onComponentTypePicked = [this](const std::string& componentType) {
         const StarMap* map = viewportPanel->GetStarMap();
@@ -283,6 +289,87 @@ void LevelEditorTab::LoadLayoutFromDialog() {
         "Load Layout", dir, "Layout Files", "*.cfg");
     if (!path.empty())
         LoadLayout(path);
+}
+
+void LevelEditorTab::PromoteSelectedToClass() {
+    const StarMap* map = viewportPanel->GetStarMap();
+    int* idx = viewportPanel->GetSelectedActorIndexPtr();
+    if (!map || !idx || *idx < 0 || *idx >= (int)map->GetInstances().size()) return;
+    const ActorInstance& inst = map->GetInstances()[*idx];
+    if (!inst.classAssetPath.empty()) return;
+
+    std::vector<std::string> interfaces;
+    for (const ProgrammingInterfaceInfo* info : ProgrammingInterfaceRegistry::Get().GetAvailableForActors()) {
+        if (info->createActorEditorTab && info->createActorContent) interfaces.push_back(info->name);
+    }
+    if (interfaces.empty()) {
+        TraceLog(LOG_WARNING, "Promote To Class: no programming interface is available (is its module enabled?)");
+        return;
+    }
+
+    std::string defaultName = inst.name.empty() ? std::string("NewActor") : inst.name;
+    std::string folder = ContentPathResolver::MakeRelative(contentPanel->CurrentFolderPath());
+    if (folder == ".") folder.clear();
+
+    const std::string instanceId = inst.id;
+    SaveActorDialog::Get().Open("Promote To Class", defaultName, folder, interfaces,
+        [this, instanceId](const SaveActorDialog::Result& result, std::string& error) {
+            return CompletePromote(instanceId, result, error);
+        });
+}
+
+bool LevelEditorTab::CompletePromote(const std::string& instanceId, const SaveActorDialog::Result& result, std::string& error) {
+    const StarMap* map = viewportPanel->GetStarMap();
+    ActorInstance* inst = nullptr;
+    if (map) {
+        for (const ActorInstance& candidate : map->GetInstances()) {
+            if (candidate.id == instanceId) { inst = const_cast<ActorInstance*>(&candidate); break; }
+        }
+    }
+    if (!inst || !inst->classAssetPath.empty()) {
+        error = "The actor no longer exists or is already a class.";
+        return false;
+    }
+
+    const ProgrammingInterfaceInfo* info = ProgrammingInterfaceRegistry::Get().Find(result.interfaceName);
+    if (!info || !info->SupportsActors() || !info->IsAvailable() || !info->createActorContent) {
+        error = "The selected interface is not available.";
+        return false;
+    }
+
+    const std::string relativeTarget = AssetSavePath::RelativeTarget(result.name, result.folder, ".staractor");
+    std::filesystem::path target = ContentPathResolver::Resolve(relativeTarget);
+    if (std::filesystem::exists(target)) {
+        error = target.filename().string() + " already exists in that folder.";
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(target.parent_path(), ec);
+    if (ec) {
+        error = "Could not create the folder: " + ec.message();
+        return false;
+    }
+
+    ActorAssetData data;
+    data.assetName = result.name;
+    data.parentClass = "Actor";
+    data.programmingInterface = info->name;
+    data.components = inst->components;
+    data.behaviorContent = info->createActorContent();
+    if (!ActorAsset::Save(target.string(), data)) {
+        error = "Could not write " + target.filename().string() + ".";
+        return false;
+    }
+    ActorClassCache::Get().Invalidate(target.string());
+
+    inst->classAssetPath = relativeTarget;
+    inst->className = "Actor";
+    inst->actorKind.clear();
+    inst->components.clear();
+    inst->overrides.clear();
+    detailsComponentId.clear();
+    viewportPanel->MarkDirty();
+    return true;
 }
 
 void LevelEditorTab::TogglePanelVisible(const std::string& name) {

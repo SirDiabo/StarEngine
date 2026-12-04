@@ -40,6 +40,7 @@ public:
     void ResetForProjectChange();
 
     std::function<void(const std::string& fullPath, const std::string& extension)> onAssetOpened;
+    std::string CurrentFolderPath() const { return GetCurrentFolderPath(); }
     std::function<void(const std::string& fullPath, const std::string& extension, Vector2 dropPos)> onAssetDragged;
 
 private:

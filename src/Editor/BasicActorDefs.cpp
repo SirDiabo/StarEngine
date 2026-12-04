@@ -63,7 +63,7 @@ const std::vector<BasicActorDef>& GetBasicActorDefs() {
         BasicActorDef trigger;
         trigger.label = "Trigger Box";
         trigger.accentColor = {90, 200, 255, 255};
-        trigger.iconFile = "icon_triggerbox.png";
+        trigger.iconFile = "icon_actor_trigger.png";
         trigger.kindName = "TriggerBoxActor";
         ComponentDecl collision = MakeComponent("CollisionComponent");
         collision.fields["IsTrigger"] = "true";

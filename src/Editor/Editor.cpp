@@ -25,6 +25,7 @@
 #include "Core/Widgets/DragDropController.h"
 #include "ImportDetailsPanel.h"
 #include "ImportOptionsDialog.h"
+#include "SaveActorDialog.h"
 #include "ImportReportPanel.h"
 #include "PopupLayer.h"
 #include "ContentBrowserPanel.h"
@@ -164,6 +165,7 @@ void Editor::Render() {
     // Layer 6: import details popup (above everything but asset picker dropdowns).
     ImportDetailsPanel::Get().Render();
     ImportOptionsDialog::Get().Render();
+    SaveActorDialog::Get().Render();
     ImportReportPanel::Get().Render();
     PopupLayer::RenderAll();
 

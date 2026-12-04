@@ -1,6 +1,7 @@
 #pragma once
 #include "EditorTab.h"
 #include "DockArea.h"
+#include "SaveActorDialog.h"
 #include <string>
 #include <functional>
 
@@ -46,6 +47,8 @@ public:
 
 private:
     void BuildDefaultLayout();
+    void PromoteSelectedToClass();
+    bool CompletePromote(const std::string& instanceId, const SaveActorDialog::Result& result, std::string& error);
 
     DockArea dockArea;
     FunctionUndoDocument* undoDocument = nullptr;
