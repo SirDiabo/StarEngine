@@ -166,6 +166,11 @@ void Editor::Render() {
     ImportDetailsPanel::Get().Render();
     ImportOptionsDialog::Get().Render();
     SaveActorDialog::Get().Render();
+    bool discardConfirmed = false;
+    if (discardMapPopup.Render(discardConfirmed)) {
+        if (discardConfirmed && !pendingMapPath.empty()) OpenMapInLevelTab(pendingMapPath);
+        pendingMapPath.clear();
+    }
     ImportReportPanel::Get().Render();
     PopupLayer::RenderAll();
 
@@ -260,6 +265,19 @@ void Editor::RenderEditorTabBar(float x, float y, float width) {
     DrawLine((int)x, (int)(y + EDITOR_TAB_BAR_H - 1), (int)(x + width), (int)(y + EDITOR_TAB_BAR_H - 1), theme.splitter);
 }
 
+void Editor::OpenMapInLevelTab(const std::string& fullPath) {
+    levelTab->GetViewport()->LoadMap(fullPath);
+    for (int i = 0; i < (int)editorTabs.size(); i++) {
+        if (editorTabs[i].get() == levelTab) {
+            editorTabs[activeEditorTab]->OnDeactivated();
+            activeEditorTab = i;
+            editorTabs[activeEditorTab]->OnActivated();
+            editorTabs[activeEditorTab]->BuildMenus(menuBar);
+            break;
+        }
+    }
+}
+
 void Editor::OpenAssetInTab(const std::string& fullPath, const std::string& extension) {
     if (extension == ".starasset") {
         for (int i = 0; i < (int)editorTabs.size(); i++) {
@@ -298,18 +316,13 @@ void Editor::OpenAssetInTab(const std::string& fullPath, const std::string& exte
         editorTabs[activeEditorTab]->OnActivated();
         editorTabs[activeEditorTab]->BuildMenus(menuBar);
     } else if (extension == ".starmap") {
-        // Map loads into the level editor tab.
-        levelTab->GetViewport()->LoadMap(fullPath);
-        // Switch to level editor.
-        for (int i = 0; i < (int)editorTabs.size(); i++) {
-            if (editorTabs[i].get() == levelTab) {
-                editorTabs[activeEditorTab]->OnDeactivated();
-                activeEditorTab = i;
-                editorTabs[activeEditorTab]->OnActivated();
-                editorTabs[activeEditorTab]->BuildMenus(menuBar);
-                break;
-            }
+        ViewportPanel* viewport = levelTab->GetViewport();
+        if (viewport->IsMapDirty() && viewport->GetMapPath() != fullPath) {
+            pendingMapPath = fullPath;
+            discardMapPopup.Open("The open map has unsaved changes. Opening another map discards them.", "Discard And Open");
+            return;
         }
+        OpenMapInLevelTab(fullPath);
     } else {
         const EditorAssetHandlerInfo* handler = EditorAssetHandlerRegistry::Get().FindHandler(extension);
         if (!handler) return;
@@ -528,7 +541,7 @@ void Editor::ResetCancelFlag() {
 void Editor::ResetProjectState() {
     if (!levelTab) return;
     if (levelTab->GetContentPanel()) levelTab->GetContentPanel()->ResetForProjectChange();
-    if (levelTab->GetViewport()) levelTab->GetViewport()->UnloadMap();
+    if (levelTab->GetViewport()) levelTab->GetViewport()->NewUnsavedMap();
 }
 
 void Editor::CloseAllAssetEditorTabs() {

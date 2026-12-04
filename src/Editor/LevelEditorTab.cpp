@@ -48,6 +48,8 @@ void LevelEditorTab::Initialize() {
     profilerPanel    = new ProfilerPanel();
 
     viewportPanel->Initialize();
+    viewportPanel->onSaveMapAsRequested = [this]() { RequestSaveMapAs(); };
+    viewportPanel->NewUnsavedMap();
     detailsPanel->Initialize();
     outlinerPanel->Initialize();
     contentPanel->Initialize();
@@ -369,6 +371,46 @@ bool LevelEditorTab::CompletePromote(const std::string& instanceId, const SaveAc
     inst->overrides.clear();
     detailsComponentId.clear();
     viewportPanel->MarkDirty();
+    return true;
+}
+
+void LevelEditorTab::RequestSaveMapAs() {
+    std::string folder = ContentPathResolver::MakeRelative(contentPanel->CurrentFolderPath());
+    if (folder == ".") folder.clear();
+
+    std::string name = "NewMap";
+    for (int n = 2; n < 1000; n++) {
+        std::filesystem::path candidate = ContentPathResolver::Resolve(AssetSavePath::RelativeTarget(name, folder, ".starmap"));
+        if (!std::filesystem::exists(candidate)) break;
+        name = "NewMap_" + std::to_string(n);
+    }
+
+    SaveActorDialog::Get().Open("Save Map", name, folder, {},
+        [this](const SaveActorDialog::Result& result, std::string& error) {
+            return CompleteSaveMapAs(result, error);
+        }, ".starmap");
+}
+
+bool LevelEditorTab::CompleteSaveMapAs(const SaveActorDialog::Result& result, std::string& error) {
+    if (!viewportPanel->IsMapUnsaved()) {
+        error = "The map was already saved.";
+        return false;
+    }
+    std::filesystem::path target = ContentPathResolver::Resolve(AssetSavePath::RelativeTarget(result.name, result.folder, ".starmap"));
+    if (std::filesystem::exists(target)) {
+        error = target.filename().string() + " already exists in that folder.";
+        return false;
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(target.parent_path(), ec);
+    if (ec) {
+        error = "Could not create the folder: " + ec.message();
+        return false;
+    }
+    if (!viewportPanel->SaveMapAs(target.string())) {
+        error = "Could not write " + target.filename().string() + ".";
+        return false;
+    }
     return true;
 }
 

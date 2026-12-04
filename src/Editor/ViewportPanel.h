@@ -36,6 +36,10 @@ public:
     int* GetSelectedActorIndexPtr() { return &selectedActorIndex; }
     const std::string& GetMapPath() const { return mapPath; }
     bool IsMapLoaded() const { return mapLoaded; }
+    bool IsMapUnsaved() const { return mapLoaded && mapPath.empty(); }
+    void NewUnsavedMap();
+    bool SaveMapAs(const std::string& path);
+    std::function<void()> onSaveMapAsRequested;
     bool IsMapDirty() const { return mapDirty; }
     bool IsDirty() const override { return mapDirty; }
 

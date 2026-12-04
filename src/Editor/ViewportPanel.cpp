@@ -268,6 +268,27 @@ void ViewportPanel::LoadMap(const std::string& path) {
     if (onMapReplaced) onMapReplaced();
 }
 
+void ViewportPanel::NewUnsavedMap() {
+    starMap = StarMap();
+    mapPath.clear();
+    mapLoaded = true;
+    mapDirty = false;
+    selectedActorIndex = -1;
+    ActorClassCache::Get().Clear();
+    if (onMapReplaced) onMapReplaced();
+}
+
+bool ViewportPanel::SaveMapAs(const std::string& path) {
+    if (!mapLoaded || path.empty()) return false;
+    mapPath = path;
+    if (!starMap.SaveToFile(mapPath)) {
+        mapPath.clear();
+        return false;
+    }
+    mapDirty = false;
+    return true;
+}
+
 void ViewportPanel::UnloadMap() {
     starMap = StarMap();
     mapPath.clear();
@@ -425,10 +446,13 @@ void ViewportPanel::DropBasicActor(const BasicActorDef& def, Vector2 screenPos) 
 }
 
 void ViewportPanel::SaveMap() {
-    if (!mapPath.empty()) {
-        starMap.SaveToFile(mapPath);
-        mapDirty = false;
+    if (!mapLoaded) return;
+    if (mapPath.empty()) {
+        if (onSaveMapAsRequested) onSaveMapAsRequested();
+        return;
     }
+    starMap.SaveToFile(mapPath);
+    mapDirty = false;
 }
 
 void ViewportPanel::UpdateCamera(Rectangle client) {
@@ -877,7 +901,7 @@ void ViewportPanel::HandleMapInteraction(Rectangle client) {
         mapDirty = true;
     }
 
-    if (WidgetInput::ScopeHasKeyboard() && IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_S) && mapDirty) SaveMap();
+    if (WidgetInput::ScopeHasKeyboard() && IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_S) && (mapDirty || mapPath.empty())) SaveMap();
 }
 
 void ViewportPanel::RenderToolbar() {
@@ -1191,12 +1215,5 @@ void ViewportPanel::Render() {
     if (flying) {
         const char* hint = "WASD fly  Q/E up/down  Scroll=speed  Release RMB to exit";
         DrawText(hint, (int)bounds.x + 8, (int)(client.y + client.height - 20), 11, {160, 160, 170, 200});
-    }
-
-    if (!mapLoaded) {
-        const char* msg = "Open a .starmap file from the Content Browser";
-        int tw = MeasureText(msg, 13);
-        DrawText(msg, (int)(bounds.x + bounds.width / 2 - tw / 2),
-                 (int)(bounds.y + bounds.height / 2), 13, theme.textSecondary);
     }
 }

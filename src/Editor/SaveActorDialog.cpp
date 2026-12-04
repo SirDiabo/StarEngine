@@ -14,12 +14,14 @@ SaveActorDialog& SaveActorDialog::Get() {
 }
 
 void SaveActorDialog::Open(const std::string& dialogTitle, const std::string& defaultName, const std::string& defaultFolder,
-                           const std::vector<std::string>& availableInterfaces, ConfirmCallback confirmCallback) {
-    if (active || availableInterfaces.empty()) return;
+                           const std::vector<std::string>& availableInterfaces, ConfirmCallback confirmCallback,
+                           const std::string& assetExtension) {
+    if (active) return;
     title = dialogTitle;
+    extension = assetExtension;
     values.name = defaultName;
     values.folder = AssetSavePath::NormalizeFolder(defaultFolder);
-    values.interfaceName = availableInterfaces.front();
+    values.interfaceName = availableInterfaces.empty() ? std::string() : availableInterfaces.front();
     interfaces = availableInterfaces;
     error.clear();
     onConfirm = std::move(confirmCallback);
@@ -52,10 +54,10 @@ std::vector<PropertyRow> SaveActorDialog::BuildRows() {
     }, "Content folder"));
     if (interfaces.size() > 1) {
         rows.push_back(EnumRow("interface", "Interface", values.interfaceName, interfaces, [this](const std::string& v) { values.interfaceName = v; }));
-    } else {
+    } else if (interfaces.size() == 1) {
         rows.push_back(ReadOnlyRow("interface", "Interface", values.interfaceName));
     }
-    rows.push_back(ReadOnlyRow("path", "Saves To", AssetSavePath::RelativeTarget(values.name, values.folder, ".staractor")));
+    rows.push_back(ReadOnlyRow("path", "Saves To", AssetSavePath::RelativeTarget(values.name, values.folder, extension)));
     if (!error.empty()) rows.push_back(ReadOnlyRow("error", "Error", error));
 
     PropertyRow buttons;

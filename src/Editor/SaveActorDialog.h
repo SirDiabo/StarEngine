@@ -20,7 +20,8 @@ public:
     using ConfirmCallback = std::function<bool(const Result& result, std::string& outError)>;
 
     void Open(const std::string& title, const std::string& defaultName, const std::string& defaultFolder,
-              const std::vector<std::string>& interfaces, ConfirmCallback onConfirm);
+              const std::vector<std::string>& interfaces, ConfirmCallback onConfirm,
+              const std::string& assetExtension = ".staractor");
     bool IsOpen() const { return active; }
     void Render();
 
@@ -31,6 +32,7 @@ private:
 
     bool active = false;
     std::string title;
+    std::string extension = ".staractor";
     Result values;
     std::vector<std::string> interfaces;
     std::string error;

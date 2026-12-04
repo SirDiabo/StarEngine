@@ -48,6 +48,8 @@ public:
 private:
     void BuildDefaultLayout();
     void PromoteSelectedToClass();
+    void RequestSaveMapAs();
+    bool CompleteSaveMapAs(const SaveActorDialog::Result& result, std::string& error);
     bool CompletePromote(const std::string& instanceId, const SaveActorDialog::Result& result, std::string& error);
 
     DockArea dockArea;

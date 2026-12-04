@@ -1,5 +1,6 @@
 #pragma once
 #include "EditorTab.h"
+#include "ConfirmPopup.h"
 #include <vector>
 #include <string>
 #include <memory>
@@ -45,6 +46,7 @@ public:
 private:
     void RenderEditorTabBar(float x, float y, float width);
     void OpenAssetInTab(const std::string& fullPath, const std::string& extension);
+    void OpenMapInLevelTab(const std::string& fullPath);
     void OpenEditorSettingsTab();
     void OpenProjectSettingsTab();
     void OpenPackageTab();
@@ -59,6 +61,8 @@ private:
     static const float MENU_BAR_H;
 
     std::vector<std::unique_ptr<EditorTab>> editorTabs;
+    ConfirmPopup discardMapPopup;
+    std::string pendingMapPath;
     int activeEditorTab = 0;
 
     LevelEditorTab* levelTab = nullptr;
