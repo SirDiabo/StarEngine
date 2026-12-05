@@ -1,3 +1,4 @@
+#include <functional>
 #include "Application.h"
 #include "MainThreadQueue.h"
 #include "UndoManager.h"
@@ -58,7 +59,7 @@ static void ForwardTraceLogToPanel(int logLevel, const char* text, va_list args)
     activeLogPanel->AddLog(buffer, level);
 }
 
-static bool CreateProject(const std::string& name) {
+static bool CreateProject(const std::string& name, const std::function<void()>& resetOpenProject) {
     fs::path projFile;
     std::string error;
     if (!ProjectCreation::CreateFolders(Project::GetProjectsDirectory(), name, projFile, error)) {
@@ -66,6 +67,7 @@ static bool CreateProject(const std::string& name) {
         return false;
     }
 
+    if (resetOpenProject) resetOpenProject();
     Project::Get().Load(projFile.string());
     Project::Get().Save();
     return true;
@@ -250,7 +252,14 @@ void Application::Run() {
         if (editor->WantsNewProject()) {
             std::string name = editor->GetNewProjectName();
             if (!name.empty()) {
-                CreateProject(name);
+                CreateProject(name, [this]() {
+                    if (World::Get().IsPlaying()) World::Get().EndPlay();
+                    editor->CloseAllAssetEditorTabs();
+                    editor->ResetProjectState();
+                    UndoManager::Get().Clear();
+                    AssetCache::Get().Clear();
+                    ActorClassCache::Get().Clear();
+                });
                 editor->ResetNewProjectFlag();
             }
         }

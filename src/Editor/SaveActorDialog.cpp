@@ -107,7 +107,7 @@ void SaveActorDialog::Render() {
     panel->SetProperties(rows);
 
     const float boxWidth = 420.0f;
-    float bodyHeight = (float)rows.size() * panel->rowHeight + 14.0f;
+    float bodyHeight = (float)rows.size() * panel->rowHeight + 40.0f;
     bodyHeight = std::min(bodyHeight, (float)GetScreenHeight() - 40.0f - PopupWindow::kHeaderHeight);
 
     PopupWindow::Frame frame = window.Draw(title, { boxWidth, bodyHeight }, PopupWindow::Options());

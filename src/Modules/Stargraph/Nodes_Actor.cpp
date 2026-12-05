@@ -5,6 +5,7 @@
 #include "Runtime/Actor.h"
 #include "Runtime/World.h"
 #include "Runtime/WorldSpawner.h"
+#include "Runtime/RuntimeSpawn.h"
 #include "Runtime/ActorClassCache.h"
 #include "Runtime/Networking/NetworkBackend.h"
 #include "Runtime/CollisionTrace.h"
@@ -362,7 +363,6 @@ void RegisterActorNodes() {
     spawnActor.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
         std::string classPath;
         ActorInstance instance;
-        instance.className = "Actor";
         instance.scaleX = instance.scaleY = instance.scaleZ = 1.0f;
         for (const Pin& p : node.inputs) {
             if (p.name == "Class") classPath = p.defaultValue;
@@ -371,31 +371,13 @@ void RegisterActorNodes() {
             else if (p.name == "Scale") ReadVec3(p, instance.scaleX, instance.scaleY, instance.scaleZ);
         }
 
-        if (!classPath.empty() && !ActorClassCache::Get().GetOrLoad(classPath)) {
-            TraceLog(LOG_WARNING, "Spawn Actor: could not load class '%s'", classPath.c_str());
-        }
-
-        size_t slash = classPath.find_last_of("/\\");
-        std::string filename = (slash == std::string::npos) ? classPath : classPath.substr(slash + 1);
-        size_t dot = filename.find_last_of('.');
-        std::string stem = (dot == std::string::npos) ? filename : filename.substr(0, dot);
-        instance.name = (stem.empty() ? std::string("Actor") : stem) + "_Instance";
-        instance.classAssetPath = classPath;
-
-        Actor* spawned = WorldSpawner::SpawnActorFromInstance(instance);
+        std::string spawnError;
+        Actor* spawned = RuntimeSpawn::Spawn(classPath, {instance.posX, instance.posY, instance.posZ},
+                                             {instance.rotX, instance.rotY, instance.rotZ},
+                                             {instance.scaleX, instance.scaleY, instance.scaleZ}, spawnError);
+        if (!spawned) TraceLog(LOG_WARNING, "Spawn Actor: %s", spawnError.c_str());
         if (spawned) {
-            NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-            if (backend && backend->IsHost()) {
-                spawned->SetNetId(backend->AllocateNetId());
-                ReplicatedActorSpawn spawn;
-                spawn.netId = spawned->GetNetId();
-                spawn.className = instance.className;
-                spawn.graphPath = classPath;
-                spawn.posX = spawned->position.x; spawn.posY = spawned->position.y; spawn.posZ = spawned->position.z;
-                spawn.rotX = spawned->rotation.x; spawn.rotY = spawned->rotation.y; spawn.rotZ = spawned->rotation.z;
-                spawn.scaleX = spawned->scale.x; spawn.scaleY = spawned->scale.y; spawn.scaleZ = spawned->scale.z;
-                backend->SendActorSpawn(spawn);
-            }
+            RuntimeSpawn::ReplicateIfHost(spawned, classPath);
 
             for (Pin& p : node.outputs) {
                 if (p.name == "Spawned Actor") {

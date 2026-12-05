@@ -46,6 +46,22 @@ void World::DestroyActor(Actor* actor) {
         if (pending == actor) return;
     }
     pendingDestroy.push_back(actor);
+
+    const std::string& persistentId = actor->GetPersistentId();
+    if (playing && !bulkDestroying && !actor->IsRuntimeSpawned() && !persistentId.empty()) {
+        bool known = false;
+        for (const std::string& id : destroyedLevelActorIds) {
+            if (id == persistentId) { known = true; break; }
+        }
+        if (!known) destroyedLevelActorIds.push_back(persistentId);
+    }
+}
+
+bool World::IsPendingDestroy(const Actor* actor) const {
+    for (const Actor* pending : pendingDestroy) {
+        if (pending == actor) return true;
+    }
+    return false;
 }
 
 void World::SetViewTarget(Actor* actor) {
@@ -116,6 +132,7 @@ void World::RemovePreTickHook(const std::string& name) {
 
 void World::BeginPlay() {
     SaveFileFormat::InvalidateCache();
+    destroyedLevelActorIds.clear();
     playing = true;
     Profiler::NotifyPlayState(true);
     ReplicationManager::Reset();
@@ -216,11 +233,14 @@ void World::EndPlay() {
     current.reserve(actors.size());
     for (const auto& a : actors) current.push_back(a.get());
 
+    bulkDestroying = true;
     for (Actor* actor : current) {
         actor->EndPlay();
         DestroyActor(actor);
     }
     FlushDestroyQueue();
+    bulkDestroying = false;
+    destroyedLevelActorIds.clear();
     playing = false;
     Profiler::NotifyPlayState(false);
     viewTarget = nullptr;

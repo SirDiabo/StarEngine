@@ -1,4 +1,7 @@
 #include "ComponentRegistry.h"
+#include <typeindex>
+#include <typeinfo>
+#include <unordered_map>
 #include "Runtime/Components/Component.h"
 #include "Core/SafeParse.h"
 #include "raylib.h"
@@ -44,6 +47,25 @@ static int editorApplyDepth = 0;
 bool ComponentRegistry::IsEditorApply() { return editorApplyDepth > 0; }
 ComponentRegistry::EditorApplyScope::EditorApplyScope() { editorApplyDepth++; }
 ComponentRegistry::EditorApplyScope::~EditorApplyScope() { editorApplyDepth--; }
+
+std::string ComponentRegistry::TypeNameOf(const Component& component) const {
+    static std::unordered_map<std::type_index, std::string> cache;
+    const std::type_index key(typeid(component));
+    auto cached = cache.find(key);
+    if (cached != cache.end()) return cached->second;
+
+    std::string result;
+    for (const ComponentTypeInfo& info : types) {
+        if (!info.factory) continue;
+        Component* probe = info.factory();
+        if (!probe) continue;
+        const bool match = std::type_index(typeid(*probe)) == key;
+        delete probe;
+        if (match) { result = info.componentType; break; }
+    }
+    cache[key] = result;
+    return result;
+}
 
 bool ComponentRegistry::CaptureFields(const std::string& componentType, const Component& component, ComponentDecl& outDecl) const {
     const ComponentTypeInfo* info = Find(componentType);

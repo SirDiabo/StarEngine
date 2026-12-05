@@ -271,6 +271,7 @@ void ViewportPanel::LoadMap(const std::string& path) {
 void ViewportPanel::NewUnsavedMap() {
     starMap = StarMap();
     mapPath.clear();
+    lastMapPath.clear();
     mapLoaded = true;
     mapDirty = false;
     selectedActorIndex = -1;
@@ -280,6 +281,7 @@ void ViewportPanel::NewUnsavedMap() {
 
 bool ViewportPanel::SaveMapAs(const std::string& path) {
     if (!mapLoaded || path.empty()) return false;
+    lastMapPath.clear();
     mapPath = path;
     if (!starMap.SaveToFile(mapPath)) {
         mapPath.clear();
@@ -447,12 +449,16 @@ void ViewportPanel::DropBasicActor(const BasicActorDef& def, Vector2 screenPos) 
 
 void ViewportPanel::SaveMap() {
     if (!mapLoaded) return;
+    if (!mapPath.empty() && !std::filesystem::exists(mapPath)) {
+        lastMapPath = mapPath;
+        mapPath.clear();
+    }
     if (mapPath.empty()) {
         if (onSaveMapAsRequested) onSaveMapAsRequested();
         return;
     }
-    starMap.SaveToFile(mapPath);
-    mapDirty = false;
+    if (starMap.SaveToFile(mapPath)) mapDirty = false;
+    else TraceLog(LOG_ERROR, "Could not save the map to %s", mapPath.c_str());
 }
 
 void ViewportPanel::UpdateCamera(Rectangle client) {

@@ -3,6 +3,7 @@
 #include "Runtime/World.h"
 #include "Runtime/Components/Component.h"
 #include "Runtime/ComponentRegistry.h"
+#include "Runtime/ActorAttachment.h"
 #include "Runtime/Components/PhysicsComponent.h"
 #include "Runtime/Components/MeshComponent.h"
 #include "Runtime/Components/InputComponent.h"
@@ -140,12 +141,30 @@ Value M_input_claim(Runtime&, Value& s, std::vector<Value>&) {
     return Value::Bool(target->device != "Unclaimed");
 }
 
+Value M_comp_attach_to(Runtime&, Value& s, std::vector<Value>& a) {
+    Component* comp = RequireComp(s, "attach_to");
+    Component* parent = RequireComp(a[0], "attach_to");
+    std::string error;
+    if (!ActorAttachment::SetComponentParent(comp, parent, true, error)) throw ScriptError{ "attach_to: " + error };
+    return Value::Void();
+}
+
+Value M_comp_detach(Runtime&, Value& s, std::vector<Value>&) {
+    Component* comp = RequireComp(s, "detach");
+    std::string error;
+    Actor* detached = ActorAttachment::DetachComponent(comp, error);
+    if (!detached) throw ScriptError{ "detach: " + error };
+    return MakeActorValue(detached);
+}
+
 Value M_input_get_device(Runtime&, Value& s, std::vector<Value>&) { return Value::String(RequireInputComp(s, "get_device")->device); }
 
 }
 
 const std::vector<MethodDef>& ComponentMethods() {
     static const std::vector<MethodDef> table = {
+        { Kind::Component, "attach_to", { T(Kind::Any) }, 1, T(Kind::Void), RetRule::Fixed, false, M_comp_attach_to },
+        { Kind::Component, "detach", {}, 0, MakeObjectType(Kind::Actor, "Actor"), RetRule::Fixed, false, M_comp_detach },
         { Kind::Component, "is_grounded", {}, 0, T(Kind::Bool), RetRule::Fixed, false, M_phys_is_grounded, "PhysicsComponent" },
         { Kind::Component, "get_ground_normal", {}, 0, T(Kind::Vec3), RetRule::Fixed, false, M_phys_ground_normal, "PhysicsComponent" },
         { Kind::Component, "set_simulate_physics", { T(Kind::Bool) }, 1, T(Kind::Void), RetRule::Fixed, false, M_phys_set_simulate, "PhysicsComponent" },

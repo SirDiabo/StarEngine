@@ -6,9 +6,12 @@
 #include "Property.h"
 #include "Core/SaveFileFormat.h"
 #include "Core/SaveKeys.h"
+#include "Core/SpawnManifest.h"
+#include "RuntimeSpawn.h"
 #include <cstdio>
 #include <cstdlib>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace {
@@ -157,6 +160,69 @@ void CollectActor(Actor* actor, const std::string& onlyFile, FileEntries& out) {
     }
 }
 
+SpawnManifest::Manifest BuildManifest() {
+    SpawnManifest::Manifest manifest;
+    manifest.present = true;
+    manifest.destroyed = World::Get().GetDestroyedLevelActorIds();
+    for (const auto& actorPtr : World::Get().GetActors()) {
+        const Actor* actor = actorPtr.get();
+        if (!actor->IsRuntimeSpawned() || actor->GetPersistentId().empty() || World::Get().IsPendingDestroy(actor)) continue;
+        SpawnManifest::Spawned spawned;
+        spawned.id = actor->GetPersistentId();
+        spawned.classRef = actor->GetSpawnClassRef();
+        spawned.name = actor->GetName();
+        spawned.position[0] = actor->position.x; spawned.position[1] = actor->position.y; spawned.position[2] = actor->position.z;
+        spawned.rotation[0] = actor->rotation.x; spawned.rotation[1] = actor->rotation.y; spawned.rotation[2] = actor->rotation.z;
+        spawned.scale[0] = actor->scale.x; spawned.scale[1] = actor->scale.y; spawned.scale[2] = actor->scale.z;
+        manifest.spawned.push_back(spawned);
+    }
+    return manifest;
+}
+
+void CollectSaveFiles(Actor* actor, std::vector<std::string>& files) {
+    auto add = [&files](const std::string& file) {
+        if (file.empty()) return;
+        for (const std::string& existing : files) {
+            if (existing == file) return;
+        }
+        files.push_back(file);
+    };
+    if (ActorBehavior* behavior = actor->GetBehavior()) {
+        std::vector<SavableVariable> variables;
+        behavior->CollectSavableVariables(variables);
+        for (const SavableVariable& v : variables) add(v.saveFile);
+    }
+    for (Component* comp : actor->GetComponents()) {
+        for (const auto& kv : comp->savableFields) add(kv.second);
+    }
+}
+
+void ApplyManifest(const SpawnManifest::Manifest& manifest) {
+    std::unordered_set<std::string> destroyedIds(manifest.destroyed.begin(), manifest.destroyed.end());
+    std::unordered_set<std::string> spawnedIds;
+    for (const SpawnManifest::Spawned& spawned : manifest.spawned) spawnedIds.insert(spawned.id);
+
+    std::vector<Actor*> toDestroy;
+    std::unordered_set<std::string> aliveIds;
+    for (const auto& actorPtr : World::Get().GetActors()) {
+        Actor* actor = actorPtr.get();
+        const std::string& id = actor->GetPersistentId();
+        if (id.empty() || World::Get().IsPendingDestroy(actor)) continue;
+        if (actor->IsRuntimeSpawned() ? !spawnedIds.count(id) : destroyedIds.count(id) > 0) toDestroy.push_back(actor);
+        else aliveIds.insert(id);
+    }
+    for (Actor* actor : toDestroy) World::Get().DestroyActor(actor);
+
+    for (const SpawnManifest::Spawned& spawned : manifest.spawned) {
+        if (aliveIds.count(spawned.id)) continue;
+        std::string error;
+        Actor* actor = RuntimeSpawn::Spawn(spawned.classRef, {spawned.position[0], spawned.position[1], spawned.position[2]},
+                                           {spawned.rotation[0], spawned.rotation[1], spawned.rotation[2]},
+                                           {spawned.scale[0], spawned.scale[1], spawned.scale[2]}, error, spawned.id, spawned.name);
+        if (!actor) TraceLog(LOG_WARNING, "Load World: could not restore '%s': %s", spawned.name.c_str(), error.c_str());
+    }
+}
+
 void WriteAll(const FileEntries& byFile) {
     for (const auto& kv : byFile) SaveFileFormat::WriteEntries(kv.first, kv.second);
 }
@@ -233,12 +299,35 @@ void LoadActor(Actor* actor, const std::string& onlyFile) {
 void SaveWorld(const std::string& onlyFile) {
     FileEntries byFile;
     for (const auto& actor : World::Get().GetActors()) CollectActor(actor.get(), onlyFile, byFile);
+
+    const SpawnManifest::Manifest manifest = BuildManifest();
+    if (!onlyFile.empty()) {
+        SpawnManifest::Write(manifest, byFile[onlyFile]);
+    } else {
+        for (auto& kv : byFile) SpawnManifest::Write(manifest, kv.second);
+    }
     WriteAll(byFile);
 }
 
 void LoadWorld(const std::string& onlyFile) {
     FileEntries cache;
-    for (const auto& actor : World::Get().GetActors()) ApplyActor(actor.get(), onlyFile, cache);
+
+    std::vector<std::string> files;
+    if (!onlyFile.empty()) {
+        files.push_back(onlyFile);
+    } else {
+        for (const auto& actor : World::Get().GetActors()) CollectSaveFiles(actor.get(), files);
+    }
+    for (const std::string& file : files) {
+        SpawnManifest::Manifest manifest = SpawnManifest::Read(EntriesFor(cache, file));
+        if (!manifest.present) continue;
+        ApplyManifest(manifest);
+        break;
+    }
+
+    std::vector<Actor*> snapshot;
+    for (const auto& actor : World::Get().GetActors()) snapshot.push_back(actor.get());
+    for (Actor* actor : snapshot) ApplyActor(actor, onlyFile, cache);
 }
 
 bool SaveVariable(Actor* actor, const std::string& variableName, const std::string& file) {

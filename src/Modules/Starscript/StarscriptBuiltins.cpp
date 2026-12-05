@@ -5,6 +5,8 @@
 #include "Runtime/Actor.h"
 #include "Runtime/World.h"
 #include "Runtime/WorldSpawner.h"
+#include "Runtime/RuntimeSpawn.h"
+#include "Runtime/ActorAttachment.h"
 #include "Runtime/StarMap.h"
 #include "Runtime/ActorClassCache.h"
 #include "Runtime/PrintMessageLog.h"
@@ -225,36 +227,18 @@ Value Fn_destroy_actor(Runtime& rt, std::vector<Value>& a) {
 
 Value Fn_spawn_actor(Runtime& rt, std::vector<Value>& a) {
     const std::string& classPath = a[0].s;
-    if (classPath.empty() || !ActorClassCache::Get().GetOrLoad(classPath)) throw ScriptError{ "spawn_actor: could not load class '" + classPath + "'" };
+    if (classPath.empty()) throw ScriptError{ "spawn_actor: the class is empty" };
 
-    ActorInstance instance;
-    instance.className = "Actor";
-    instance.scaleX = instance.scaleY = instance.scaleZ = 1.0f;
-    if (a.size() > 1) { instance.posX = a[1].x; instance.posY = a[1].y; instance.posZ = a[1].z; }
-    if (a.size() > 2) { instance.rotX = a[2].x; instance.rotY = a[2].y; instance.rotZ = a[2].z; }
+    Vector3 position = {0, 0, 0};
+    Vector3 rotation = {0, 0, 0};
+    if (a.size() > 1) position = {a[1].x, a[1].y, a[1].z};
+    if (a.size() > 2) rotation = {a[2].x, a[2].y, a[2].z};
 
-    size_t slash = classPath.find_last_of("/\\");
-    std::string filename = slash == std::string::npos ? classPath : classPath.substr(slash + 1);
-    size_t dot = filename.find_last_of('.');
-    std::string stem = dot == std::string::npos ? filename : filename.substr(0, dot);
-    instance.name = (stem.empty() ? std::string("Actor") : stem) + "_Instance";
-    instance.classAssetPath = classPath;
+    std::string spawnError;
+    Actor* spawned = RuntimeSpawn::Spawn(classPath, position, rotation, {1.0f, 1.0f, 1.0f}, spawnError);
+    if (!spawned) throw ScriptError{ "spawn_actor: " + spawnError };
 
-    Actor* spawned = WorldSpawner::SpawnActorFromInstance(instance);
-    if (!spawned) throw ScriptError{ "spawn_actor: spawning failed" };
-
-    NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-    if (backend && backend->IsHost()) {
-        spawned->SetNetId(backend->AllocateNetId());
-        ReplicatedActorSpawn spawn;
-        spawn.netId = spawned->GetNetId();
-        spawn.className = instance.className;
-        spawn.graphPath = classPath;
-        spawn.posX = spawned->position.x; spawn.posY = spawned->position.y; spawn.posZ = spawned->position.z;
-        spawn.rotX = spawned->rotation.x; spawn.rotY = spawned->rotation.y; spawn.rotZ = spawned->rotation.z;
-        spawn.scaleX = spawned->scale.x; spawn.scaleY = spawned->scale.y; spawn.scaleZ = spawned->scale.z;
-        backend->SendActorSpawn(spawn);
-    }
+    RuntimeSpawn::ReplicateIfHost(spawned, classPath);
     return MakeActorValue(spawned);
 }
 
@@ -358,6 +342,24 @@ Value M_actor_add_movement_input(Runtime&, Value& s, std::vector<Value>& a) {
     RequireActor(s, "add_movement_input")->AddMovementInput(ToV3(a[0]), a.size() > 1 ? (float)a[1].AsNumber() : 1.0f);
     return Value::Void();
 }
+Value M_actor_attach_to_actor(Runtime&, Value& s, std::vector<Value>& a) {
+    Actor* child = RequireActor(s, "attach_to_actor");
+    Actor* parent = RequireActor(a[0], "attach_to_actor");
+    Component* socket = nullptr;
+    if (a.size() > 1) {
+        socket = ResolveComponent(a[1]);
+        if (!socket) throw ScriptError{ "attach_to_actor: the socket component is not valid" };
+    }
+    std::string error;
+    if (!ActorAttachment::AttachActor(child, parent, socket, true, error)) throw ScriptError{ "attach_to_actor: " + error };
+    return Value::Void();
+}
+
+Value M_actor_detach_from_parent(Runtime&, Value& s, std::vector<Value>&) {
+    ActorAttachment::DetachActor(RequireActor(s, "detach_from_parent"));
+    return Value::Void();
+}
+
 Value M_actor_add_impulse(Runtime&, Value& s, std::vector<Value>& a) { RequireActor(s, "add_impulse")->AddImpulse(ToV3(a[0])); return Value::Void(); }
 Value M_actor_set_velocity(Runtime&, Value& s, std::vector<Value>& a) { RequireActor(s, "set_velocity")->SetVelocity(ToV3(a[0])); return Value::Void(); }
 Value M_actor_get_velocity(Runtime&, Value& s, std::vector<Value>&) { return V3(RequireActor(s, "get_velocity")->velocity); }
@@ -789,6 +791,8 @@ const std::vector<MethodDef>& Methods() {
         { Kind::Vec3, "normalized", {}, 0, T(Kind::Vec3), RetRule::Fixed, false, M_vec_normalized },
         { Kind::Actor, "add_movement_input", { T(Kind::Vec3), T(Kind::Float) }, 1, T(Kind::Void), RetRule::Fixed, false, M_actor_add_movement_input },
         { Kind::Actor, "add_impulse", { T(Kind::Vec3) }, 1, T(Kind::Void), RetRule::Fixed, false, M_actor_add_impulse },
+        { Kind::Actor, "attach_to_actor", { ActorT(), T(Kind::Any) }, 1, T(Kind::Void), RetRule::Fixed, false, M_actor_attach_to_actor },
+        { Kind::Actor, "detach_from_parent", {}, 0, T(Kind::Void), RetRule::Fixed, false, M_actor_detach_from_parent },
         { Kind::Actor, "set_velocity", { T(Kind::Vec3) }, 1, T(Kind::Void), RetRule::Fixed, false, M_actor_set_velocity },
         { Kind::Actor, "get_velocity", {}, 0, T(Kind::Vec3), RetRule::Fixed, false, M_actor_get_velocity },
         { Kind::Actor, "add_control_yaw_input", { T(Kind::Float) }, 1, T(Kind::Void), RetRule::Fixed, false, M_actor_add_yaw },

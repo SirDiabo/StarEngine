@@ -26,6 +26,8 @@ public:
 
     const std::vector<std::unique_ptr<Actor>>& GetActors() const { return actors; }
     bool IsActorValid(Actor* actor) const;
+    bool IsPendingDestroy(const Actor* actor) const;
+    const std::vector<std::string>& GetDestroyedLevelActorIds() const { return destroyedLevelActorIds; }
 
     Actor* GetViewTarget() const { return viewTarget; }
     void SetViewTarget(Actor* actor);
@@ -52,6 +54,8 @@ public:
 private:
     std::vector<std::unique_ptr<Actor>> actors;
     std::vector<Actor*> pendingDestroy;
+    std::vector<std::string> destroyedLevelActorIds;
+    bool bulkDestroying = false;
     bool playing = false;
     Actor* viewTarget = nullptr;
     Actor* inputFocus = nullptr;

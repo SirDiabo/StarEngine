@@ -45,6 +45,7 @@ public:
     const std::vector<ComponentTypeInfo>& GetAll() const { return types; }
     const ComponentTypeInfo* Find(const std::string& componentType) const;
     bool TypeHasState(const std::string& componentType) const;
+    std::string TypeNameOf(const Component& component) const;
 
     bool CaptureFields(const std::string& componentType, const Component& component, ComponentDecl& outDecl) const;
     int VerifyRoundTrip() const;

@@ -214,6 +214,13 @@ star_add_test(test_exposed_values
         "${STAR_SRC}/Core/Profiler.cpp"
     LIBRARIES raylib)
 
+star_add_test(test_spawn_manifest
+    SOURCES
+        "${STAR_SRC}/Core/SpawnManifest.cpp")
+
+star_add_test(test_attachment_math
+    LIBRARIES raylib)
+
 star_add_test(test_package_bundle
     SOURCES
         "${STAR_SRC}/Core/PackageBundle.cpp"

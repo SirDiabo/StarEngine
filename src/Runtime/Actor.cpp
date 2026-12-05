@@ -1,5 +1,6 @@
 #include "Core/RotationMath.h"
 #include "Actor.h"
+#include "AttachmentMath.h"
 #include "SaveGame.h"
 #include "ProfilerLabels.h"
 #include "Core/Profiler.h"
@@ -34,6 +35,12 @@ Actor::Actor() {
 }
 
 Actor::~Actor() {
+    ClearAttachment();
+    for (Actor* child : attachedActors) {
+        child->attachParent = nullptr;
+        child->attachSocket = nullptr;
+    }
+    attachedActors.clear();
     if (netId != 0) {
         std::lock_guard<std::mutex> lock(NetIdRegistryMutex());
         NetIdRegistry().erase(netId);
@@ -97,6 +104,7 @@ void Actor::BeginPlay() {
 
 void Actor::Tick(float deltaTime) {
     velocityIntegrated = false;
+    ApplyAttachment();
     {
         PROFILE_SCOPE("Native OnTick");
         OnTick(deltaTime);
@@ -266,9 +274,74 @@ void Actor::AddComponent(Component* component, Component* parent) {
     if (hasBegunPlay) component->InitializeOnce();
 }
 
+void Actor::SetAttachment(Actor* parent, Component* socket, Vector3 offsetPosition, Vector3 offsetRotation, Vector3 offsetScale) {
+    ClearAttachment();
+    if (!parent || parent == this) return;
+    attachParent = parent;
+    attachSocket = socket;
+    attachOffsetPosition = offsetPosition;
+    attachOffsetRotation = offsetRotation;
+    attachOffsetScale = offsetScale;
+    parent->attachedActors.push_back(this);
+}
+
+void Actor::ClearAttachment() {
+    if (attachParent) {
+        std::vector<Actor*>& siblings = attachParent->attachedActors;
+        siblings.erase(std::remove(siblings.begin(), siblings.end(), this), siblings.end());
+    }
+    attachParent = nullptr;
+    attachSocket = nullptr;
+}
+
+void Actor::ApplyAttachment() {
+    if (!attachParent) return;
+    AttachmentMath::Pose parentWorld;
+    parentWorld.position = attachParent->position;
+    parentWorld.rotation = attachParent->rotation;
+    parentWorld.scale = attachParent->scale;
+    if (attachSocket) attachParent->GetComponentWorldTransform(attachSocket, parentWorld.position, parentWorld.rotation, parentWorld.scale);
+
+    AttachmentMath::Pose local;
+    local.position = attachOffsetPosition;
+    local.rotation = attachOffsetRotation;
+    local.scale = attachOffsetScale;
+    AttachmentMath::Pose world = AttachmentMath::WorldFromLocal(parentWorld, local);
+    position = world.position;
+    rotation = world.rotation;
+    scale = world.scale;
+}
+
+bool Actor::SetComponentParent(Component* comp, Component* newParent, bool keepWorldTransform) {
+    if (!comp || comp == rootComponent || comp->owningActor != this) return false;
+    if (newParent && newParent->owningActor != this) return false;
+    Component* target = newParent ? newParent : GetRootComponent();
+    for (Component* ancestor = target; ancestor; ancestor = ancestor->parent) {
+        if (ancestor == comp) return false;
+    }
+    if (comp->parent == target) return true;
+
+    Vector3 worldPosition, worldRotation, worldScale;
+    GetComponentWorldTransform(comp, worldPosition, worldRotation, worldScale);
+    comp->parent = target;
+    if (keepWorldTransform) {
+        SetComponentWorldPosition(comp, worldPosition);
+        SetComponentWorldRotation(comp, worldRotation);
+        SetComponentWorldScale(comp, worldScale);
+    }
+    return true;
+}
+
 void Actor::RemoveComponent(Component* component) {
     auto it = std::find(components.begin(), components.end(), component);
     if (it != components.end()) {
+        for (Component* other : components) {
+            if (other != component && other->parent == component) other->parent = component->parent;
+        }
+        std::vector<Actor*> attachedCopy = attachedActors;
+        for (Actor* child : attachedCopy) {
+            if (child->attachSocket == component) child->ClearAttachment();
+        }
         component->DestroyOnce();
         if (rootComponent == component) rootComponent = nullptr;
         components.erase(it);

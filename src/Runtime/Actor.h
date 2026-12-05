@@ -97,6 +97,14 @@ public:
     bool IsMovementDriven() const { return movementDriven; }
 
     void AddComponent(Component* component, Component* parent = nullptr);
+    bool SetComponentParent(Component* comp, Component* newParent, bool keepWorldTransform);
+
+    Actor* GetAttachParent() const { return attachParent; }
+    Component* GetAttachSocket() const { return attachSocket; }
+    const std::vector<Actor*>& GetAttachedActors() const { return attachedActors; }
+    void SetAttachment(Actor* parent, Component* socket, Vector3 offsetPosition, Vector3 offsetRotation, Vector3 offsetScale);
+    void ClearAttachment();
+    void ApplyAttachment();
     void RemoveComponent(Component* component);
     Component* GetRootComponent();
     const std::vector<Component*>& GetComponents() const { return components; }
@@ -104,6 +112,9 @@ public:
     Component* FindComponentById(const std::string& id) const;
     Component* FindComponentByRef(const std::string& ref) const;
     const std::string& GetPersistentId() const { return persistentId; }
+    bool IsRuntimeSpawned() const { return runtimeSpawned; }
+    const std::string& GetSpawnClassRef() const { return spawnClassRef; }
+    void MarkRuntimeSpawned(const std::string& classRef) { runtimeSpawned = true; spawnClassRef = classRef; }
     void SetPersistentId(const std::string& id) { persistentId = id; }
     MeshComponent* GetMeshComponent() const { return FindComponentOfType<MeshComponent>(); }
     CollisionComponent* GetCollisionComponent() const { return FindComponentOfType<CollisionComponent>(); }
@@ -131,6 +142,14 @@ private:
     ActorBehavior* behavior = nullptr;
     std::string actorClass;
     std::string persistentId;
+    Actor* attachParent = nullptr;
+    Component* attachSocket = nullptr;
+    Vector3 attachOffsetPosition{ 0, 0, 0 };
+    Vector3 attachOffsetRotation{ 0, 0, 0 };
+    Vector3 attachOffsetScale{ 1, 1, 1 };
+    std::vector<Actor*> attachedActors;
+    bool runtimeSpawned = false;
+    std::string spawnClassRef;
     std::vector<Component*> components;
     Component* rootComponent = nullptr;
     uint32_t netId = 0;

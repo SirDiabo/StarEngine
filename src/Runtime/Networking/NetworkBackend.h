@@ -26,6 +26,8 @@ struct ReplicatedActorSpawn {
     uint32_t netId = 0;
     std::string className;
     std::string graphPath;
+    std::string actorKind;
+    std::string persistentId;
     float posX = 0, posY = 0, posZ = 0;
     float rotX = 0, rotY = 0, rotZ = 0;
     float scaleX = 1, scaleY = 1, scaleZ = 1;

@@ -37,6 +37,7 @@ public:
     const std::string& GetMapPath() const { return mapPath; }
     bool IsMapLoaded() const { return mapLoaded; }
     bool IsMapUnsaved() const { return mapLoaded && mapPath.empty(); }
+    const std::string& GetLastMapPath() const { return lastMapPath; }
     void NewUnsavedMap();
     bool SaveMapAs(const std::string& path);
     std::function<void()> onSaveMapAsRequested;
@@ -92,6 +93,7 @@ private:
 
     StarMap starMap;
     StarMap playMap;
+    std::string lastMapPath;
     std::string mapPath;
     bool mapLoaded = false;
     bool mapDirty = false;

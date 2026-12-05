@@ -49,6 +49,7 @@ bool StargraphModule::Initialize() {
     RegisterArrayNodes();
     RegisterActorNodes();
     RegisterComponentNodes();
+    RegisterAttachmentNodes();
     RegisterVariableNodes();
     RegisterSaveNodes();
     RegisterUtilityNodes();

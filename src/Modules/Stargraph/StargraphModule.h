@@ -18,6 +18,7 @@ void RegisterFlowNodes();
 void RegisterMathNodes();
 void RegisterActorNodes();
 void RegisterComponentNodes();
+void RegisterAttachmentNodes();
 void RegisterVariableNodes();
 void RegisterSaveNodes();
 void RegisterUtilityNodes();

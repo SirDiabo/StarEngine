@@ -1,0 +1,83 @@
+#include "RuntimeSpawn.h"
+#include "Actor.h"
+#include "ActorClassCache.h"
+#include "ComponentIds.h"
+#include "QuickActors.h"
+#include "WorldSpawner.h"
+#include "Networking/NetworkBackend.h"
+
+namespace RuntimeSpawn {
+
+namespace {
+
+std::string NameStem(const std::string& classRef) {
+    size_t slash = classRef.find_last_of("/\\");
+    std::string filename = slash == std::string::npos ? classRef : classRef.substr(slash + 1);
+    size_t dot = filename.find_last_of('.');
+    std::string stem = dot == std::string::npos ? filename : filename.substr(0, dot);
+    return stem.empty() ? std::string("Actor") : stem;
+}
+
+}
+
+Actor* Spawn(const std::string& classRef, Vector3 position, Vector3 rotation, Vector3 scale, std::string& outError,
+             const std::string& persistentId, const std::string& name) {
+    ActorInstance inst;
+    inst.className = "Actor";
+    inst.posX = position.x; inst.posY = position.y; inst.posZ = position.z;
+    inst.rotX = rotation.x; inst.rotY = rotation.y; inst.rotZ = rotation.z;
+    inst.scaleX = scale.x; inst.scaleY = scale.y; inst.scaleZ = scale.z;
+    inst.id = persistentId.empty() ? ComponentIds::Generate() : persistentId;
+
+    const std::string effectiveRef = classRef.empty() ? std::string("Actor") : classRef;
+    if (QuickActors::IsKind(effectiveRef)) {
+        inst.actorKind = effectiveRef;
+        inst.components = QuickActors::MakeComponents(effectiveRef);
+    } else {
+        if (!ActorClassCache::Get().GetOrLoad(effectiveRef)) {
+            outError = "could not load class '" + effectiveRef + "'";
+            return nullptr;
+        }
+        inst.classAssetPath = effectiveRef;
+    }
+    inst.name = !name.empty() ? name : NameStem(effectiveRef) + "_Instance";
+
+    Actor* spawned = WorldSpawner::SpawnActorFromInstance(inst);
+    if (!spawned) {
+        outError = "spawning failed";
+        return nullptr;
+    }
+    spawned->MarkRuntimeSpawned(effectiveRef);
+    return spawned;
+}
+
+void ReplicateIfHost(Actor* spawned, const std::string& classRef) {
+    if (!spawned) return;
+    NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
+    if (!backend || !backend->IsHost()) return;
+
+    spawned->SetNetId(backend->AllocateNetId());
+    ReplicatedActorSpawn spawn;
+    spawn.netId = spawned->GetNetId();
+    spawn.className = "Actor";
+    const std::string effectiveRef = classRef.empty() ? std::string("Actor") : classRef;
+    if (QuickActors::IsKind(effectiveRef)) spawn.actorKind = effectiveRef;
+    else spawn.graphPath = effectiveRef;
+    spawn.persistentId = spawned->GetPersistentId();
+    spawn.posX = spawned->position.x; spawn.posY = spawned->position.y; spawn.posZ = spawned->position.z;
+    spawn.rotX = spawned->rotation.x; spawn.rotY = spawned->rotation.y; spawn.rotZ = spawned->rotation.z;
+    spawn.scaleX = spawned->scale.x; spawn.scaleY = spawned->scale.y; spawn.scaleZ = spawned->scale.z;
+    backend->SendActorSpawn(spawn);
+}
+
+Actor* SpawnFromReplication(const ReplicatedActorSpawn& spawn) {
+    const std::string& classRef = !spawn.graphPath.empty() ? spawn.graphPath : spawn.actorKind;
+    std::string error;
+    Actor* actor = Spawn(classRef, {spawn.posX, spawn.posY, spawn.posZ}, {spawn.rotX, spawn.rotY, spawn.rotZ},
+                         {spawn.scaleX, spawn.scaleY, spawn.scaleZ}, error, spawn.persistentId);
+    if (actor) actor->SetNetId(spawn.netId);
+    else TraceLog(LOG_WARNING, "Replicated spawn failed: %s", error.c_str());
+    return actor;
+}
+
+}

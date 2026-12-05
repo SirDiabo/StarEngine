@@ -1594,7 +1594,7 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
                     if (pressedInGraph(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, fieldRect) && !nodeMenuOpen) {
                         actorClassPickerPinId = pin.id;
                         actorClassPicker.OpenWithExtras({fieldRect.x, fieldRect.y + fieldRect.height}, ".staractor",
-                                                         node.type == "Spawn_Actor" ? std::vector<std::pair<std::string, std::string>>() : BasicActorClassPickerEntries());
+                                                         BasicActorClassPickerEntries());
                         editingPinId = 0;
                     }
                     if (actorClassPickerPinId == pin.id) {

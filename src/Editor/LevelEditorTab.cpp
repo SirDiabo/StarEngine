@@ -379,6 +379,13 @@ void LevelEditorTab::RequestSaveMapAs() {
     if (folder == ".") folder.clear();
 
     std::string name = "NewMap";
+    const std::string& lastPath = viewportPanel->GetLastMapPath();
+    if (!lastPath.empty()) {
+        std::filesystem::path last(lastPath);
+        name = last.stem().string();
+        std::string lastFolder = ContentPathResolver::MakeRelative(last.parent_path().string());
+        folder = (lastFolder == ".") ? std::string() : lastFolder;
+    }
     for (int n = 2; n < 1000; n++) {
         std::filesystem::path candidate = ContentPathResolver::Resolve(AssetSavePath::RelativeTarget(name, folder, ".starmap"));
         if (!std::filesystem::exists(candidate)) break;

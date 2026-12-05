@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-static Component* BuildComponentFromDecl(const ComponentDecl& decl) {
+Component* WorldSpawner::BuildComponentFromDecl(const ComponentDecl& decl) {
     const ComponentTypeInfo* typeInfo = ComponentRegistry::Get().Find(decl.componentType);
     Component* comp = typeInfo ? typeInfo->factory() : nullptr;
     if (!comp) comp = new SceneComponent();
@@ -33,7 +33,7 @@ static void AttachComponents(Actor* actor, const std::vector<ComponentDecl>& dec
     std::unordered_map<std::string, Component*> componentsById;
 
     for (const ComponentDecl& decl : decls) {
-        Component* comp = BuildComponentFromDecl(decl);
+        Component* comp = WorldSpawner::BuildComponentFromDecl(decl);
 
         comp->position = {decl.posX, decl.posY, decl.posZ};
         comp->rotation = {decl.rotX, decl.rotY, decl.rotZ};
