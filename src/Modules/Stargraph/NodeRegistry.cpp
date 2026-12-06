@@ -1,5 +1,6 @@
 #include "NodeRegistry.h"
 #include "Core/Module.h"
+#include <algorithm>
 
 NodeRegistry& NodeRegistry::Get() {
     static NodeRegistry instance;
