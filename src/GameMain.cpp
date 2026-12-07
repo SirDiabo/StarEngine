@@ -41,6 +41,7 @@
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <cstdlib>
 #endif
 
 namespace fs = std::filesystem;
@@ -67,10 +68,18 @@ extern "C" void OnWebPakLoaded(void* userData, void* data, int size) {
 }
 
 static std::string FetchTextSync(const std::string& url) {
-    std::string script = "(() => { try { var xhr = new XMLHttpRequest(); xhr.open('GET', '" + url + "', false); xhr.send(null); if (xhr.status === 200) return xhr.responseText; } catch(e) {} return ''; })()";
-    char* raw = emscripten_run_script_string(script.c_str());
+    char* raw = (char*)EM_ASM_PTR({
+        try {
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', UTF8ToString($0), false);
+            xhr.send(null);
+            if (xhr.status === 200) return stringToNewUTF8(xhr.responseText);
+        } catch (e) {}
+        return 0;
+    }, url.c_str());
     if (!raw) return "";
     std::string text(raw);
+    free(raw);
     return text;
 }
 #endif

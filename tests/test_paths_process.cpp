@@ -389,22 +389,6 @@ TEST(shell_safe_characters) {
     CHECK(!SafeProcess::IsShellSafe("\xC3\xBC"));
 }
 
-TEST(tokenize_command_rules) {
-    using V = std::vector<std::string>;
-    CHECK(SafeProcess::TokenizeCommand("") == V());
-    CHECK(SafeProcess::TokenizeCommand("   \t  ") == V());
-    CHECK(SafeProcess::TokenizeCommand("a") == V({ "a" }));
-    CHECK(SafeProcess::TokenizeCommand("a b  c\td") == V({ "a", "b", "c", "d" }));
-    CHECK(SafeProcess::TokenizeCommand("  lead and trail  ") == V({ "lead", "and", "trail" }));
-    CHECK(SafeProcess::TokenizeCommand("a \"b c\" d") == V({ "a", "b c", "d" }));
-    CHECK(SafeProcess::TokenizeCommand("\"quoted program\" arg") == V({ "quoted program", "arg" }));
-    CHECK(SafeProcess::TokenizeCommand("a\"b c\"d") == V({ "ab cd" }));
-    CHECK(SafeProcess::TokenizeCommand("a \"unterminated rest of line") == V({ "a", "unterminated rest of line" }));
-    CHECK(SafeProcess::TokenizeCommand("C:\\Program Files\\x") == V({ "C:\\Program", "Files\\x" }));
-    CHECK(SafeProcess::TokenizeCommand("\"C:\\Program Files\\x\" --flag") == V({ "C:\\Program Files\\x", "--flag" }));
-    CHECK(SafeProcess::TokenizeCommand("a;b|c&d") == V({ "a;b|c&d" }));
-}
-
 TEST(windows_quoting_known_answers) {
     struct Case { std::string input; std::string expected; };
     std::vector<Case> cases = {

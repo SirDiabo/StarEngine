@@ -124,6 +124,12 @@ star_add_test(test_map_range)
 
 star_add_test(test_text_editing)
 
+star_add_test(test_source_vendoring
+    SOURCES
+        "${STAR_SRC}/Core/SourceVendoring.cpp"
+        "${STAR_SRC}/Core/ObjMtlParser.cpp"
+        "${STAR_SRC}/Core/PathSafety.cpp")
+
 star_add_test(test_engine_root
     SOURCES
         "${STAR_SRC}/Core/EngineRoot.cpp"

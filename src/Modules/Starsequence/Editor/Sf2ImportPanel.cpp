@@ -76,7 +76,8 @@ std::string Lower(std::string s) {
 
 class AssetSampleWriter : public Sf2::SampleWriter {
 public:
-    AssetSampleWriter(const std::string& folderPath) : folder(folderPath) {
+    AssetSampleWriter(const std::string& folderPath, const std::string& vendorGroupName)
+        : folder(folderPath), vendorGroup(vendorGroupName) {
         std::error_code ec;
         temp = fs::temp_directory_path(ec) / "starsequence_sf2_import";
         fs::create_directories(temp, ec);
@@ -94,7 +95,7 @@ public:
             out.write((const char*)wav.data(), (std::streamsize)wav.size());
             if (!out) return "";
         }
-        std::string asset = AssetImporter::Cook(file.string(), "Sound", ".starsound", folder);
+        std::string asset = AssetImporter::Cook(file.string(), "Sound", ".starsound", folder, vendorGroup);
         std::error_code ec;
         fs::remove(file, ec);
         if (asset.empty()) return "";
@@ -103,6 +104,7 @@ public:
 
 private:
     std::string folder;
+    std::string vendorGroup;
     fs::path temp;
 };
 
@@ -253,7 +255,7 @@ void Sf2ImportPanel::RunImport() {
     std::map<int, std::string> cache;
     int imported = 0, failed = 0;
     {
-        AssetSampleWriter writer(dest.string());
+        AssetSampleWriter writer(dest.string(), AssetImporter::NewVendorGroup(fs::path(soundFontPath).stem().string()));
         for (Row& row : rows) {
             if (!row.include || row.preset < 0) continue;
             SampleSet set;

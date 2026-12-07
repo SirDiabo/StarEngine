@@ -7,8 +7,6 @@ namespace SafeProcess {
 
 bool IsShellSafe(const std::string& s);
 
-std::vector<std::string> TokenizeCommand(const std::string& cmd);
-
 std::string QuoteArgForWindows(const std::string& arg);
 std::string BuildWindowsCommandLine(const std::vector<std::string>& argv);
 

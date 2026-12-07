@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/ImportHandlerRegistry.h"
 #include <string>
 #include <vector>
 
@@ -16,7 +17,11 @@ struct MeshImportPreview {
 MeshImportPreview InspectMeshSource(const std::string& srcPath);
 
 std::string Cook(const std::string& srcPath, const std::string& assetType, const std::string& extension,
-                  const std::string& targetFolder);
+                  const std::string& targetFolder, const std::string& vendorGroup = "");
+
+std::string NewVendorGroup(const std::string& baseName);
+
+std::vector<ImportMessage> TakeImportMessages();
 
 std::string CookAnimationsOnly(const std::string& srcPath, const std::string& targetFolder);
 

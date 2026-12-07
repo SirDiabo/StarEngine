@@ -7,10 +7,6 @@
 
 namespace fs = std::filesystem;
 
-static bool RunCommand(const std::string& cmd, std::string& outOutput) {
-    return SafeProcess::Run(SafeProcess::TokenizeCommand(cmd), outOutput) == 0;
-}
-
 static bool MoveDirectory(const fs::path& from, const fs::path& to, std::string& outError) {
     std::error_code ec;
     fs::create_directories(to.parent_path(), ec);
@@ -41,7 +37,7 @@ std::string ModuleImporter::GetCatalogUrl() {
 
 bool ModuleImporter::FetchCatalog(std::vector<CatalogEntry>& outEntries, std::string& outError) {
     std::string output;
-    std::vector<std::string> argv = {"curl", "-fsSL", GetCatalogUrl()};
+    std::vector<std::string> argv = {"curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", GetCatalogUrl()};
     if (SafeProcess::Run(argv, output) != 0) {
         outError = "Could not reach the module catalog. Check your connection.";
         return false;
@@ -110,7 +106,7 @@ bool ModuleImporter::CloneFromRepository(const std::string& ownerRepo,
 
     std::string url = "https://github.com/" + ownerRepo + ".git";
     std::string output;
-    std::vector<std::string> argv = {"git", "clone", "--depth", "1", "--recurse-submodules", url, destDir.string()};
+    std::vector<std::string> argv = {"git", "-c", "protocol.ext.allow=never", "clone", "--depth", "1", "--recurse-submodules", url, destDir.string()};
     if (SafeProcess::Run(argv, output) != 0) {
         outError = "Clone failed: " + output;
         fs::remove_all(destDir, ec);
@@ -194,7 +190,7 @@ bool ModuleImporter::CopyFromDisk(const std::string& manifestPath,
 
     if (fs::exists(destDir / ".git")) {
         std::string gitOutput;
-        std::vector<std::string> gitArgs = {"git", "-C", destDir.string(), "submodule", "update", "--init", "--recursive"};
+        std::vector<std::string> gitArgs = {"git", "-c", "protocol.ext.allow=never", "-C", destDir.string(), "submodule", "update", "--init", "--recursive"};
         int rc = SafeProcess::Run(gitArgs, gitOutput);
         if (rc != 0) {
             outError = "Imported, but failed to init submodules (git rc=" + std::to_string(rc) + "): " + gitOutput;

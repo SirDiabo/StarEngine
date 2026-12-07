@@ -158,7 +158,17 @@ std::vector<std::string> ExtractGltfMaterialNames(const fs::path& absoluteSrc) {
     return names;
 }
 
-void ExtractAnimations(const fs::path& absoluteSrc, const fs::path& folder, const fs::path& contentRoot) {
+std::vector<ImportMessage>& ImportMessages() {
+    static std::vector<ImportMessage> messages;
+    return messages;
+}
+
+void AddImportWarning(const std::string& text) {
+    ImportMessages().push_back({ ImportMessageLevel::Warning, text });
+}
+
+void ExtractAnimations(const fs::path& absoluteSrc, const fs::path& folder, const fs::path& contentRoot,
+                       const std::string& group, bool replaceVendored) {
     std::error_code ec;
     std::string absoluteSrcStr = fs::absolute(absoluteSrc, ec).string();
 
@@ -183,6 +193,11 @@ void ExtractAnimations(const fs::path& absoluteSrc, const fs::path& folder, cons
     ModelAnimation* anims = LoadModelAnimations(absoluteSrc.string().c_str(), &animCount);
     if (anims == nullptr || animCount <= 0) return;
 
+    const std::string vendoredSource = SourceVendoring::Vendor(contentRoot.string(), absoluteSrcStr, group, replaceVendored);
+    if (vendoredSource.empty()) {
+        TraceLog(LOG_WARNING, "IMPORT: Failed to vendor source for animations of \"%s\"", absoluteSrc.filename().string().c_str());
+    }
+
     for (int i = 0; i < animCount; i++) {
         const ModelAnimation& anim = anims[i];
         std::string clipName = anim.name[0] != '\0' ? std::string(anim.name) : ("Anim_" + std::to_string(i));
@@ -191,17 +206,12 @@ void ExtractAnimations(const fs::path& absoluteSrc, const fs::path& folder, cons
         StarAsset animAsset;
         animAsset.assetType = "Animation";
         animAsset.sourcePath = absoluteSrcStr;
-        animAsset.vendoredSourcePath = SourceVendoring::Vendor(contentRoot.string(), absoluteSrcStr,
-                                                                 absoluteSrc.stem().string() + "_" + safeClipName);
+        animAsset.vendoredSourcePath = vendoredSource;
         animAsset.animSourceIndex = i;
         animAsset.animName = clipName;
         animAsset.animFrameCount = anim.keyframeCount;
         animAsset.animBoneCount = anim.boneCount;
         animAsset.animFramesPerSecond = sourceFps;
-
-        if (animAsset.vendoredSourcePath.empty()) {
-            TraceLog(LOG_WARNING, "IMPORT: Failed to vendor source for animation \"%s\"", clipName.c_str());
-        }
 
         fs::path target;
         auto foundExisting = existingByName.find(clipName);
@@ -222,12 +232,13 @@ void ExtractAnimations(const fs::path& absoluteSrc, const fs::path& folder, cons
 
 StarAsset BuildMeshAsset(const fs::path& absoluteSrc, const std::filesystem::path& folder,
                          const std::filesystem::path& contentRoot,
-                         const std::vector<MaterialSlot>& previousSlots) {
+                         const std::vector<MaterialSlot>& previousSlots,
+                         const std::string& group, bool replaceVendored) {
     std::error_code ec;
     StarAsset asset;
     asset.assetType = "Mesh";
     asset.sourcePath = fs::absolute(absoluteSrc, ec).string();
-    asset.vendoredSourcePath = SourceVendoring::Vendor(contentRoot.string(), asset.sourcePath, absoluteSrc.stem().string());
+    asset.vendoredSourcePath = SourceVendoring::Vendor(contentRoot.string(), asset.sourcePath, group, replaceVendored);
 
     std::string srcExtLower = absoluteSrc.extension().string();
     for (char& c : srcExtLower) c = (char)tolower(c);
@@ -266,13 +277,16 @@ StarAsset BuildMeshAsset(const fs::path& absoluteSrc, const std::filesystem::pat
 
                 if (!mat.texturePath.empty()) {
                     fs::path texPath = PathSafety::ResolveTextureReference(mtlPath.parent_path(), mat.texturePath);
-                    if (!texPath.empty()) {
+                    if (texPath.empty()) {
+                        AddImportWarning("Texture not found: material \"" + mat.name + "\" uses \"" + mat.texturePath +
+                                         "\", which is missing or outside the model's folder. Import the texture separately and assign it to the material.");
+                    } else {
                         fs::path texTarget = UniqueTargetPath(folder, fs::path(mat.texturePath).stem().string(), ".startex");
                         StarAsset texAsset;
                         texAsset.assetType = "Texture";
                         texAsset.sourcePath = fs::absolute(texPath, ec).string();
                         texAsset.vendoredSourcePath =
-                            SourceVendoring::Vendor(contentRoot.string(), texAsset.sourcePath, texTarget.stem().string());
+                            SourceVendoring::Vendor(contentRoot.string(), texAsset.sourcePath, group, replaceVendored);
                         if (texAsset.SaveToFile(texTarget.string())) {
                             starMat.textureAssetPath = fs::relative(texTarget, contentRoot, ec).generic_string();
                         }
@@ -320,14 +334,17 @@ StarAsset BuildMeshAsset(const fs::path& absoluteSrc, const std::filesystem::pat
                 if (srcTex.id != 0 && srcTex.width > 1 && srcTex.height > 1) {
                     Image img = LoadImageFromTexture(srcTex);
                     if (img.data != nullptr) {
-                        fs::path pngTarget = UniqueTargetPath(folder, absoluteSrc.stem().string() + "_" + safeName, ".png");
-                        if (ExportImage(img, pngTarget.string().c_str())) {
-                            fs::path texTarget = UniqueTargetPath(folder, pngTarget.stem().string(), ".startex");
+                        fs::path pngPath;
+                        std::string pngRelative;
+                        if (SourceVendoring::ReserveFile(contentRoot.string(), group,
+                                                          SanitizeFileNameComponent(absoluteSrc.stem().string() + "_" + safeName) + ".png",
+                                                          pngPath, pngRelative)
+                            && ExportImage(img, pngPath.string().c_str())) {
+                            fs::path texTarget = UniqueTargetPath(folder, pngPath.stem().string(), ".startex");
                             StarAsset texAsset;
                             texAsset.assetType = "Texture";
-                            texAsset.sourcePath = fs::absolute(pngTarget, ec).string();
-                            texAsset.vendoredSourcePath =
-                                SourceVendoring::Vendor(contentRoot.string(), texAsset.sourcePath, texTarget.stem().string());
+                            texAsset.sourcePath = fs::absolute(pngPath, ec).string();
+                            texAsset.vendoredSourcePath = pngRelative;
                             if (texAsset.SaveToFile(texTarget.string())) {
                                 starMat.textureAssetPath = fs::relative(texTarget, contentRoot, ec).generic_string();
                             }
@@ -431,7 +448,19 @@ MeshImportPreview InspectMeshSource(const std::string& srcPath) {
     return preview;
 }
 
+std::string NewVendorGroup(const std::string& baseName) {
+    fs::path contentRoot = fs::path(Project::Get().GetRootPath()) / "Content";
+    return SourceVendoring::NewGroupName(contentRoot.string(), baseName);
+}
+
+std::vector<ImportMessage> TakeImportMessages() {
+    std::vector<ImportMessage> taken;
+    taken.swap(ImportMessages());
+    return taken;
+}
+
 std::string CookAnimationsOnly(const std::string& srcPath, const std::string& targetFolder) {
+    ImportMessages().clear();
     fs::path src(srcPath);
     std::error_code ec;
     fs::path absoluteSrc = fs::absolute(src, ec);
@@ -440,12 +469,13 @@ std::string CookAnimationsOnly(const std::string& srcPath, const std::string& ta
     fs::path contentRoot = fs::path(Project::Get().GetRootPath()) / "Content";
     fs::path folder = targetFolder.empty() ? contentRoot : fs::path(targetFolder);
 
-    ExtractAnimations(absoluteSrc, folder, contentRoot);
+    ExtractAnimations(absoluteSrc, folder, contentRoot, SourceVendoring::NewGroupName(contentRoot.string(), absoluteSrc.stem().string()), false);
     return folder.string();
 }
 
 std::string Cook(const std::string& srcPath, const std::string& assetType, const std::string& extension,
-                  const std::string& targetFolder) {
+                  const std::string& targetFolder, const std::string& vendorGroup) {
+    ImportMessages().clear();
     fs::path src(srcPath);
     std::error_code ec;
     fs::path absoluteSrc = fs::absolute(src, ec);
@@ -456,14 +486,17 @@ std::string Cook(const std::string& srcPath, const std::string& assetType, const
     fs::path folder = targetFolder.empty() ? contentRoot : fs::path(targetFolder);
     fs::path target = UniqueTargetPath(folder, assetName, extension);
 
+    const std::string group = !vendorGroup.empty() ? vendorGroup
+                                                    : SourceVendoring::NewGroupName(contentRoot.string(), target.stem().string());
+
     StarAsset asset;
     if (assetType == "Mesh") {
-        asset = BuildMeshAsset(absoluteSrc, folder, contentRoot, {});
-        ExtractAnimations(absoluteSrc, folder, contentRoot);
+        asset = BuildMeshAsset(absoluteSrc, folder, contentRoot, {}, group, false);
+        ExtractAnimations(absoluteSrc, folder, contentRoot, group, false);
     } else {
         asset.assetType = assetType;
         asset.sourcePath = absoluteSrc.string();
-        asset.vendoredSourcePath = SourceVendoring::Vendor(contentRoot.string(), asset.sourcePath, target.stem().string());
+        asset.vendoredSourcePath = SourceVendoring::Vendor(contentRoot.string(), asset.sourcePath, group);
     }
 
     if (asset.SaveToFile(target.string())) {
@@ -474,18 +507,20 @@ std::string Cook(const std::string& srcPath, const std::string& assetType, const
 
 StarAsset RebuildFromSource(const StarAsset& original, const fs::path& absoluteSrc, const fs::path& folder,
                              const fs::path& contentRoot, const std::string& starAssetPath, bool forceRevendor) {
+    std::string group = SourceVendoring::GroupOf(original.vendoredSourcePath);
+    if (group.empty()) group = SourceVendoring::NewGroupName(contentRoot.string(), fs::path(starAssetPath).stem().string());
+
     StarAsset rebuilt;
     if (original.assetType == "Mesh") {
-        rebuilt = BuildMeshAsset(absoluteSrc, folder, contentRoot, original.materialSlots);
-        ExtractAnimations(absoluteSrc, folder, contentRoot);
+        rebuilt = BuildMeshAsset(absoluteSrc, folder, contentRoot, original.materialSlots, group, true);
+        ExtractAnimations(absoluteSrc, folder, contentRoot, group, true);
     } else if (original.assetType == "Animation") {
         int animCount = 0;
         ModelAnimation* anims = LoadModelAnimations(absoluteSrc.string().c_str(), &animCount);
         rebuilt.assetType = "Animation";
         rebuilt.sourcePath = absoluteSrc.string();
         rebuilt.vendoredSourcePath = forceRevendor
-            ? SourceVendoring::Vendor(contentRoot.string(), rebuilt.sourcePath,
-                                       absoluteSrc.stem().string() + "_" + SanitizeFileNameComponent(original.animName))
+            ? SourceVendoring::Vendor(contentRoot.string(), rebuilt.sourcePath, group, true)
             : original.vendoredSourcePath;
         rebuilt.animName = original.animName;
         std::string srcExt = absoluteSrc.extension().string();
@@ -512,8 +547,7 @@ StarAsset RebuildFromSource(const StarAsset& original, const fs::path& absoluteS
     } else {
         rebuilt.assetType = original.assetType;
         rebuilt.sourcePath = absoluteSrc.string();
-        rebuilt.vendoredSourcePath =
-            SourceVendoring::Vendor(contentRoot.string(), rebuilt.sourcePath, fs::path(starAssetPath).stem().string());
+        rebuilt.vendoredSourcePath = SourceVendoring::Vendor(contentRoot.string(), rebuilt.sourcePath, group, true);
     }
 
     rebuilt.importPosX = original.importPosX;
@@ -573,6 +607,7 @@ bool NeedsReimportFromFile(const std::string& starAssetPath) {
 }
 
 std::string Reimport(const std::string& starAssetPath) {
+    ImportMessages().clear();
     StarAsset asset;
     if (!StarAsset::LoadFromFile(starAssetPath, asset)) return "";
     if (asset.sourcePath.empty()) return "";
@@ -593,6 +628,7 @@ std::string Reimport(const std::string& starAssetPath) {
 }
 
 std::string ReimportFromFile(const std::string& starAssetPath, const std::string& newSourcePath) {
+    ImportMessages().clear();
     StarAsset asset;
     if (!StarAsset::LoadFromFile(starAssetPath, asset)) return "";
 
@@ -605,9 +641,10 @@ std::string ReimportFromFile(const std::string& starAssetPath, const std::string
     if (!fs::exists(absoluteSrc, ec)) return "";
 
     if (!asset.vendoredSourcePath.empty()) {
-        fs::path oldVendorDir = (contentRoot / asset.vendoredSourcePath).parent_path();
         std::error_code rmEc;
-        fs::remove_all(oldVendorDir, rmEc);
+        for (const fs::path& stale : SourceVendoring::PlanRemoval(contentRoot, { fs::path(starAssetPath) })) {
+            fs::remove_all(stale, rmEc);
+        }
     }
 
     StarAsset rebuilt = RebuildFromSource(asset, absoluteSrc, folder, contentRoot, starAssetPath, true);

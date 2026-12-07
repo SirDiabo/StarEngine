@@ -9,6 +9,7 @@
 #include "Core/EmbeddedAssets.h"
 #include "Runtime/AssetCache.h"
 #include "Core/OSTrash.h"
+#include "Core/SourceVendoring.h"
 #include "Core/SafeProcess.h"
 #include "Core/SourceFormatConverterRegistry.h"
 #include "NativeFileDialog.h"
@@ -43,19 +44,9 @@ namespace fs = std::filesystem;
 
 namespace {
 
-void CollectVendorDirForAsset(const fs::path& assetFile, const fs::path& contentRoot, std::set<fs::path>& outDirs) {
-    std::string ext = assetFile.extension().string();
-    if (ext != ".starasset" && ext != ".startex" && ext != ".staranim" && ext != ".starsound") return;
-
-    StarAsset asset;
-    if (!StarAsset::LoadFromFile(assetFile.string(), asset) || asset.vendoredSourcePath.empty()) return;
-
-    fs::path vendorDir = (contentRoot / asset.vendoredSourcePath).parent_path().lexically_normal();
-    fs::path vendorRoot = (contentRoot / "_Source").lexically_normal();
-    fs::path rel = vendorDir.lexically_relative(vendorRoot);
-    if (rel.empty() || rel == "." || *rel.begin() == "..") return;
-
-    outDirs.insert(vendorDir);
+bool IsVendoredAssetExtension(const fs::path& file) {
+    const std::string ext = file.extension().string();
+    return ext == ".starasset" || ext == ".startex" || ext == ".staranim" || ext == ".starsound";
 }
 
 void RemoveEmptyParents(fs::path dir, const fs::path& vendorRoot) {
@@ -71,13 +62,13 @@ void RemoveEmptyParents(fs::path dir, const fs::path& vendorRoot) {
     }
 }
 
-void TrashVendorDirs(const std::set<fs::path>& dirs, const fs::path& contentRoot) {
+void TrashVendorPaths(const std::vector<fs::path>& paths, const fs::path& contentRoot) {
     fs::path vendorRoot = (contentRoot / "_Source").lexically_normal();
-    for (const fs::path& dir : dirs) {
+    for (const fs::path& path : paths) {
         std::error_code ec;
-        if (!fs::exists(dir, ec)) continue;
+        if (!fs::exists(path, ec)) continue;
         std::string trashError;
-        if (OSTrash::MoveToTrash(dir.string(), trashError)) RemoveEmptyParents(dir, vendorRoot);
+        if (OSTrash::MoveToTrash(path.string(), trashError)) RemoveEmptyParents(path, vendorRoot);
     }
 }
 
@@ -1373,18 +1364,18 @@ void ContentBrowserPanel::Render() {
     if (deleteConfirm.Render(deleteConfirmed)) {
         if (deleteConfirmed) {
             fs::path deleteContentRoot = fs::path(Project::Get().GetRootPath()) / "Content";
-            std::set<fs::path> vendorDirsToTrash;
+            std::set<fs::path> removedAssets;
             if (pendingDeleteIsFolder) {
                 std::error_code walkEc;
                 for (fs::recursive_directory_iterator it(pendingDeletePath, fs::directory_options::skip_permission_denied, walkEc), end;
                      !walkEc && it != end; it.increment(walkEc)) {
                     std::error_code fileEc;
-                    if (it->is_regular_file(fileEc)) CollectVendorDirForAsset(it->path(), deleteContentRoot, vendorDirsToTrash);
+                    if (it->is_regular_file(fileEc) && IsVendoredAssetExtension(it->path())) removedAssets.insert(it->path());
                 }
-            } else {
-                CollectVendorDirForAsset(fs::path(pendingDeletePath), deleteContentRoot, vendorDirsToTrash);
+            } else if (IsVendoredAssetExtension(fs::path(pendingDeletePath))) {
+                removedAssets.insert(fs::path(pendingDeletePath));
             }
-            TrashVendorDirs(vendorDirsToTrash, deleteContentRoot);
+            TrashVendorPaths(SourceVendoring::PlanRemoval(deleteContentRoot, removedAssets), deleteContentRoot);
             std::string trashError;
             if (OSTrash::MoveToTrash(pendingDeletePath, trashError)) {
                 importStatus = pendingDeleteIsFolder ? "Moved folder to trash" : "Moved to trash";

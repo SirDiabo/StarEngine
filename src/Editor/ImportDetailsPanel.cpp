@@ -10,6 +10,7 @@
 #include "PropertyRowBuilders.h"
 #include "Core/Project.h"
 #include "AssetImporter.h"
+#include "ImportReportPanel.h"
 #include "UITheme.h"
 #include "Core/Widgets/Widget.h"
 #include "Core/Widgets/WidgetInput.h"
@@ -188,6 +189,7 @@ void ImportDetailsPanel::ApplyAndClose() {
 }
 
 void ImportDetailsPanel::ApplyImportOrSave() {
+    const bool wasImport = pendingImport;
     if (pendingImport) {
         if (animationOnly) {
             AssetImporter::CookAnimationsOnly(pendingSrcPath, pendingTargetFolder);
@@ -205,6 +207,11 @@ void ImportDetailsPanel::ApplyImportOrSave() {
         SaveToAsset();
     }
     Close();
+
+    if (wasImport) {
+        std::vector<ImportMessage> messages = AssetImporter::TakeImportMessages();
+        if (!messages.empty()) ImportReportPanel::Get().Open("Import Report", messages);
+    }
 }
 
 void ImportDetailsPanel::EnsureChrome() {

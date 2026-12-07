@@ -29,22 +29,6 @@ bool IsShellSafe(const std::string& s) {
     return true;
 }
 
-std::vector<std::string> TokenizeCommand(const std::string& cmd) {
-    std::vector<std::string> args;
-    std::string cur;
-    bool inQuotes = false;
-    for (char c : cmd) {
-        if (c == '"') { inQuotes = !inQuotes; continue; }
-        if (std::isspace((unsigned char)c) && !inQuotes) {
-            if (!cur.empty()) { args.push_back(cur); cur.clear(); }
-        } else {
-            cur += c;
-        }
-    }
-    if (!cur.empty()) args.push_back(cur);
-    return args;
-}
-
 std::string QuoteArgForWindows(const std::string& arg) {
     std::string quoted = "\"";
     size_t backslashes = 0;
