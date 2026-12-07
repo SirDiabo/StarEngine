@@ -129,6 +129,7 @@ void TreeListElement::AddRowRecursive(int entryIndex, int depth, int& visualInde
         float available = lastResolvedRect.width - textOffset - 12.0f;
         label_->size.x = available > 80.0f ? available : 160.0f;
         label_->editable = true;
+        label_->allowNewlines = false;
         label_->onTextCommitted = [this, id](const std::string& newName) {
             if (onRenameRequested && !newName.empty()) onRenameRequested(id, newName);
             renamingId.clear();

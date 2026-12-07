@@ -143,6 +143,7 @@ void ProjectBrowser::Render() {
 
         nameField = new TextElement();
         nameField->editable = true;
+        nameField->allowNewlines = false;
         nameField->fontSize = 13.0f;
         nameField->color = theme.textPrimary;
         nameField->backgroundColor = theme.fieldBg;

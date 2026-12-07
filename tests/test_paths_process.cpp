@@ -478,6 +478,20 @@ TEST(windows_command_line_round_trips_argument_lists) {
     }
 }
 
+TEST(path_list_gets_missing_directories_appended_last) {
+    const std::vector<std::string> extra = { "/opt/homebrew/bin", "/usr/local/bin" };
+    CHECK_EQ_STR(SafeProcess::AppendMissingPathDirs("/usr/bin:/bin", extra, ':'),
+                 "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin");
+    CHECK_EQ_STR(SafeProcess::AppendMissingPathDirs("/usr/local/bin:/usr/bin", extra, ':'),
+                 "/usr/local/bin:/usr/bin:/opt/homebrew/bin");
+    CHECK_EQ_STR(SafeProcess::AppendMissingPathDirs("/opt/homebrew/bin/:/usr/local/bin", extra, ':'),
+                 "/opt/homebrew/bin/:/usr/local/bin");
+    CHECK_EQ_STR(SafeProcess::AppendMissingPathDirs("", extra, ':'), "/opt/homebrew/bin:/usr/local/bin");
+    CHECK_EQ_STR(SafeProcess::AppendMissingPathDirs("/usr/bin:", { "/opt/x" }, ':'), "/usr/bin:/opt/x");
+    CHECK_EQ_STR(SafeProcess::AppendMissingPathDirs("/usr/bin", { "", "/a:b" }, ':'), "/usr/bin");
+    CHECK_EQ_STR(SafeProcess::AppendMissingPathDirs("C:\\Tools", { "C:\\Tools\\", "D:\\More" }, ';'), "C:\\Tools;D:\\More");
+}
+
 TEST(find_executable_in_path) {
     TempDir dir;
     fs::path bin = dir.Path("bin");

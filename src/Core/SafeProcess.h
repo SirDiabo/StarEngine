@@ -14,6 +14,10 @@ std::string BuildWindowsCommandLine(const std::vector<std::string>& argv);
 
 std::string FindExecutableInPath(const std::string& name);
 
+std::string AppendMissingPathDirs(const std::string& pathList, const std::vector<std::string>& dirs, char separator);
+
+void EnsureToolSearchPaths();
+
 int Run(const std::vector<std::string>& argv, std::string& log,
         const std::function<void(const std::string&)>& onChunk = nullptr);
 

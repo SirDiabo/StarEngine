@@ -122,6 +122,7 @@ const std::vector<WidgetElementFieldDesc>& GetWidgetElementFields() {
         ColF<TextElement>("TextElement", "Color", &TextElement::color),
         BlnF<TextElement>("TextElement", "Editable", &TextElement::editable),
         BlnF<TextElement>("TextElement", "NumericOnly", &TextElement::numericOnly),
+        BlnF<TextElement>("TextElement", "AllowNewlines", &TextElement::allowNewlines),
         ColF<TextElement>("TextElement", "BackgroundColor", &TextElement::backgroundColor),
         ColF<TextElement>("TextElement", "BorderColor", &TextElement::borderColor),
         StrF<TextElement>("TextElement", "Placeholder", &TextElement::placeholder),

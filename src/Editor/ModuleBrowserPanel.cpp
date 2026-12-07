@@ -125,6 +125,7 @@ void ModuleBrowserPanel::EnsureRepoChrome() {
     const UIPalette& theme = UITheme::Get();
     repoTextField = new TextElement();
     repoTextField->editable = true;
+    repoTextField->allowNewlines = false;
     repoTextField->color = UITheme::Get().textPrimary;
     repoTextField->fontSize = 12.0f;
     repoTextField->backgroundColor = theme.fieldBg;

@@ -336,7 +336,15 @@ void AddOccluder(Rectangle rect, const void* owner) {
 }
 
 bool IsMouseOccluded(Vector2 position, const void* owner) {
-    for (const Occluder& occluder : occluders) {
+    size_t firstAbove = 0;
+    for (size_t i = 0; i < occluders.size(); i++) {
+        if (occluders[i].owner == owner) {
+            firstAbove = i + 1;
+            break;
+        }
+    }
+    for (size_t i = firstAbove; i < occluders.size(); i++) {
+        const Occluder& occluder = occluders[i];
         if (occluder.owner != owner && CheckCollisionPointRec(position, occluder.rect)) return true;
     }
     return false;
@@ -531,7 +539,12 @@ void ProcessInput(Widget* widget, const std::string& device, float deltaTime, Ve
     }
     bool mouseHeld = hovered && widget->pressOrigin == hovered && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
 
+    if (TextElement* pointerTarget = dynamic_cast<TextElement*>(widget->currentSelection)) {
+        pointerTarget->UpdatePointer(localMousePos);
+    }
+
     if (mouseActive && hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (TextElement* pressedText = dynamic_cast<TextElement*>(hovered)) pressedText->BeginPointerPress(localMousePos);
         hovered->OnConfirmed();
     }
 
@@ -557,6 +570,7 @@ void ProcessInput(Widget* widget, const std::string& device, float deltaTime, Ve
         int dx = 0, dy = 0;
         if (editingNav) {
             dy = nav.y > 0.4f ? -1 : (nav.y < -0.4f ? 1 : 0);
+            if (dy != 0 && editingText->ClaimsVertical(dy)) dy = 0;
             if (dy == 0) dx = edgeRequest;
         } else if (fabsf(nav.y) > fabsf(nav.x)) {
             dy = nav.y > 0.4f ? -1 : (nav.y < -0.4f ? 1 : 0);

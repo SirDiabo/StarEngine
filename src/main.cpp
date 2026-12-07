@@ -1,5 +1,6 @@
 #include "Core/Application.h"
 #include "Core/Module.h"
+#include "Core/SafeProcess.h"
 #include "Modules.modules.generated.h"
 
 #ifdef STARENGINE_DEBUG_CONSOLE
@@ -18,6 +19,7 @@ int main(int argc, char* argv[]) {
     freopen_s(&consoleErr, "CONOUT$", "w", stderr);
 #endif
 
+    SafeProcess::EnsureToolSearchPaths();
     RegisterAllModules();
 
     Application app;

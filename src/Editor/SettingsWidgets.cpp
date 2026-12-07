@@ -204,6 +204,7 @@ StepperRowElement* StepperRowElement::Create(const std::string& label, std::func
 
     auto* value = new TextElement();
     value->editable = true;
+    value->allowNewlines = false;
     value->numericOnly = true;
     value->fontSize = 11.0f;
     value->backgroundColor = theme.fieldBg;
@@ -326,6 +327,7 @@ TextElement* MakeTextField(const std::string& placeholder, bool numeric) {
     auto* field = new TextElement();
     field->size = { 0.0f, 0.0f };
     field->editable = true;
+    field->allowNewlines = false;
     field->numericOnly = numeric;
     field->fontSize = 12.0f;
     field->placeholder = placeholder;

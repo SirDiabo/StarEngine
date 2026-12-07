@@ -70,6 +70,7 @@ void ViewportPanel::EnsureToolbarChrome() {
 
     gridStepField = new TextElement();
     gridStepField->editable = true;
+    gridStepField->allowNewlines = false;
     gridStepField->color = UITheme::Get().textPrimary;
     gridStepField->numericOnly = true;
     gridStepField->fontSize = 12.0f;

@@ -1,4 +1,5 @@
 #include "SafeProcess.h"
+#include <algorithm>
 #include <cctype>
 #include <cerrno>
 #include <cstdio>
@@ -147,6 +148,39 @@ std::string FindWithExtensions(const std::string& basePath, [[maybe_unused]] boo
 }
 
 } // namespace
+
+std::string AppendMissingPathDirs(const std::string& pathList, const std::vector<std::string>& dirs, char separator) {
+    auto normalized = [](std::string dir) {
+        while (dir.size() > 1 && (dir.back() == '/' || dir.back() == '\\')) dir.pop_back();
+        return dir;
+    };
+    std::vector<std::string> present;
+    for (const std::string& part : SplitList(pathList, separator)) present.push_back(normalized(part));
+
+    std::string result = pathList;
+    for (const std::string& dir : dirs) {
+        if (dir.empty() || dir.find(separator) != std::string::npos) continue;
+        const std::string wanted = normalized(dir);
+        if (std::find(present.begin(), present.end(), wanted) != present.end()) continue;
+        present.push_back(wanted);
+        if (!result.empty() && result.back() != separator) result += separator;
+        result += dir;
+    }
+    return result;
+}
+
+void EnsureToolSearchPaths() {
+#ifdef __APPLE__
+    const std::vector<std::string> dirs = {
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/opt/local/bin",
+        "/Applications/CMake.app/Contents/bin"
+    };
+    const std::string merged = AppendMissingPathDirs(GetPathVariable(), dirs, kPathListSeparator);
+    setenv("PATH", merged.c_str(), 1);
+#endif
+}
 
 std::string FindExecutableInPath(const std::string& name) {
     if (name.empty()) return {};

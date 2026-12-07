@@ -195,6 +195,7 @@ void ColorPickerPopup::Open(Vector2 anchorPos, Color startColor) {
 
     hexBox = new TextElement();
     hexBox->editable = true;
+    hexBox->allowNewlines = false;
     hexBox->text = hexBuf;
     hexBox->fontSize = 11.0f;
     hexBox->color = theme.textPrimary;

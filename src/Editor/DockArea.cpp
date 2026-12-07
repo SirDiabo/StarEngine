@@ -6,6 +6,7 @@
 #include "Core/SafeParse.h"
 #include "Core/Widgets/WidgetInput.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 static const float FLOAT_HEADER_H = 22.0f;
@@ -224,7 +225,16 @@ void DockArea::Render(Rectangle area) {
 void DockArea::RenderOverlays() {
     Vector2 mouse = GetMousePosition();
 
-    // Floating panel windows.
+    if (!dragging && !pendingDrag && !WidgetInput::HasModal(WidgetInput::kEditorDevice)
+        && (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT) || IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE))) {
+        for (int i = (int)floating.size() - 1; i >= 0; i--) {
+            const FloatingPanel& cand = floating[i];
+            if (!cand.panel || !cand.panel->IsVisible() || !CheckCollisionPointRec(mouse, cand.bounds)) continue;
+            if (i != (int)floating.size() - 1) std::rotate(floating.begin() + i, floating.begin() + i + 1, floating.end());
+            break;
+        }
+    }
+
     const FloatingPanel* topFloating = nullptr;
     for (int i = (int)floating.size() - 1; i >= 0; i--) {
         const FloatingPanel& cand = floating[i];
@@ -728,9 +738,27 @@ void DockArea::SetPanelVisible(const std::string& name, bool visible) {
     } else {
         FloatingPanel fp;
         fp.panel  = p;
-        fp.bounds = { lastArea.x + 100, lastArea.y + 100, 400, 300 };
+        fp.bounds = CascadedFloatingBounds(400.0f, 300.0f);
         floating.push_back(fp);
     }
+}
+
+Rectangle DockArea::CascadedFloatingBounds(float width, float height) const {
+    const float step = 28.0f;
+    const int maxSteps = 12;
+    for (int k = 0; k < maxSteps; k++) {
+        Rectangle candidate = { lastArea.x + 100.0f + step * k, lastArea.y + 100.0f + step * k, width, height };
+        bool taken = false;
+        for (const FloatingPanel& other : floating) {
+            if (!other.panel || !other.panel->IsVisible()) continue;
+            if (std::fabs(other.bounds.x - candidate.x) < step * 0.5f && std::fabs(other.bounds.y - candidate.y) < step * 0.5f) {
+                taken = true;
+                break;
+            }
+        }
+        if (!taken) return candidate;
+    }
+    return { lastArea.x + 100.0f, lastArea.y + 100.0f, width, height };
 }
 
 void DockArea::OpenFloating(const std::string& name, Vector2 size) {

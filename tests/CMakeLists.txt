@@ -122,6 +122,8 @@ star_add_test(test_rotation_math
 
 star_add_test(test_map_range)
 
+star_add_test(test_text_editing)
+
 star_add_test(test_engine_root
     SOURCES
         "${STAR_SRC}/Core/EngineRoot.cpp"

@@ -370,6 +370,7 @@ void LogPanel::EnsureChrome() {
 
     searchField = new TextElement();
     searchField->editable = true;
+    searchField->allowNewlines = false;
     searchField->text = search;
     searchField->fontSize = 12.0f;
     searchField->placeholder = "Search...";

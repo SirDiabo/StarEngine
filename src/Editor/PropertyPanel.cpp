@@ -363,6 +363,7 @@ void PropertyPanel::RebuildRows() {
                 } else if (cell.kind == PropertyCellKind::Text || cell.kind == PropertyCellKind::Number) {
                     auto* box = new TextElement();
                     box->editable = true;
+                    box->allowNewlines = false;
                     box->numericOnly = (cell.kind == PropertyCellKind::Number);
                     box->fontSize = 11.0f;
                     box->backgroundColor = fieldBg;
@@ -442,6 +443,7 @@ void PropertyPanel::RebuildRows() {
 
             auto* colorBox = new TextElement();
             colorBox->editable = true;
+            colorBox->allowNewlines = false;
             colorBox->fontSize = 11.0f;
             colorBox->backgroundColor = fieldBg;
             colorBox->borderColor = fieldBorder;
@@ -499,6 +501,7 @@ void PropertyPanel::RebuildRows() {
 
                 auto* box = new TextElement();
                 box->editable = true;
+                box->allowNewlines = false;
                 box->numericOnly = true;
                 box->fontSize = 11.0f;
                 box->backgroundColor = fieldBg;
@@ -570,6 +573,7 @@ void PropertyPanel::RebuildRows() {
             case PropertyRowKind::Float: {
                 auto* box = new TextElement();
                 box->editable = true;
+                box->allowNewlines = false;
                 box->numericOnly = (row.kind == PropertyRowKind::Float);
                 box->fontSize = 11.0f;
                 box->backgroundColor = fieldBg;
@@ -623,6 +627,7 @@ void PropertyPanel::RebuildRows() {
                 };
                 auto* box = new TextElement();
                 box->editable = true;
+                box->allowNewlines = false;
                 box->numericOnly = true;
                 box->fontSize = 11.0f;
                 box->backgroundColor = fieldBg;

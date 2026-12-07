@@ -63,6 +63,7 @@ private:
     Panel* FindPanelAt(Vector2 pos) const;
     Panel* FindPanelByOwner(const void* owner) const;
 
+    Rectangle CascadedFloatingBounds(float width, float height) const;
     void ResetInteraction();
     void EndDrag(Vector2 mousePos);
     void RemoveFromSource();

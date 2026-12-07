@@ -610,6 +610,7 @@ void ContentBrowserPanel::BuildMaterialEditorChrome() {
 
         auto* chBox = new TextElement();
         chBox->editable = true;
+        chBox->allowNewlines = false;
         chBox->numericOnly = true;
         chBox->fontSize = 11.0f;
         chBox->color = theme.textPrimary;
@@ -1020,6 +1021,7 @@ void ContentBrowserPanel::RebuildTiles(const std::vector<ContentEntry>& entries)
 
         if (isRenamingItem && diskName == renamingOriginalDiskName) {
             label->editable = true;
+            label->allowNewlines = false;
             label->onTextCommitted = [this](const std::string& newName) {
                 snprintf(nameBuffer, sizeof(nameBuffer), "%s", newName.c_str());
                 ConfirmRename();
@@ -1253,6 +1255,7 @@ void ContentBrowserPanel::Render() {
             createNameChrome = new Widget();
             createNameBox = new TextElement();
             createNameBox->editable = true;
+            createNameBox->allowNewlines = false;
             createNameBox->text = nameBuffer;
             createNameChrome->SetRoot(createNameBox);
             createNameBox->onTextCommitted = [this](const std::string& text) {

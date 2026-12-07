@@ -31,6 +31,7 @@ bool EntriesEqual(const std::vector<SearchListElement::Entry>& a, const std::vec
 SearchListElement::SearchListElement() {
     searchBox = new TextElement();
     searchBox->editable = true;
+    searchBox->allowNewlines = false;
     searchBox->text = "";
     searchBox->placeholder = "Search...";
     searchBox->fontSize = 13.0f;
@@ -51,6 +52,7 @@ SearchListElement::SearchListElement() {
 
     createBox = new TextElement();
     createBox->editable = true;
+    createBox->allowNewlines = false;
     createBox->text = "";
     createBox->placeholder = "Name...";
     createBox->fontSize = 13.0f;

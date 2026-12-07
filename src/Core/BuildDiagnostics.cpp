@@ -11,6 +11,9 @@ std::string CheckCMakeAvailable() {
 #ifdef _WIN32
     return "cmake was not found. Install it from https://cmake.org/download and make sure "
            "it is on your PATH, then try again.";
+#elif defined(__APPLE__)
+    return "cmake was not found. Install it with Homebrew (\"brew install cmake\") or from "
+           "https://cmake.org/download, then try again.";
 #else
     return "cmake was not found. Install it with your package manager (for example "
            "\"sudo apt install cmake\" on Debian/Ubuntu, \"sudo dnf install cmake\" on Fedora, "
