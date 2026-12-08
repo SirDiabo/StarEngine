@@ -4,5 +4,6 @@ description=Visual scripting system for actor logic, with node based programming
 author=StarEngine
 category=Scripting
 enabledByDefault=true
+requiresRestart=true
 dependencies=
 assetTypes=

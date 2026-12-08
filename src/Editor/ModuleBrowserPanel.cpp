@@ -236,6 +236,7 @@ void ModuleBrowserPanel::Render() {
                     } else {
                         ModuleManager::Get().SetModuleEnabled(moduleName, toggled);
                         pendingToggles.erase(moduleName);
+                        Project::Get().Save();
                     }
                 };
                 row->AddChild(box);

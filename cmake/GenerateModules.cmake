@@ -106,22 +106,26 @@ foreach(_external_root ${_starengine_external_module_roots})
     endforeach()
 endforeach()
 
-file(WRITE ${_normalized_output}
-"#pragma once
-#include \"Core/Module.h\"
-
-")
+set(_generated_content "#pragma once\n#include \"Core/Module.h\"\n\n")
 
 foreach(HEADER ${MODULE_HEADERS})
-    file(APPEND ${_normalized_output} "#include \"${HEADER}\"\n")
+    string(APPEND _generated_content "#include \"${HEADER}\"\n")
 endforeach()
 
-file(APPEND ${_normalized_output} "\ninline void RegisterAllModules() {\n")
+string(APPEND _generated_content "\ninline void RegisterAllModules() {\n")
 
 foreach(NAME ${MODULE_NAMES})
-    file(APPEND ${_normalized_output} "    ModuleManager::Get().Register(new ${NAME}());\n")
+    string(APPEND _generated_content "    ModuleManager::Get().Register(new ${NAME}());\n")
 endforeach()
 
-file(APPEND ${_normalized_output} "}\n")
+string(APPEND _generated_content "}\n")
+
+set(_existing_content "")
+if(EXISTS "${_normalized_output}")
+    file(READ "${_normalized_output}" _existing_content)
+endif()
+if(NOT "${_existing_content}" STREQUAL "${_generated_content}")
+    file(WRITE "${_normalized_output}" "${_generated_content}")
+endif()
 
 message(STATUS "Generated ${_normalized_output} with ${MODULE_NAMES}")

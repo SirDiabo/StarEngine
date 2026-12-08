@@ -4,5 +4,6 @@ description=Text-based scripting language for actor logic with Python-like synta
 author=StarEngine
 category=Scripting
 enabledByDefault=true
+requiresRestart=true
 dependencies=
 assetTypes=

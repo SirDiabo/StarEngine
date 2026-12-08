@@ -4,5 +4,6 @@ description=Sequenced music: .starseq files with layers, instruments built from 
 author=StarEngine
 category=Audio
 enabledByDefault=true
+requiresRestart=true
 dependencies=
 assetTypes=.starseq
