@@ -482,7 +482,7 @@ void ContentBrowserPanel::ImportPathAuto(const std::string& path) {
     const SourceFormatConverter* converter = SourceFormatConverterRegistry::Get().FindAvailable(ext);
     if (converter) {
         std::string convertedPath, convertError;
-        bool converted = converter->convert(path, fs::temp_directory_path().string(), convertedPath, convertError);
+        bool converted = AssetImporter::ConvertSourceFile(*converter, path, convertedPath, convertError);
         if (!converted) {
             importStatus = "Import failed: " + convertError;
             return;
@@ -507,10 +507,17 @@ void ContentBrowserPanel::ReimportFromFilePrompt(const std::string& starAssetPat
     StarAsset asset;
     std::string description = "All Files";
     std::string filter = "*.*";
+    bool isModelAsset = false;
     if (StarAsset::LoadFromFile(starAssetPath, asset)) {
         if (asset.assetType == "Mesh" || asset.assetType == "Animation") {
+            isModelAsset = true;
             description = "Mesh (obj, gltf, glb, iqm)";
             filter = "*.obj;*.gltf;*.glb;*.iqm";
+            for (const SourceFormatConverter& converter : SourceFormatConverterRegistry::Get().GetAvailableConverters()) {
+                std::string extNoDot = converter.extension.empty() ? "" : converter.extension.substr(1);
+                description.insert(description.size() - 1, ", " + extNoDot);
+                filter += ";*" + converter.extension;
+            }
         } else if (asset.assetType == "Texture") {
             description = "Image (png, jpg, bmp)";
             filter = "*.png;*.jpg;*.jpeg;*.bmp";
@@ -523,9 +530,27 @@ void ContentBrowserPanel::ReimportFromFilePrompt(const std::string& starAssetPat
     std::string path = NativeFileDialog::OpenFile("Reimport From File", "", description, filter);
     if (path.empty()) return;
 
-    std::string result = AssetImporter::ReimportFromFile(starAssetPath, path);
+    std::string chosenPath = path;
+    if (isModelAsset) {
+        std::string chosenExt = fs::path(path).extension().string();
+        std::transform(chosenExt.begin(), chosenExt.end(), chosenExt.begin(), ::tolower);
+        const SourceFormatConverter* converter = SourceFormatConverterRegistry::Get().FindAvailable(chosenExt);
+        if (converter) {
+            std::string convertedPath, convertError;
+            if (!AssetImporter::ConvertSourceFile(*converter, path, convertedPath, convertError)) {
+                importStatus = "Reimport failed: " + convertError;
+                return;
+            }
+            chosenPath = convertedPath;
+        }
+    }
+
+    std::string result = AssetImporter::ReimportFromFile(starAssetPath, chosenPath);
     importStatus = result.empty() ? "Reimport failed" : "Reimported " + displayName;
     tilesDirty = true;
+
+    std::vector<ImportMessage> messages = AssetImporter::TakeImportMessages();
+    if (!messages.empty()) ImportReportPanel::Get().Open("Import Report", messages);
 }
 
 void ContentBrowserPanel::ImportAssetAuto() {

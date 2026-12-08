@@ -124,6 +124,10 @@ star_add_test(test_map_range)
 
 star_add_test(test_text_editing)
 
+star_add_test(test_conversion_temp
+    SOURCES
+        "${STAR_SRC}/Core/ConversionTemp.cpp")
+
 star_add_test(test_module_catalog
     SOURCES
         "${STAR_SRC}/Core/ModuleVersion.cpp"

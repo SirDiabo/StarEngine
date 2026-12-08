@@ -83,7 +83,7 @@ TEST(engine_version_minimums) {
 }
 
 TEST(repository_ids_are_strict) {
-    for (const char* good : { "a/b", "SirDiabo/StarEngine-FBXImportAssimp", "x_y/z.w", "o/r-1" }) {
+    for (const char* good : { "a/b", "Owner/Example-Importer", "x_y/z.w", "o/r-1" }) {
         CHECK_MSG(ModuleCatalog::IsValidRepoId(good), good);
     }
     for (const char* bad : { "", "a", "a/b/c", "/b", "a/", "-a/b", ".a/b", "a/..", "a/b c", "a/b;rm", "a/b$(x)",
@@ -108,11 +108,11 @@ TEST(catalog_entries_are_parsed_with_defaults) {
         "# official modules\n"
         "format=1\n"
         "\n"
-        "name=FBXImportAssimp\n"
-        "repository=SirDiabo/StarEngine-FBXImportAssimp\n"
+        "name=ExampleImporter\n"
+        "repository=Owner/Example-Importer\n"
         "version=1.1.0\n"
         "category=Import\n"
-        "description=Imports FBX files.\n"
+        "description=Imports example files.\n"
         "engineModule=true\n"
         "minEngine=0.12\n"
         "\n"
@@ -124,7 +124,7 @@ TEST(catalog_entries_are_parsed_with_defaults) {
     REQUIRE(ModuleCatalog::Parse(text, result));
     REQUIRE(result.entries.size() == 2);
     CHECK(result.skipped == 0);
-    CHECK_EQ_STR(result.entries[0].name, "FBXImportAssimp");
+    CHECK_EQ_STR(result.entries[0].name, "ExampleImporter");
     CHECK_EQ_STR(result.entries[0].tag, "v1.1.0");
     CHECK_EQ_STR(result.entries[0].minEngine, "0.12");
     CHECK_EQ_STR(result.entries[0].category, "Import");

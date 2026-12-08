@@ -1,5 +1,7 @@
 #include "AssetImporter.h"
+#include "Core/ConversionTemp.h"
 #include "Core/Project.h"
+#include "Core/StarEngineHome.h"
 #include "Core/PathSafety.h"
 #include "Core/StarAsset.h"
 #include "Core/StarMaterial.h"
@@ -9,10 +11,12 @@
 #include "Runtime/AssetCache.h"
 #include "raylib.h"
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <unordered_map>
+#include <utility>
 #include <cstdio>
 
 namespace fs = std::filesystem;
@@ -161,6 +165,16 @@ std::vector<std::string> ExtractGltfMaterialNames(const fs::path& absoluteSrc) {
 std::vector<ImportMessage>& ImportMessages() {
     static std::vector<ImportMessage> messages;
     return messages;
+}
+
+std::vector<ImportMessage>& PendingConversionMessages() {
+    static std::vector<ImportMessage> messages;
+    return messages;
+}
+
+void BeginImportMessages() {
+    ImportMessages() = std::move(PendingConversionMessages());
+    PendingConversionMessages().clear();
 }
 
 void AddImportWarning(const std::string& text) {
@@ -448,6 +462,38 @@ MeshImportPreview InspectMeshSource(const std::string& srcPath) {
     return preview;
 }
 
+bool ConvertSourceFile(const SourceFormatConverter& converter, const std::string& srcPath,
+                       std::string& outConvertedPath, std::string& outError) {
+    PendingConversionMessages().clear();
+
+    const fs::path root = fs::path(StarEngineHome::Directory()) / "ImportTemp";
+    ConversionTemp::PurgeStale(root, std::chrono::hours(24));
+    const std::string dir = ConversionTemp::CreateDirectory(root);
+    if (dir.empty()) {
+        outError = "Could not create a temporary folder for the conversion.";
+        return false;
+    }
+
+    std::vector<std::string> warnings;
+    std::string converted;
+    std::error_code ec;
+    if (!converter.Run(srcPath, dir, converted, outError, warnings)) {
+        fs::remove_all(dir, ec);
+        return false;
+    }
+    if (converted.empty() || !PathSafety::IsInside(dir, converted) || !fs::is_regular_file(converted, ec)) {
+        fs::remove_all(dir, ec);
+        outError = "The converter did not produce a file in its output folder.";
+        return false;
+    }
+
+    for (const std::string& warning : warnings) {
+        PendingConversionMessages().push_back({ ImportMessageLevel::Warning, warning });
+    }
+    outConvertedPath = converted;
+    return true;
+}
+
 std::string NewVendorGroup(const std::string& baseName) {
     fs::path contentRoot = fs::path(Project::Get().GetRootPath()) / "Content";
     return SourceVendoring::NewGroupName(contentRoot.string(), baseName);
@@ -460,7 +506,7 @@ std::vector<ImportMessage> TakeImportMessages() {
 }
 
 std::string CookAnimationsOnly(const std::string& srcPath, const std::string& targetFolder) {
-    ImportMessages().clear();
+    BeginImportMessages();
     fs::path src(srcPath);
     std::error_code ec;
     fs::path absoluteSrc = fs::absolute(src, ec);
@@ -475,7 +521,7 @@ std::string CookAnimationsOnly(const std::string& srcPath, const std::string& ta
 
 std::string Cook(const std::string& srcPath, const std::string& assetType, const std::string& extension,
                   const std::string& targetFolder, const std::string& vendorGroup) {
-    ImportMessages().clear();
+    BeginImportMessages();
     fs::path src(srcPath);
     std::error_code ec;
     fs::path absoluteSrc = fs::absolute(src, ec);
@@ -607,7 +653,7 @@ bool NeedsReimportFromFile(const std::string& starAssetPath) {
 }
 
 std::string Reimport(const std::string& starAssetPath) {
-    ImportMessages().clear();
+    BeginImportMessages();
     StarAsset asset;
     if (!StarAsset::LoadFromFile(starAssetPath, asset)) return "";
     if (asset.sourcePath.empty()) return "";
@@ -628,7 +674,7 @@ std::string Reimport(const std::string& starAssetPath) {
 }
 
 std::string ReimportFromFile(const std::string& starAssetPath, const std::string& newSourcePath) {
-    ImportMessages().clear();
+    BeginImportMessages();
     StarAsset asset;
     if (!StarAsset::LoadFromFile(starAssetPath, asset)) return "";
 

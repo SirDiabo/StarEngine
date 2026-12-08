@@ -1,5 +1,6 @@
 #pragma once
 #include "Core/ImportHandlerRegistry.h"
+#include "Core/SourceFormatConverterRegistry.h"
 #include <string>
 #include <vector>
 
@@ -18,6 +19,9 @@ MeshImportPreview InspectMeshSource(const std::string& srcPath);
 
 std::string Cook(const std::string& srcPath, const std::string& assetType, const std::string& extension,
                   const std::string& targetFolder, const std::string& vendorGroup = "");
+
+bool ConvertSourceFile(const SourceFormatConverter& converter, const std::string& srcPath,
+                       std::string& outConvertedPath, std::string& outError);
 
 std::string NewVendorGroup(const std::string& baseName);
 

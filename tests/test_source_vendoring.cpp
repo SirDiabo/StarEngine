@@ -2,6 +2,7 @@
 #include "TestFiles.h"
 #include "Core/SourceVendoring.h"
 #include <algorithm>
+#include <cctype>
 
 using test::TempDir;
 using test::WriteText;
@@ -14,6 +15,13 @@ bool Contains(const std::vector<fs::path>& paths, const fs::path& wanted) {
         if (p.lexically_normal() == wanted.lexically_normal()) return true;
     }
     return false;
+}
+
+std::string PathKey(std::string path) {
+#ifdef _WIN32
+    for (char& c : path) c = (char)std::tolower((unsigned char)c);
+#endif
+    return path;
 }
 
 void WriteAsset(const fs::path& file, const std::string& vendored) {
@@ -198,7 +206,7 @@ TEST(sources_of_removed_assets_do_not_count_as_references) {
     WriteAsset(content / "b.startex", "_Source/G/b.png");
     std::set<std::string> referenced = SourceVendoring::CollectReferencedPaths(content, { content / "a.startex" });
     CHECK(referenced.size() == 1);
-    CHECK(referenced.count("_Source/G/b.png") == 1);
+    CHECK(referenced.count(PathKey("_Source/G/b.png")) == 1);
     WriteAsset(content / "_Source/G/ghost.startex", "_Source/G/ghost.png");
     CHECK(SourceVendoring::CollectReferencedPaths(content, {}).size() == 2);
 }
