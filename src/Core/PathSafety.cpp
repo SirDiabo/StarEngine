@@ -85,6 +85,16 @@ bool IsInside(const fs::path& root, const fs::path& candidate) {
     return true;
 }
 
+bool IsDirectChildOf(const fs::path& root, const fs::path& dir) {
+    std::error_code ec;
+    const fs::path canonicalDir = fs::weakly_canonical(dir, ec);
+    if (ec || canonicalDir.filename().empty()) return false;
+    const fs::path parent = canonicalDir.parent_path();
+    if (parent.empty()) return false;
+    const bool same = fs::equivalent(parent, root, ec);
+    return !ec && same;
+}
+
 bool IsImageExtension(const fs::path& path) {
     return ExtensionIn(path, { ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".gif", ".psd", ".hdr", ".qoi", ".dds" });
 }

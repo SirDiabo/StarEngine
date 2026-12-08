@@ -1,25 +1,33 @@
 #pragma once
+#include "ModuleCatalog.h"
+#include <functional>
 #include <string>
 #include <vector>
 
-struct CatalogEntry {
-    std::string name;
-    std::string repository;   // "owner/repo"
-    std::string category;
-    std::string description;
-    bool engineModule = false;
-};
-
 class ModuleImporter {
 public:
+    using OutputFn = std::function<void(const std::string&)>;
+
     static std::string GetCatalogUrl();
 
-    static bool FetchCatalog(std::vector<CatalogEntry>& outEntries, std::string& outError);
+    static std::string GetEngineVersion();
+
+    static bool GetCatalog(bool forceRefresh, std::vector<CatalogEntry>& outEntries, std::string& outError,
+                            bool* outUsedStaleCache = nullptr);
 
     static bool CloneFromRepository(const std::string& ownerRepo,
+                                     const std::string& tag,
                                      const std::string& projectModulesDir,
                                      std::string& outDestDir,
-                                     std::string& outError);
+                                     std::string& outError,
+                                     const OutputFn& onOutput = nullptr);
+
+    static bool UpdateModule(const CatalogEntry& entry,
+                              const std::string& installedDir,
+                              const std::vector<std::string>& allowedRoots,
+                              const std::string& stagingRoot,
+                              std::string& outError,
+                              const OutputFn& onOutput = nullptr);
 
     static bool CopyFromDisk(const std::string& manifestPath,
                               const std::string& projectModulesDir,

@@ -8,6 +8,8 @@ bool IsPlainFileName(const std::string& name);
 
 bool IsInside(const std::filesystem::path& root, const std::filesystem::path& candidate);
 
+bool IsDirectChildOf(const std::filesystem::path& root, const std::filesystem::path& dir);
+
 bool IsImageExtension(const std::filesystem::path& path);
 bool IsMtlExtension(const std::filesystem::path& path);
 bool IsMediaSourceExtension(const std::filesystem::path& path);

@@ -124,6 +124,13 @@ star_add_test(test_map_range)
 
 star_add_test(test_text_editing)
 
+star_add_test(test_module_catalog
+    SOURCES
+        "${STAR_SRC}/Core/ModuleVersion.cpp"
+        "${STAR_SRC}/Core/ModuleCatalog.cpp"
+        "${STAR_SRC}/Core/ModuleManifest.cpp"
+        "${STAR_SRC}/Core/LayoutSerializer.cpp")
+
 star_add_test(test_source_vendoring
     SOURCES
         "${STAR_SRC}/Core/SourceVendoring.cpp"

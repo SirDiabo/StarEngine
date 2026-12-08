@@ -226,6 +226,27 @@ TEST(extension_classification) {
     }
 }
 
+TEST(direct_child_requires_the_exact_parent) {
+    TempDir dir;
+    fs::path root = dir.Path("Modules");
+    REQUIRE(test::WriteText(root / "Good" / "a.txt", "x"));
+    REQUIRE(test::WriteText(root / "Good" / "deeper" / "b.txt", "x"));
+    REQUIRE(test::WriteText(dir.Path("Other") / "Mod" / "c.txt", "x"));
+
+    CHECK(PathSafety::IsDirectChildOf(root, root / "Good"));
+    CHECK(PathSafety::IsDirectChildOf(root, root / "Good" / ".." / "Good"));
+    CHECK(!PathSafety::IsDirectChildOf(root, root));
+    CHECK(!PathSafety::IsDirectChildOf(root, root / "Good" / "deeper"));
+    CHECK(!PathSafety::IsDirectChildOf(root, dir.Path("Other") / "Mod"));
+    CHECK(!PathSafety::IsDirectChildOf(root, dir.Path("Modules2")));
+    CHECK(!PathSafety::IsDirectChildOf(root, fs::path()));
+    CHECK(!PathSafety::IsDirectChildOf(dir.Path("missing"), root / "Good"));
+
+    if (MakeSymlink(dir.Path("Other") / "Mod", root / "Linked", true)) {
+        CHECK(!PathSafety::IsDirectChildOf(root, root / "Linked"));
+    }
+}
+
 TEST(inside_accepts_paths_within_root) {
     TempDir dir;
     fs::path root = dir.Path("root");

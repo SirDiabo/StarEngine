@@ -1,8 +1,13 @@
 #include "ModuleImporter.h"
 #include "ModuleManifest.h"
+#include "ModuleVersion.h"
+#include "PathSafety.h"
 #include "SafeProcess.h"
+#include "StarEngineHome.h"
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <sstream>
 
 namespace fs = std::filesystem;
@@ -24,72 +29,150 @@ static bool MoveDirectory(const fs::path& from, const fs::path& to, std::string&
     return true;
 }
 
-static bool IsValidRepoId(const std::string& ownerRepo) {
-    size_t slash = ownerRepo.find('/');
-    if (slash == std::string::npos || slash == 0 || slash == ownerRepo.size() - 1) return false;
-    if (ownerRepo.find('/', slash + 1) != std::string::npos) return false;
-    return SafeProcess::IsShellSafe(ownerRepo);
+static void RemoveTree(const fs::path& path) {
+    std::error_code ec;
+    if (!fs::exists(path, ec)) return;
+    for (fs::recursive_directory_iterator it(path, fs::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code entryEc;
+        if (it->is_symlink(entryEc)) continue;
+        fs::permissions(it->path(), fs::perms::owner_write, fs::perm_options::add, entryEc);
+    }
+    ec.clear();
+    fs::remove_all(path, ec);
+}
+
+static bool FindManifestFile(const fs::path& dir, fs::path& outPath, ModuleManifest& outManifest) {
+    std::error_code ec;
+    for (const auto& fileEntry : fs::directory_iterator(dir, ec)) {
+        if (fileEntry.path().extension() != ".starmodule") continue;
+        if (!ModuleManifest::LoadFromFile(fileEntry.path().string(), outManifest)) return false;
+        outPath = fileEntry.path();
+        return true;
+    }
+    return false;
+}
+
+static bool CloneRepository(const std::string& ownerRepo, const std::string& tag, const fs::path& destDir,
+                             std::string& outError, const ModuleImporter::OutputFn& onOutput) {
+    if (!ModuleCatalog::IsValidRepoId(ownerRepo)) {
+        outError = "Expected a repository in \"owner/repo\" form (letters, digits, . _ - only).";
+        return false;
+    }
+    if (!tag.empty() && !ModuleCatalog::IsValidTag(tag)) {
+        outError = "The release tag \"" + tag + "\" is not valid.";
+        return false;
+    }
+
+    const std::string url = "https://github.com/" + ownerRepo + ".git";
+    std::vector<std::string> argv = {"git", "-c", "protocol.ext.allow=never", "clone", "--depth", "1"};
+    if (!tag.empty()) {
+        argv.push_back("--branch");
+        argv.push_back(tag);
+    }
+    argv.insert(argv.end(), {"--recurse-submodules", "--shallow-submodules", "--", url, destDir.string()});
+
+    std::string output;
+    if (SafeProcess::Run(argv, output, onOutput) != 0) {
+        outError = "Clone failed: " + output;
+        RemoveTree(destDir);
+        return false;
+    }
+    return true;
 }
 
 std::string ModuleImporter::GetCatalogUrl() {
     return "https://raw.githubusercontent.com/sirdiabo/starengine-catalog/main/catalog.txt";
 }
 
-bool ModuleImporter::FetchCatalog(std::vector<CatalogEntry>& outEntries, std::string& outError) {
-    std::string output;
-    std::vector<std::string> argv = {"curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", GetCatalogUrl()};
-    if (SafeProcess::Run(argv, output) != 0) {
-        outError = "Could not reach the module catalog. Check your connection.";
-        return false;
-    }
+std::string ModuleImporter::GetEngineVersion() {
+#ifdef STARENGINE_VERSION
+    return STARENGINE_VERSION;
+#else
+    return "";
+#endif
+}
 
-    outEntries.clear();
-    std::istringstream stream(output);
-    std::string line;
-    CatalogEntry current;
-    bool hasContent = false;
-
-    auto flush = [&]() {
-        if (hasContent && !current.name.empty()) outEntries.push_back(current);
-        current = CatalogEntry();
-        hasContent = false;
-    };
-
-    while (std::getline(stream, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-
-        if (line.empty()) {
-            flush();
-            continue;
-        }
-
-        size_t sep = line.find('=');
-        if (sep == std::string::npos) continue;
-
-        std::string key = line.substr(0, sep);
-        std::string value = line.substr(sep + 1);
-        hasContent = true;
-
-        if (key == "name") current.name = value;
-        else if (key == "repository") current.repository = value;
-        else if (key == "category") current.category = value;
-        else if (key == "description") current.description = value;
-        else if (key == "engineModule") current.engineModule = (value == "true");
-    }
-    flush();
-
-    if (outEntries.empty()) {
-        outError = "Catalog returned no modules.";
-        return false;
-    }
+static bool ReadCatalogCache(const fs::path& cachePath, std::string& outText) {
+    std::error_code ec;
+    if (!fs::is_regular_file(cachePath, ec)) return false;
+    const uintmax_t size = fs::file_size(cachePath, ec);
+    if (ec || size > ModuleCatalog::kMaxCatalogBytes) return false;
+    std::ifstream in(cachePath, std::ios::binary);
+    if (!in.is_open()) return false;
+    std::ostringstream buffer;
+    buffer << in.rdbuf();
+    outText = buffer.str();
     return true;
 }
 
+static void WriteCatalogCache(const fs::path& cachePath, const std::string& text) {
+    fs::path temp = cachePath;
+    temp += ".tmp";
+    {
+        std::ofstream out(temp, std::ios::binary | std::ios::trunc);
+        if (!out.is_open()) return;
+        out.write(text.data(), (std::streamsize)text.size());
+        if (!out.good()) return;
+    }
+    std::error_code ec;
+    fs::rename(temp, cachePath, ec);
+    if (ec) fs::remove(temp, ec);
+}
+
+bool ModuleImporter::GetCatalog(bool forceRefresh, std::vector<CatalogEntry>& outEntries, std::string& outError,
+                                 bool* outUsedStaleCache) {
+    if (outUsedStaleCache) *outUsedStaleCache = false;
+    outEntries.clear();
+
+    const fs::path cachePath = fs::path(StarEngineHome::Directory()) / "catalog_cache.txt";
+    std::error_code ec;
+    const bool haveCache = fs::is_regular_file(cachePath, ec);
+
+    ModuleCatalog::ParseResult parsed;
+    std::string cachedText;
+    const bool cacheReadable = haveCache && ReadCatalogCache(cachePath, cachedText);
+
+    if (!forceRefresh && cacheReadable) {
+        const auto age = fs::file_time_type::clock::now() - fs::last_write_time(cachePath, ec);
+        const bool fresh = !ec && age >= std::chrono::seconds(0) && age < std::chrono::hours(24);
+        if (fresh && ModuleCatalog::Parse(cachedText, parsed)) {
+            outEntries = parsed.entries;
+            return true;
+        }
+    }
+
+    std::string downloaded;
+    std::vector<std::string> argv = {"curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
+                                      "--max-filesize", std::to_string(ModuleCatalog::kMaxCatalogBytes),
+                                      "--max-time", "20", GetCatalogUrl()};
+    const bool reached = SafeProcess::RunCaptureStdout(argv, downloaded) == 0;
+    if (reached) {
+        if (ModuleCatalog::Parse(downloaded, parsed)) {
+            WriteCatalogCache(cachePath, downloaded);
+            outEntries = parsed.entries;
+            return true;
+        }
+        outError = parsed.error;
+    } else {
+        outError = "Could not reach the module catalog. Check your connection.";
+    }
+
+    if (cacheReadable && ModuleCatalog::Parse(cachedText, parsed)) {
+        outEntries = parsed.entries;
+        if (outUsedStaleCache) *outUsedStaleCache = true;
+        outError.clear();
+        return true;
+    }
+    return false;
+}
+
 bool ModuleImporter::CloneFromRepository(const std::string& ownerRepo,
+                                           const std::string& tag,
                                            const std::string& projectModulesDir,
                                            std::string& outDestDir,
-                                           std::string& outError) {
-    if (!IsValidRepoId(ownerRepo)) {
+                                           std::string& outError,
+                                           const OutputFn& onOutput) {
+    if (!ModuleCatalog::IsValidRepoId(ownerRepo)) {
         outError = "Expected a repository in \"owner/repo\" form (letters, digits, . _ - only).";
         return false;
     }
@@ -104,38 +187,102 @@ bool ModuleImporter::CloneFromRepository(const std::string& ownerRepo,
     std::error_code ec;
     fs::create_directories(projectModulesDir, ec);
 
-    std::string url = "https://github.com/" + ownerRepo + ".git";
-    std::string output;
-    std::vector<std::string> argv = {"git", "-c", "protocol.ext.allow=never", "clone", "--depth", "1", "--recurse-submodules", url, destDir.string()};
-    if (SafeProcess::Run(argv, output) != 0) {
-        outError = "Clone failed: " + output;
-        fs::remove_all(destDir, ec);
-        return false;
-    }
+    if (!CloneRepository(ownerRepo, tag, destDir, outError, onOutput)) return false;
 
+    fs::path manifestPath;
     ModuleManifest manifest;
-    bool foundManifest = false;
-    for (const auto& fileEntry : fs::directory_iterator(destDir, ec)) {
-        if (fileEntry.path().extension() == ".starmodule") {
-            foundManifest = ModuleManifest::LoadFromFile(fileEntry.path().string(), manifest);
-            break;
-        }
-    }
-    if (!foundManifest) {
+    if (!FindManifestFile(destDir, manifestPath, manifest)) {
         outError = "Cloned " + ownerRepo + " but it has no .starmodule manifest at its root.";
-        fs::remove_all(destDir, ec);
+        RemoveTree(destDir);
         return false;
     }
 
     manifest.repository = ownerRepo;
-    for (const auto& fileEntry : fs::directory_iterator(destDir, ec)) {
-        if (fileEntry.path().extension() == ".starmodule") {
-            ModuleManifest::SaveToFile(fileEntry.path().string(), manifest);
-            break;
-        }
-    }
+    ModuleManifest::SaveToFile(manifestPath.string(), manifest);
 
     outDestDir = destDir.string();
+    return true;
+}
+
+bool ModuleImporter::UpdateModule(const CatalogEntry& entry,
+                                    const std::string& installedDir,
+                                    const std::vector<std::string>& allowedRoots,
+                                    const std::string& stagingRoot,
+                                    std::string& outError,
+                                    const OutputFn& onOutput) {
+    if (!ModuleManifest::IsValidName(entry.name) || !ModuleCatalog::IsValidRepoId(entry.repository)
+        || !ModuleCatalog::IsValidTag(entry.tag)) {
+        outError = "The catalog entry for this module is not valid.";
+        return false;
+    }
+
+    const fs::path installed(installedDir);
+    std::error_code ec;
+    bool allowedLocation = false;
+    for (const std::string& root : allowedRoots) {
+        if (!root.empty() && PathSafety::IsDirectChildOf(root, installed)) allowedLocation = true;
+    }
+    if (!allowedLocation) {
+        outError = "Only modules in the project's or the engine's Modules folder can be updated.";
+        return false;
+    }
+    if (!fs::is_directory(installed, ec)) {
+        outError = "The installed module folder could not be found.";
+        return false;
+    }
+
+    fs::path installedManifestPath;
+    ModuleManifest installedManifest;
+    if (!FindManifestFile(installed, installedManifestPath, installedManifest) || installedManifest.name != entry.name) {
+        outError = "The installed folder does not contain the module \"" + entry.name + "\".";
+        return false;
+    }
+
+    const fs::path staging = fs::path(stagingRoot) / entry.name;
+    const fs::path backup = fs::path(stagingRoot) / (entry.name + "_previous");
+    RemoveTree(staging);
+    RemoveTree(backup);
+    fs::create_directories(stagingRoot, ec);
+
+    if (!CloneRepository(entry.repository, entry.tag, staging, outError, onOutput)) return false;
+
+    fs::path freshManifestPath;
+    ModuleManifest fresh;
+    if (!FindManifestFile(staging, freshManifestPath, fresh)) {
+        outError = "The release " + entry.tag + " has no valid .starmodule manifest at its root.";
+        RemoveTree(staging);
+        return false;
+    }
+    if (fresh.name != entry.name) {
+        outError = "The release " + entry.tag + " contains the module \"" + fresh.name + "\", not \"" + entry.name + "\".";
+        RemoveTree(staging);
+        return false;
+    }
+    ModuleVersion freshVersion, catalogVersion;
+    if (!ModuleVersionUtil::Parse(fresh.version, freshVersion) || !ModuleVersionUtil::Parse(entry.version, catalogVersion)
+        || ModuleVersionUtil::Compare(freshVersion, catalogVersion) != 0) {
+        outError = "The release " + entry.tag + " reports version \"" + fresh.version + "\" but the catalog lists \""
+                 + entry.version + "\". The module's manifest needs the same version as its release.";
+        RemoveTree(staging);
+        return false;
+    }
+
+    fresh.repository = entry.repository;
+    ModuleManifest::SaveToFile(freshManifestPath.string(), fresh);
+
+    if (!MoveDirectory(installed, backup, outError)) {
+        RemoveTree(staging);
+        return false;
+    }
+    std::string moveError;
+    if (!MoveDirectory(staging, installed, moveError)) {
+        RemoveTree(installed);
+        std::string restoreError;
+        MoveDirectory(backup, installed, restoreError);
+        outError = "Could not install the update: " + moveError;
+        return false;
+    }
+    RemoveTree(backup);
     return true;
 }
 

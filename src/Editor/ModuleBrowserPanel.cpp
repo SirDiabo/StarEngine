@@ -6,6 +6,9 @@
 #include "Core/Project.h"
 #include "Core/ProjectTrust.h"
 #include "Core/ModuleImporter.h"
+#include "Core/ModuleCatalog.h"
+#include "Core/ModuleVersion.h"
+#include "Core/StarEngineHome.h"
 #include "LogPanel.h"
 #include "LoadingPanel.h"
 #include "UITheme.h"
@@ -33,12 +36,14 @@ public:
     const char* GetClassName() const override { return "ModuleRowElement"; }
     std::string GetObjectKind() const override { return "ModuleRowElement"; }
 
-    std::string title, versionText, tagText, restartText, descriptionText, depsText;
+    std::string title, versionText, tagText, restartText, descriptionText, depsText, updateText;
     Color tagColor{};
     bool hasCheckbox = true;
+    WidgetElement* updateButton = nullptr;
 
 protected:
-    Rectangle ComputeChildRect(WidgetElement*, Rectangle ownRect, float, int) const override {
+    Rectangle ComputeChildRect(WidgetElement* child, Rectangle ownRect, float, int) const override {
+        if (child && child == updateButton) return { ownRect.x + ownRect.width - 86, ownRect.y + 30, 78, 22 };
         return { ownRect.x + 8, ownRect.y + 8, 18, 18 };
     }
 
@@ -60,6 +65,10 @@ protected:
         if (!versionText.empty()) {
             DrawText(versionText.c_str(), nextLabelX, (int)rect.y + 8, 11, theme.textSecondary);
             nextLabelX += MeasureText(versionText.c_str(), 11) + 10;
+        }
+        if (!updateText.empty()) {
+            DrawText(updateText.c_str(), nextLabelX, (int)rect.y + 8, 11, theme.success);
+            nextLabelX += MeasureText(updateText.c_str(), 11) + 10;
         }
         if (!restartText.empty()) {
             DrawText(restartText.c_str(), nextLabelX, (int)rect.y + 8, 11, { 220, 170, 60, 255 });
@@ -173,6 +182,12 @@ void ModuleBrowserPanel::Render() {
         }
     }
 
+    PollNetwork();
+    if (!updateCheckStarted) {
+        updateCheckStarted = true;
+        StartCatalogFetch(false);
+    }
+
     float applyBarHeight = pendingToggles.empty() ? 0.0f : 32.0f;
     float importBarHeight = inputMode == ModuleBrowserPanel::InputMode::None ? 26.0f : 56.0f;
     Rectangle importBar = { bounds.x + 8, bounds.y + bounds.height - importBarHeight - 6,
@@ -222,13 +237,40 @@ void ModuleBrowserPanel::Render() {
                 row->depsText = depsText;
             }
 
+            auto latestIt = latestByName.find(moduleName);
+            if (!pendingRebuild && entry.hasManifest && latestIt != latestByName.end()
+                && ModuleCatalog::IsCompatible(latestIt->second, ModuleImporter::GetEngineVersion())
+                && ModuleVersionUtil::UpdateAvailable(entry.manifest.version, latestIt->second.version)) {
+                CatalogEntry latest = latestIt->second;
+                std::string installedDir = entry.manifest.sourcePath;
+                row->updateText = "Update available: v" + latest.version;
+
+                auto* updateBtn = new ButtonElement();
+                updateBtn->size = { 78.0f, 22.0f };
+                updateBtn->defaultColor = theme.buttonBg;
+                updateBtn->hoveredColor = theme.buttonHover;
+                updateBtn->pressedColor = theme.buttonPressed;
+                updateBtn->onActivated = [this, latest, installedDir]() {
+                    if (importMenu.IsOpen() || engineOrProjectPopup.IsOpen() || trustPopup.IsOpen() || rebuildRunning || netKind != NetKind::None) return;
+                    RunWhenTrusted([this, latest, installedDir]() { StartUpdate(latest, installedDir); });
+                };
+                auto* updateLabel = new TextElement();
+                updateLabel->text = "Update";
+                updateLabel->fontSize = 11.0f;
+                updateLabel->anchor = { 0.5f, 0.5f };
+                updateLabel->pivot = { 0.5f, 0.5f };
+                updateBtn->AddChild(updateLabel);
+                row->updateButton = updateBtn;
+                row->AddChild(updateBtn);
+            }
+
             if (pendingRebuild) {
                 row->hasCheckbox = false;
             } else {
                 auto* box = new CheckBoxElement();
                 box->checked = liveEnabled;
                 box->onToggled = [this, moduleName, liveEnabled](bool toggled) {
-                    if (importMenu.IsOpen() || engineOrProjectPopup.IsOpen() || trustPopup.IsOpen() || rebuildRunning) return;
+                    if (importMenu.IsOpen() || engineOrProjectPopup.IsOpen() || trustPopup.IsOpen() || rebuildRunning || netBusy) return;
                     bool needsRestart = ModuleManager::Get().NeedsRestartToApply(moduleName, toggled);
                     if (needsRestart) {
                         if (toggled == liveEnabled) pendingToggles.erase(moduleName);
@@ -271,7 +313,7 @@ void ModuleBrowserPanel::Render() {
         btn->hoveredColor = theme.buttonHover;
         btn->pressedColor = theme.buttonPressed;
         btn->onActivated = [this]() {
-            if (!engineOrProjectPopup.IsOpen() && !rebuildRunning) ApplyPendingToggles();
+            if (!engineOrProjectPopup.IsOpen() && !rebuildRunning && !netBusy) ApplyPendingToggles();
         };
         auto* lbl = new TextElement();
         lbl->text = label;
@@ -457,33 +499,48 @@ void ModuleBrowserPanel::RenderCatalogList(Rectangle area) {
         return;
     }
 
+    const std::string engineVersion = ModuleImporter::GetEngineVersion();
     float rowH = 22.0f;
     float y = area.y;
     for (size_t i = 0; i < catalogEntries.size(); i++) {
-        const CatalogEntry& e = catalogEntries[i];
-        std::string label = e.name + " - " + e.description;
+        const CatalogEntry e = catalogEntries[i];
+        ModuleEntry* installed = ModuleManager::Get().FindEntry(e.name);
+        const bool isInstalled = installed != nullptr;
+        const bool compatible = ModuleCatalog::IsCompatible(e, engineVersion);
+        const bool canUpdate = isInstalled && installed->hasManifest
+            && ModuleVersionUtil::UpdateAvailable(installed->manifest.version, e.version);
+        const std::string installedDir = (isInstalled && installed->hasManifest) ? installed->manifest.sourcePath : "";
+
+        std::string label = e.name + " v" + e.version + " - " + e.description;
         if (e.engineModule) label += " [Engine]";
+        if (!compatible) label += " (needs StarEngine " + e.minEngine + "+)";
 
         auto* labelEl = new CatalogRowElement();
         labelEl->label = label;
         labelEl->selectable = false;
-        labelEl->size = { area.width - 64, rowH };
+        labelEl->size = { area.width - 80, rowH };
         labelEl->offset = { area.x - bounds.x, y - bounds.y };
         root->AddChild(labelEl);
 
-        Rectangle addBtn = { area.x + area.width - 58, y, 58, rowH - 2 };
+        const char* buttonText = !compatible ? "N/A" : (!isInstalled ? "Add" : (canUpdate ? "Update" : "Installed"));
+        Rectangle addBtn = { area.x + area.width - 72, y, 72, rowH - 2 };
         auto* btn = new ButtonElement();
         btn->size = { addBtn.width, addBtn.height };
         btn->offset = { addBtn.x - bounds.x, addBtn.y - bounds.y };
         btn->defaultColor = theme.buttonBg;
         btn->hoveredColor = theme.buttonHover;
-        std::string repo = e.repository;
-        btn->onActivated = [this, repo]() {
+        const bool actionable = compatible && (!isInstalled || canUpdate);
+        btn->onActivated = [this, e, isInstalled, actionable, installedDir]() {
+            if (!actionable || rebuildRunning || netKind != NetKind::None) return;
             inputMode = ModuleBrowserPanel::InputMode::None;
-            ConfirmRepositoryEntry(repo);
+            if (!isInstalled) {
+                ConfirmRepositoryEntry(e.repository, e.tag);
+            } else {
+                RunWhenTrusted([this, e, installedDir]() { StartUpdate(e, installedDir); });
+            }
         };
         auto* lbl = new TextElement();
-        lbl->text = "Add";
+        lbl->text = buttonText;
         lbl->fontSize = 11.0f;
         lbl->anchor = { 0.5f, 0.5f };
         lbl->pivot = { 0.5f, 0.5f };
@@ -492,6 +549,25 @@ void ModuleBrowserPanel::RenderCatalogList(Rectangle area) {
 
         y += rowH;
     }
+
+    Rectangle refreshBtn = { area.x + area.width - 134, y + 4, 68, 22 };
+    auto* refreshBtnEl = new ButtonElement();
+    refreshBtnEl->size = { refreshBtn.width, refreshBtn.height };
+    refreshBtnEl->offset = { refreshBtn.x - bounds.x, refreshBtn.y - bounds.y };
+    refreshBtnEl->defaultColor = theme.buttonBg;
+    refreshBtnEl->hoveredColor = theme.buttonHover;
+    refreshBtnEl->onActivated = [this]() {
+        if (netKind != NetKind::None || rebuildRunning) return;
+        catalogLoading = true;
+        StartCatalogFetch(true);
+    };
+    auto* refreshLbl = new TextElement();
+    refreshLbl->text = "Refresh";
+    refreshLbl->fontSize = 11.0f;
+    refreshLbl->anchor = { 0.5f, 0.5f };
+    refreshLbl->pivot = { 0.5f, 0.5f };
+    refreshBtnEl->AddChild(refreshLbl);
+    root->AddChild(refreshBtnEl);
 
     Rectangle closeBtn = { area.x + area.width - 60, y + 4, 60, 22 };
     auto* closeBtnEl = new ButtonElement();
@@ -528,27 +604,134 @@ void ModuleBrowserPanel::BeginRepositoryEntry() {
     inputMode = ModuleBrowserPanel::InputMode::RepositoryEntry;
 }
 
-void ModuleBrowserPanel::ConfirmRepositoryEntry(const std::string& ownerRepo) {
-    statusMessage = "Cloning " + ownerRepo + "...";
-    std::string modulesDir = Project::Get().GetModulesDirectory();
-    std::string destDir, error;
-    bool success = ModuleImporter::CloneFromRepository(ownerRepo, modulesDir, destDir, error);
-    if (!success) {
-        FinishImport(false, error);
-        return;
-    }
-    HandleImportedModule(destDir);
+void ModuleBrowserPanel::ConfirmRepositoryEntry(const std::string& ownerRepo, const std::string& tag) {
+    StartClone(ownerRepo, tag);
 }
 
 void ModuleBrowserPanel::BeginCatalogBrowse() {
     inputMode = ModuleBrowserPanel::InputMode::CatalogList;
-    catalogLoading = true;
     catalogError.clear();
-    catalogEntries.clear();
+    if (netKind == NetKind::Catalog) {
+        catalogLoading = true;
+        return;
+    }
+    if (!catalogEntries.empty()) {
+        catalogLoading = false;
+        return;
+    }
+    catalogLoading = true;
+    StartCatalogFetch(false);
+}
 
-    bool ok = ModuleImporter::FetchCatalog(catalogEntries, catalogError);
-    catalogLoading = false;
-    if (!ok && catalogError.empty()) catalogError = "Could not load the module catalog.";
+void ModuleBrowserPanel::ApplyCatalog(const std::vector<CatalogEntry>& entries) {
+    catalogEntries = entries;
+    latestByName.clear();
+    for (const CatalogEntry& entry : entries) latestByName[entry.name] = entry;
+    builtListCount = (size_t)-1;
+}
+
+void ModuleBrowserPanel::StartCatalogFetch(bool force) {
+    if (netKind != NetKind::None) return;
+    netKind = NetKind::Catalog;
+    netResult = std::make_shared<NetResult>();
+    std::shared_ptr<NetResult> result = netResult;
+    netTask.Start([result, force](const std::function<void(const std::string&)>&, std::string& outFinalMessage) {
+        std::string error;
+        const bool ok = ModuleImporter::GetCatalog(force, result->entries, error);
+        outFinalMessage = error;
+        return ok;
+    });
+}
+
+void ModuleBrowserPanel::StartClone(const std::string& ownerRepo, const std::string& tag) {
+    if (netKind != NetKind::None) {
+        statusMessage = "Please wait for the current download to finish.";
+        return;
+    }
+    netKind = NetKind::Clone;
+    netBusy = true;
+    LoadingPanel::Get().Show("Downloading " + ownerRepo);
+
+    netResult = std::make_shared<NetResult>();
+    std::shared_ptr<NetResult> result = netResult;
+    const std::string modulesDir = Project::Get().GetModulesDirectory();
+    netTask.Start([result, ownerRepo, tag, modulesDir](const std::function<void(const std::string&)>& reportLine,
+                                                         std::string& outFinalMessage) {
+        std::string destDir, error;
+        const bool ok = ModuleImporter::CloneFromRepository(ownerRepo, tag, modulesDir, destDir, error, reportLine);
+        result->destDir = destDir;
+        outFinalMessage = error;
+        return ok;
+    });
+}
+
+void ModuleBrowserPanel::StartUpdate(const CatalogEntry& entry, const std::string& installedDir) {
+    if (netKind != NetKind::None) {
+        statusMessage = "Please wait for the current download to finish.";
+        return;
+    }
+    netKind = NetKind::Update;
+    netBusy = true;
+    LoadingPanel::Get().Show("Updating " + entry.name);
+
+    netResult = std::make_shared<NetResult>();
+    const std::vector<std::string> allowedRoots = { ModuleManager::GetProjectModulesRoot(), ModuleManager::GetEngineModulesRoot() };
+    const std::string projectRoot = Project::Get().GetRootPath();
+    const std::string stagingRoot = (fs::path(projectRoot.empty() ? StarEngineHome::Directory() : projectRoot) / "Saved" / "ModuleStaging").string();
+    netTask.Start([entry, installedDir, allowedRoots, stagingRoot](const std::function<void(const std::string&)>& reportLine,
+                                                                    std::string& outFinalMessage) {
+        std::string error;
+        const bool ok = ModuleImporter::UpdateModule(entry, installedDir, allowedRoots, stagingRoot, error, reportLine);
+        outFinalMessage = error;
+        return ok;
+    });
+}
+
+void ModuleBrowserPanel::PollNetwork() {
+    if (netKind == NetKind::None) return;
+    if (netBusy) LoadingPanel::Get().SetStatusLine(netTask.GetLatestLine());
+
+    bool ok = false;
+    std::string message;
+    if (!netTask.PollCompletion(ok, message)) return;
+
+    const NetKind finished = netKind;
+    netKind = NetKind::None;
+    std::shared_ptr<NetResult> result = std::move(netResult);
+    netResult.reset();
+    if (netBusy) {
+        netBusy = false;
+        LoadingPanel::Get().Hide();
+    }
+
+    switch (finished) {
+        case NetKind::Catalog:
+            catalogLoading = false;
+            if (ok && result) {
+                catalogError.clear();
+                ApplyCatalog(result->entries);
+            } else if (inputMode == ModuleBrowserPanel::InputMode::CatalogList) {
+                catalogError = message.empty() ? "Could not load the module catalog." : message;
+            }
+            break;
+        case NetKind::Clone:
+            if (ok && result) HandleImportedModule(result->destDir);
+            else FinishImport(false, message);
+            break;
+        case NetKind::Update:
+            if (ok) {
+                ModuleManager::Get().ScanManifests();
+                builtListCount = (size_t)-1;
+                statusMessage = "Updated. Rebuilding...";
+                StartRebuildAsync();
+            } else {
+                statusMessage = message.empty() ? "Update failed." : message;
+                if (logPanel) logPanel->AddLog("[Module Update] " + statusMessage, LogLevel::Error);
+            }
+            break;
+        case NetKind::None:
+            break;
+    }
 }
 
 void ModuleBrowserPanel::HandleImportedModule(const std::string& destDir) {
