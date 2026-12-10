@@ -255,6 +255,9 @@ star_add_test(test_package_bundle
 
 star_add_test(test_panel_cache)
 
+star_add_test(test_overlay_placement
+    LIBRARIES raylib)
+
 star_add_test(test_input_keys
     SOURCES
         "${STAR_SRC}/Core/InputKeyNames.cpp"
