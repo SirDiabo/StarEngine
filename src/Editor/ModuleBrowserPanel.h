@@ -46,9 +46,11 @@ private:
         std::vector<CatalogEntry> entries;
         std::string destDir;
     };
-    enum class NetKind { None, Catalog, Clone, Update };
+    enum class NetKind { None, Catalog, Thumbnails, Clone, Update };
 
     void StartCatalogFetch(bool force);
+    void StartThumbnailFetch(bool force);
+    void RefreshCatalogThumbPaths();
     void StartClone(const std::string& ownerRepo, const std::string& tag);
     void StartUpdate(const CatalogEntry& entry, const std::string& installedDir);
     void PollNetwork();
@@ -77,6 +79,9 @@ private:
     bool netBusy = false;
     bool updateCheckStarted = false;
     std::unordered_map<std::string, CatalogEntry> latestByName;
+    std::unordered_map<std::string, std::string> catalogThumbPaths;
+    bool forceThumbnailRefresh = false;
+    int catalogFirstRow = 0;
 
     AsyncTask rebuildTask;
     bool rebuildRunning = false;

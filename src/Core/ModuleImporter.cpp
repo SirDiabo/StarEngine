@@ -1,5 +1,6 @@
 #include "ModuleImporter.h"
 #include "ModuleManifest.h"
+#include "ModuleThumbnail.h"
 #include "ModuleVersion.h"
 #include "PathSafety.h"
 #include "SafeProcess.h"
@@ -164,6 +165,51 @@ bool ModuleImporter::GetCatalog(bool forceRefresh, std::vector<CatalogEntry>& ou
         return true;
     }
     return false;
+}
+
+static fs::path CatalogThumbnailDirectory() {
+    return fs::path(StarEngineHome::Directory()) / "catalog_thumbs";
+}
+
+std::string ModuleImporter::CatalogThumbnailPath(const CatalogEntry& entry) {
+    if (!ModuleCatalog::IsValidThumbFileName(entry.thumb)) return "";
+    const fs::path path = CatalogThumbnailDirectory() / entry.thumb;
+    std::error_code ec;
+    return fs::is_regular_file(path, ec) ? path.string() : "";
+}
+
+void ModuleImporter::FetchCatalogThumbnails(const std::vector<CatalogEntry>& entries, bool force) {
+    const fs::path directory = CatalogThumbnailDirectory();
+    std::error_code ec;
+    fs::create_directories(directory, ec);
+
+    const std::string baseUrl = "https://raw.githubusercontent.com/sirdiabo/starengine-catalog/main/thumbs/";
+    int consecutiveFailures = 0;
+    for (const CatalogEntry& entry : entries) {
+        if (!ModuleCatalog::IsValidThumbFileName(entry.thumb)) continue;
+        const fs::path target = directory / entry.thumb;
+        if (!force && fs::is_regular_file(target, ec)) continue;
+
+        fs::path partial = target;
+        partial += ".part";
+        fs::remove(partial, ec);
+
+        std::vector<std::string> argv = {"curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https",
+                                          "--max-filesize", std::to_string(ModuleThumbnail::kMaxFileBytes),
+                                          "--max-time", "15", "-o", partial.string(), baseUrl + entry.thumb};
+        std::string output;
+        std::vector<unsigned char> bytes;
+        std::string decoder;
+        const bool downloaded = SafeProcess::Run(argv, output) == 0 && ModuleThumbnail::Load(partial, bytes, decoder);
+        if (!downloaded) {
+            fs::remove(partial, ec);
+            if (++consecutiveFailures >= 2) break;
+            continue;
+        }
+        consecutiveFailures = 0;
+        fs::rename(partial, target, ec);
+        if (ec) fs::remove(partial, ec);
+    }
 }
 
 bool ModuleImporter::CloneFromRepository(const std::string& ownerRepo,

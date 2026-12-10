@@ -49,6 +49,21 @@ bool ModuleCatalog::IsValidRepoId(const std::string& ownerRepo) {
     return IsValidRepoPart(ownerRepo.substr(0, slash)) && IsValidRepoPart(ownerRepo.substr(slash + 1));
 }
 
+bool ModuleCatalog::IsValidThumbFileName(const std::string& fileName) {
+    if (fileName.empty() || fileName.size() > 64) return false;
+    if (fileName[0] == '.' || fileName[0] == '-') return false;
+    if (fileName.find("..") != std::string::npos) return false;
+    for (char c : fileName) {
+        const bool ok = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+        if (!ok) return false;
+    }
+    const size_t dot = fileName.rfind('.');
+    if (dot == std::string::npos) return false;
+    std::string extension = fileName.substr(dot);
+    for (char& c : extension) c = (char)((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
+    return extension == ".png" || extension == ".jpg" || extension == ".jpeg";
+}
+
 bool ModuleCatalog::IsValidTag(const std::string& tag) {
     if (tag.empty() || tag.size() > 64) return false;
     const char first = tag[0];
@@ -101,6 +116,7 @@ bool ModuleCatalog::Parse(const std::string& text, ParseResult& out) {
             out.skipped++;
             return;
         }
+        if (!entry.thumb.empty() && !IsValidThumbFileName(entry.thumb)) entry.thumb.clear();
         if (entry.category.empty()) entry.category = "Other";
         if (!seenNames.insert(entry.name).second) {
             out.skipped++;
@@ -150,6 +166,7 @@ bool ModuleCatalog::Parse(const std::string& text, ParseResult& out) {
         else if (key == "minEngine") current.minEngine = value;
         else if (key == "category") current.category = CleanText(value, 32);
         else if (key == "description") current.description = CleanText(value, 300);
+        else if (key == "thumb") current.thumb = value;
         else if (key == "engineModule") current.engineModule = (value == "true");
     }
     if (failed) {

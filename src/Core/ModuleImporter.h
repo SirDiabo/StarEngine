@@ -15,6 +15,10 @@ public:
     static bool GetCatalog(bool forceRefresh, std::vector<CatalogEntry>& outEntries, std::string& outError,
                             bool* outUsedStaleCache = nullptr);
 
+    static std::string CatalogThumbnailPath(const CatalogEntry& entry);
+
+    static void FetchCatalogThumbnails(const std::vector<CatalogEntry>& entries, bool force);
+
     static bool CloneFromRepository(const std::string& ownerRepo,
                                      const std::string& tag,
                                      const std::string& projectModulesDir,

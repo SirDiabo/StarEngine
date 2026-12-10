@@ -6,6 +6,7 @@
 #include "Core/Project.h"
 #include "Core/ProjectTrust.h"
 #include "Core/ModuleImporter.h"
+#include "Core/ModuleThumbnail.h"
 #include "Core/ModuleCatalog.h"
 #include "Core/ModuleVersion.h"
 #include "Core/StarEngineHome.h"
@@ -21,6 +22,8 @@
 #include "Core/Widgets/CheckBoxElement.h"
 #include "Core/Widgets/WidgetInput.h"
 #include "raylib.h"
+#include <algorithm>
+#include <cctype>
 #include <filesystem>
 
 namespace fs = std::filesystem;
@@ -29,6 +32,57 @@ namespace {
 
 static std::string EntryDisplayName(const ModuleEntry& entry) {
     return entry.instance ? entry.instance->GetName() : entry.manifest.name;
+}
+
+struct ThumbCacheEntry {
+    Texture2D texture{};
+    bool ok = false;
+};
+
+const Texture2D* LoadThumbTexture(const std::string& path) {
+    static std::unordered_map<std::string, ThumbCacheEntry> cache;
+    if (path.empty()) return nullptr;
+
+    std::error_code ec;
+    const uintmax_t size = fs::file_size(path, ec);
+    const auto written = fs::last_write_time(path, ec);
+    const std::string key = path + "|" + std::to_string((unsigned long long)size) + "|" + std::to_string((long long)written.time_since_epoch().count());
+    auto found = cache.find(key);
+    if (found != cache.end()) return found->second.ok ? &found->second.texture : nullptr;
+
+    ThumbCacheEntry entry;
+    std::vector<unsigned char> bytes;
+    std::string decoder;
+    if (ModuleThumbnail::Load(path, bytes, decoder)) {
+        Image image = LoadImageFromMemory(decoder.c_str(), bytes.data(), (int)bytes.size());
+        if (image.data) {
+            entry.texture = LoadTextureFromImage(image);
+            UnloadImage(image);
+            if (entry.texture.id != 0) {
+                SetTextureFilter(entry.texture, TEXTURE_FILTER_BILINEAR);
+                entry.ok = true;
+            }
+        }
+    }
+    ThumbCacheEntry& stored = cache[key];
+    stored = entry;
+    return stored.ok ? &stored.texture : nullptr;
+}
+
+void DrawThumbSlot(Rectangle slot, const Texture2D* texture, const std::string& name, const UIPalette& theme) {
+    if (texture) {
+        DrawTexturePro(*texture, { 0.0f, 0.0f, (float)texture->width, (float)texture->height }, slot, { 0.0f, 0.0f }, 0.0f, WHITE);
+        DrawRectangleLinesEx(slot, 1, theme.buttonBorder);
+        return;
+    }
+    DrawRectangleRec(slot, theme.buttonHover);
+    DrawRectangleLinesEx(slot, 1, theme.buttonBorder);
+    if (!name.empty()) {
+        const std::string letter(1, (char)std::toupper((unsigned char)name[0]));
+        const int fontSize = (int)(slot.height * 0.5f);
+        DrawText(letter.c_str(), (int)(slot.x + (slot.width - MeasureText(letter.c_str(), fontSize)) * 0.5f),
+                 (int)(slot.y + (slot.height - fontSize) * 0.5f), fontSize, theme.textSecondary);
+    }
 }
 
 class ModuleRowElement : public WidgetElement {
@@ -40,6 +94,8 @@ public:
     Color tagColor{};
     bool hasCheckbox = true;
     WidgetElement* updateButton = nullptr;
+    const Texture2D* thumb = nullptr;
+    std::string thumbName;
 
 protected:
     Rectangle ComputeChildRect(WidgetElement* child, Rectangle ownRect, float, int) const override {
@@ -57,7 +113,10 @@ protected:
             DrawRectangleLinesEx(checkRect, 1, theme.buttonBorder);
         }
 
-        int nextLabelX = (int)rect.x + 8 + 26;
+        DrawThumbSlot({ rect.x + 8 + 26, rect.y + 7, 44, 44 }, thumb, thumbName, theme);
+
+        const int textX = (int)rect.x + 8 + 26 + 52;
+        int nextLabelX = textX;
         Color titleColor = theme.textPrimary;
         DrawText(title.c_str(), nextLabelX, (int)rect.y + 6, 14, titleColor);
         nextLabelX += MeasureText(title.c_str(), 14) + 10;
@@ -80,10 +139,10 @@ protected:
         }
 
         if (!descriptionText.empty()) {
-            DrawText(descriptionText.c_str(), (int)rect.x + 8 + 26, (int)rect.y + 24, 11, theme.textSecondary);
+            DrawText(descriptionText.c_str(), textX, (int)rect.y + 24, 11, theme.textSecondary);
         }
         if (!depsText.empty()) {
-            DrawText(depsText.c_str(), (int)rect.x + 8 + 26, (int)rect.y + 40, 11, theme.textSecondary);
+            DrawText(depsText.c_str(), textX, (int)rect.y + 40, 11, theme.textSecondary);
         }
     }
 };
@@ -94,11 +153,15 @@ public:
     std::string GetObjectKind() const override { return "CatalogRowElement"; }
 
     std::string label;
+    std::string thumbName;
+    const Texture2D* thumb = nullptr;
 
 protected:
     void OnDrawSelf(Rectangle rect, float) override {
         const UIPalette& theme = UITheme::Get();
-        DrawText(label.c_str(), (int)rect.x + 2, (int)rect.y + 4, 11, theme.textPrimary);
+        const float slotSize = rect.height - 6.0f;
+        DrawThumbSlot({ rect.x + 2, rect.y + 3, slotSize, slotSize }, thumb, thumbName, theme);
+        DrawText(label.c_str(), (int)(rect.x + slotSize + 10), (int)(rect.y + (rect.height - 11) * 0.5f), 11, theme.textPrimary);
     }
 };
 
@@ -188,8 +251,17 @@ void ModuleBrowserPanel::Render() {
         StartCatalogFetch(false);
     }
 
-    float applyBarHeight = pendingToggles.empty() ? 0.0f : 32.0f;
+    size_t pendingModuleCount = 0;
+    for (const ModuleEntry& pendingEntry : ModuleManager::Get().GetEntries()) {
+        if (!pendingEntry.instance) pendingModuleCount++;
+    }
+
+    float applyBarHeight = (pendingToggles.empty() && pendingModuleCount == 0) ? 0.0f : 32.0f;
     float importBarHeight = inputMode == ModuleBrowserPanel::InputMode::None ? 26.0f : 56.0f;
+    if (inputMode == ModuleBrowserPanel::InputMode::CatalogList) {
+        const float wanted = 34.0f + (float)std::max<size_t>(catalogEntries.size(), 1) * 46.0f;
+        importBarHeight = std::max(56.0f, std::min(wanted, bounds.height * 0.75f));
+    }
     Rectangle importBar = { bounds.x + 8, bounds.y + bounds.height - importBarHeight - 6,
                              bounds.width - 16, importBarHeight };
     Rectangle applyBar = { bounds.x + 8, importBar.y - applyBarHeight, bounds.width - 16, applyBarHeight - 6 };
@@ -236,6 +308,11 @@ void ModuleBrowserPanel::Render() {
                 }
                 row->depsText = depsText;
             }
+
+            if (entry.hasManifest && !entry.manifest.sourcePath.empty()) {
+                row->thumb = LoadThumbTexture(ModuleThumbnail::FindInFolder(entry.manifest.sourcePath));
+            }
+            row->thumbName = moduleName;
 
             auto latestIt = latestByName.find(moduleName);
             if (!pendingRebuild && entry.hasManifest && latestIt != latestByName.end()
@@ -304,9 +381,16 @@ void ModuleBrowserPanel::Render() {
     WidgetElement* controlsRoot = controlsChrome->rootElement;
     controlsRoot->ClearChildren();
 
-    if (!pendingToggles.empty()) {
-        std::string label = "Apply " + std::to_string(pendingToggles.size()) +
-            (pendingToggles.size() == 1 ? " Change" : " Changes") + " & Restart";
+    if (!pendingToggles.empty() || pendingModuleCount > 0) {
+        std::string label;
+        if (pendingModuleCount > 0) {
+            label = pendingToggles.empty() ? "Rebuild & Restart" : "Apply " + std::to_string(pendingToggles.size()) +
+                (pendingToggles.size() == 1 ? " Change, " : " Changes, ") + "Rebuild & Restart";
+            label += " (" + std::to_string(pendingModuleCount) + " new " + (pendingModuleCount == 1 ? "module)" : "modules)");
+        } else {
+            label = "Apply " + std::to_string(pendingToggles.size()) +
+                (pendingToggles.size() == 1 ? " Change" : " Changes") + " & Restart";
+        }
         auto* btn = new ButtonElement();
         btn->size = { applyBar.width, applyBar.height };
         btn->defaultColor = theme.buttonBg;
@@ -500,10 +584,20 @@ void ModuleBrowserPanel::RenderCatalogList(Rectangle area) {
     }
 
     const std::string engineVersion = ModuleImporter::GetEngineVersion();
-    float rowH = 22.0f;
+    float rowH = 46.0f;
     float y = area.y;
-    for (size_t i = 0; i < catalogEntries.size(); i++) {
-        const CatalogEntry e = catalogEntries[i];
+
+    const int maxRows = std::max(1, (int)((area.height - 34.0f) / rowH));
+    const int totalRows = (int)catalogEntries.size();
+    if (CheckCollisionPointRec(GetMousePosition(), area)) {
+        const float wheel = GetMouseWheelMove();
+        if (wheel != 0.0f) catalogFirstRow -= (int)(wheel > 0.0f ? 1 : -1);
+    }
+    catalogFirstRow = std::max(0, std::min(catalogFirstRow, std::max(0, totalRows - maxRows)));
+    const int lastRow = std::min(totalRows, catalogFirstRow + maxRows);
+
+    for (int i = catalogFirstRow; i < lastRow; i++) {
+        const CatalogEntry e = catalogEntries[(size_t)i];
         ModuleEntry* installed = ModuleManager::Get().FindEntry(e.name);
         const bool isInstalled = installed != nullptr;
         const bool compatible = ModuleCatalog::IsCompatible(e, engineVersion);
@@ -517,13 +611,16 @@ void ModuleBrowserPanel::RenderCatalogList(Rectangle area) {
 
         auto* labelEl = new CatalogRowElement();
         labelEl->label = label;
+        labelEl->thumbName = e.name;
+        auto thumbPathIt = catalogThumbPaths.find(e.name);
+        if (thumbPathIt != catalogThumbPaths.end()) labelEl->thumb = LoadThumbTexture(thumbPathIt->second);
         labelEl->selectable = false;
         labelEl->size = { area.width - 80, rowH };
         labelEl->offset = { area.x - bounds.x, y - bounds.y };
         root->AddChild(labelEl);
 
         const char* buttonText = !compatible ? "N/A" : (!isInstalled ? "Add" : (canUpdate ? "Update" : "Installed"));
-        Rectangle addBtn = { area.x + area.width - 72, y, 72, rowH - 2 };
+        Rectangle addBtn = { area.x + area.width - 72, y + (rowH - 22.0f) * 0.5f, 72, 22 };
         auto* btn = new ButtonElement();
         btn->size = { addBtn.width, addBtn.height };
         btn->offset = { addBtn.x - bounds.x, addBtn.y - bounds.y };
@@ -559,6 +656,7 @@ void ModuleBrowserPanel::RenderCatalogList(Rectangle area) {
     refreshBtnEl->onActivated = [this]() {
         if (netKind != NetKind::None || rebuildRunning) return;
         catalogLoading = true;
+        forceThumbnailRefresh = true;
         StartCatalogFetch(true);
     };
     auto* refreshLbl = new TextElement();
@@ -627,7 +725,34 @@ void ModuleBrowserPanel::ApplyCatalog(const std::vector<CatalogEntry>& entries) 
     catalogEntries = entries;
     latestByName.clear();
     for (const CatalogEntry& entry : entries) latestByName[entry.name] = entry;
+    RefreshCatalogThumbPaths();
     builtListCount = (size_t)-1;
+}
+
+void ModuleBrowserPanel::RefreshCatalogThumbPaths() {
+    catalogThumbPaths.clear();
+    for (const CatalogEntry& entry : catalogEntries) {
+        const std::string path = ModuleImporter::CatalogThumbnailPath(entry);
+        if (!path.empty()) catalogThumbPaths[entry.name] = path;
+    }
+}
+
+void ModuleBrowserPanel::StartThumbnailFetch(bool force) {
+    if (netKind != NetKind::None) return;
+    bool anyThumb = false;
+    for (const CatalogEntry& entry : catalogEntries) {
+        if (!entry.thumb.empty()) anyThumb = true;
+    }
+    if (!anyThumb) return;
+
+    netKind = NetKind::Thumbnails;
+    netResult = std::make_shared<NetResult>();
+    const std::vector<CatalogEntry> entries = catalogEntries;
+    netTask.Start([entries, force](const std::function<void(const std::string&)>&, std::string& outFinalMessage) {
+        ModuleImporter::FetchCatalogThumbnails(entries, force);
+        outFinalMessage.clear();
+        return true;
+    });
 }
 
 void ModuleBrowserPanel::StartCatalogFetch(bool force) {
@@ -710,9 +835,14 @@ void ModuleBrowserPanel::PollNetwork() {
             if (ok && result) {
                 catalogError.clear();
                 ApplyCatalog(result->entries);
+                StartThumbnailFetch(forceThumbnailRefresh);
+                forceThumbnailRefresh = false;
             } else if (inputMode == ModuleBrowserPanel::InputMode::CatalogList) {
                 catalogError = message.empty() ? "Could not load the module catalog." : message;
             }
+            break;
+        case NetKind::Thumbnails:
+            RefreshCatalogThumbPaths();
             break;
         case NetKind::Clone:
             if (ok && result) HandleImportedModule(result->destDir);
@@ -764,8 +894,8 @@ void ModuleBrowserPanel::FinishImport(bool success, const std::string& message) 
     }
 
     ModuleManager::Get().ScanManifests();
-    statusMessage = "Imported. Rebuilding...";
-    StartRebuildAsync();
+    builtListCount = (size_t)-1;
+    statusMessage = "Module added. Press Rebuild & Restart when you are done adding modules.";
 }
 
 void ModuleBrowserPanel::StartRebuildAsync() {
@@ -790,6 +920,16 @@ void ModuleBrowserPanel::ApplyPendingToggles() {
     pendingToggles.clear();
 
     Project::Get().Save();
+
+    size_t pendingModuleCount = 0;
+    for (const ModuleEntry& entry : ModuleManager::Get().GetEntries()) {
+        if (!entry.instance) pendingModuleCount++;
+    }
+    if (pendingModuleCount > 0) {
+        statusMessage = "Rebuilding...";
+        StartRebuildAsync();
+        return;
+    }
 
     statusMessage = "Restarting...";
     BuildRunner::Get().TriggerRelaunch();

@@ -124,6 +124,11 @@ star_add_test(test_map_range)
 
 star_add_test(test_text_editing)
 
+star_add_test(test_module_thumbnail
+    SOURCES
+        "${STAR_SRC}/Core/ImageHeader.cpp"
+        "${STAR_SRC}/Core/ModuleThumbnail.cpp")
+
 star_add_test(test_conversion_temp
     SOURCES
         "${STAR_SRC}/Core/ConversionTemp.cpp")

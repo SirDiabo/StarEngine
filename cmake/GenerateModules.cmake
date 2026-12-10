@@ -22,6 +22,7 @@ _starengine_unquote(MODULES_SOURCE_DIR)
 _starengine_unquote(MODULES_OUTPUT_FILE)
 _starengine_unquote(MODULES_PROJECT_DIR)
 _starengine_unquote(MODULES_ENGINE_DIR)
+_starengine_unquote(STARENGINE_BUILD_GAME)
 
 if(NOT DEFINED STARENGINE_BUILD_GAME)
     set(STARENGINE_BUILD_GAME OFF)

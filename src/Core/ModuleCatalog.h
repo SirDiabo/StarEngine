@@ -10,6 +10,7 @@ struct CatalogEntry {
     std::string minEngine;
     std::string category;
     std::string description;
+    std::string thumb;
     bool engineModule = false;
 };
 
@@ -22,6 +23,8 @@ const size_t kMaxEntries = 500;
 bool IsValidRepoId(const std::string& ownerRepo);
 
 bool IsValidTag(const std::string& tag);
+
+bool IsValidThumbFileName(const std::string& fileName);
 
 struct ParseResult {
     std::vector<CatalogEntry> entries;

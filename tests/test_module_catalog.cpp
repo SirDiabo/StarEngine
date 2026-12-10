@@ -192,6 +192,25 @@ TEST(catalog_entry_count_is_bounded) {
     CHECK(result.skipped == 200);
 }
 
+TEST(thumbnail_file_names_are_plain_image_names) {
+    for (const char* good : { "Example.png", "a-b_c.JPG", "x.jpeg", "v1.2.png" }) {
+        CHECK_MSG(ModuleCatalog::IsValidThumbFileName(good), good);
+    }
+    for (const char* bad : { "", "x", "x.gif", "x.svg", "../x.png", "a/b.png", "a\\b.png", ".png", "-x.png", "a b.png", "a..png",
+                              "x.png;rm", "x.png\n", "x.pngx" }) {
+        CHECK_MSG(!ModuleCatalog::IsValidThumbFileName(bad), bad);
+    }
+    CHECK(!ModuleCatalog::IsValidThumbFileName(std::string(70, 'a') + ".png"));
+}
+
+TEST(a_bad_thumbnail_name_drops_only_the_thumbnail) {
+    ModuleCatalog::ParseResult result;
+    REQUIRE(ModuleCatalog::Parse("name=A\nrepository=o/a\nversion=1\nthumb=../evil.png\n\nname=B\nrepository=o/b\nversion=1\nthumb=b.png\n", result));
+    REQUIRE(result.entries.size() == 2);
+    CHECK(result.entries[0].thumb.empty());
+    CHECK_EQ_STR(result.entries[1].thumb, "b.png");
+}
+
 TEST(compatibility_follows_the_minimum_engine) {
     CatalogEntry entry;
     CHECK(ModuleCatalog::IsCompatible(entry, "0.11"));
