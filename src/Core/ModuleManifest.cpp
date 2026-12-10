@@ -1,5 +1,6 @@
 #include "ModuleManifest.h"
 #include "LayoutSerializer.h"
+#include "ModuleThumbnail.h"
 #include <filesystem>
 #include <sstream>
 
@@ -49,6 +50,7 @@ bool ModuleManifest::LoadFromFile(const std::string& filePath, ModuleManifest& o
     outManifest.author      = data.count("author")      ? data["author"]      : "";
     outManifest.category    = data.count("category")    ? data["category"]    : "Other";
     outManifest.repository  = data.count("repository")  ? data["repository"]  : "";
+    if (data.count("thumb") && ModuleThumbnail::IsValidFileName(data["thumb"])) outManifest.thumb = data["thumb"];
     outManifest.enabledByDefault = !data.count("enabledByDefault") || data["enabledByDefault"] != "false";
     outManifest.engineModule = data.count("engineModule") && data["engineModule"] == "true";
     outManifest.editorOnly = data.count("editorOnly") && data["editorOnly"] == "true";
@@ -70,6 +72,7 @@ bool ModuleManifest::SaveToFile(const std::string& filePath, const ModuleManifes
     data["author"]            = manifest.author;
     data["category"]          = manifest.category;
     data["repository"]        = manifest.repository;
+    if (!manifest.thumb.empty()) data["thumb"] = manifest.thumb;
     data["enabledByDefault"]  = manifest.enabledByDefault ? "true" : "false";
     data["engineModule"]      = manifest.engineModule ? "true" : "false";
     data["editorOnly"]        = manifest.editorOnly ? "true" : "false";

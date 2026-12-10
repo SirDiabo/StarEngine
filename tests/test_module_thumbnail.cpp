@@ -104,6 +104,29 @@ TEST(thumbnails_are_found_by_name_and_validated) {
     CHECK(decoder == ".jpg");
 }
 
+TEST(a_declared_thumbnail_is_found_and_preferred) {
+    TempDir dir;
+    REQUIRE(test::WriteText(dir.Path("Mod/FBXImportAssimp.png"), PngBytes(64, 64)));
+    CHECK(ModuleThumbnail::FindInFolder(dir.Path("Mod")).empty());
+    CHECK(fs::path(ModuleThumbnail::FindInFolder(dir.Path("Mod"), "FBXImportAssimp.png")).filename() == "FBXImportAssimp.png");
+    REQUIRE(test::WriteText(dir.Path("Mod/thumb.png"), PngBytes(64, 64)));
+    CHECK(fs::path(ModuleThumbnail::FindInFolder(dir.Path("Mod"), "FBXImportAssimp.png")).filename() == "FBXImportAssimp.png");
+    CHECK(fs::path(ModuleThumbnail::FindInFolder(dir.Path("Mod"), "Missing.png")).filename() == "thumb.png");
+}
+
+TEST(declared_thumbnail_names_cannot_leave_the_module_folder) {
+    TempDir dir;
+    REQUIRE(test::WriteText(dir.Path("outside.png"), PngBytes(16, 16)));
+    REQUIRE(test::WriteText(dir.Path("Mod/notes.txt"), "x"));
+    for (const char* bad : { "../outside.png", "..", "sub/../../outside.png", ".hidden.png", "notes.txt", "C:outside.png" }) {
+        CHECK_MSG(ModuleThumbnail::FindInFolder(dir.Path("Mod"), bad).empty(), bad);
+    }
+    REQUIRE(test::WriteText(dir.Path("Mod/real.png"), PngBytes(16, 16)));
+    std::error_code ec;
+    fs::create_symlink(dir.Path("outside.png"), dir.Path("Mod/linked.png"), ec);
+    if (!ec) CHECK(ModuleThumbnail::FindInFolder(dir.Path("Mod"), "linked.png").empty());
+}
+
 TEST(thumbnail_extension_does_not_decide_the_decoder) {
     TempDir dir;
     REQUIRE(test::WriteText(dir.Path("Mod/thumb.png"), JpegBytes(32, 32, false)));

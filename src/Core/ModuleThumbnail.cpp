@@ -4,9 +4,13 @@
 
 namespace fs = std::filesystem;
 
-std::string ModuleThumbnail::FindInFolder(const fs::path& moduleDir) {
+std::string ModuleThumbnail::FindInFolder(const fs::path& moduleDir, const std::string& declaredName) {
     static const char* names[] = { "thumb.png", "thumb.jpg", "thumb.jpeg" };
     std::error_code ec;
+    if (IsValidFileName(declaredName)) {
+        const fs::path declared = moduleDir / declaredName;
+        if (!fs::is_symlink(declared, ec) && fs::is_regular_file(declared, ec)) return declared.string();
+    }
     for (const char* name : names) {
         const fs::path candidate = moduleDir / name;
         if (fs::is_symlink(candidate, ec)) continue;

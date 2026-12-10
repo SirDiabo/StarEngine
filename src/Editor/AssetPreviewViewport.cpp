@@ -2,6 +2,7 @@
 #include "AssetPreviewViewport.h"
 #include "Runtime/AssetCache.h"
 #include "Core/StarMaterial.h"
+#include "Core/CookedFile.h"
 #include "UITheme.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -176,7 +177,7 @@ void AssetPreviewViewport::RenderScene() {
         Color fallback = {200, 160, 80, 255};
         DrawCube(pos, scl.x, scl.y, scl.z, fallback);
         DrawCubeWires(pos, scl.x, scl.y, scl.z, {0, 0, 0, 120});
-        if (!asset.sourcePath.empty() && !fs::exists(asset.ResolveSourcePath())) {
+        if (!asset.sourcePath.empty() && !CookedFile::Exists(asset.ResolveSourcePath())) {
             DrawCubeWires(pos, scl.x * 1.08f, scl.y * 1.08f, scl.z * 1.08f, {220, 40, 200, 200});
         }
     }
@@ -210,7 +211,7 @@ void AssetPreviewViewport::Render(float x, float y, float width, float height) {
         DrawText(hint, (int)(client.x + 8), (int)(client.y + client.height - 20), 11, {160, 160, 170, 200});
     }
 
-    if (!asset.sourcePath.empty() && !fs::exists(asset.ResolveSourcePath())) {
+    if (!asset.sourcePath.empty() && !CookedFile::Exists(asset.ResolveSourcePath())) {
         const char* msg = "Source file missing. Reimport to fix.";
         int tw = MeasureText(msg, 12);
         DrawText(msg, (int)(client.x + client.width / 2 - tw / 2),

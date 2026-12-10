@@ -1,4 +1,5 @@
 #include "TestHelper.h"
+#include "TestFiles.h"
 #include "Core/ModuleCatalog.h"
 #include "Core/ModuleVersion.h"
 #include "Core/ModuleManifest.h"
@@ -238,6 +239,20 @@ TEST(random_catalog_text_never_yields_unsafe_entries) {
             CHECK(Parses(entry.version));
         }
     }
+}
+
+TEST(manifest_thumb_is_read_only_when_it_is_a_plain_image_name) {
+    test::TempDir dir;
+    REQUIRE(test::WriteText(dir.Path("Good/Good.starmodule"), "name=Good\nthumb=Good_Thumb.png\n"));
+    REQUIRE(test::WriteText(dir.Path("Bad/Bad.starmodule"), "name=Bad\nthumb=../../secret.png\n"));
+    REQUIRE(test::WriteText(dir.Path("None/None.starmodule"), "name=None\n"));
+    ModuleManifest manifest;
+    REQUIRE(ModuleManifest::LoadFromFile(dir.Path("Good/Good.starmodule").string(), manifest));
+    CHECK(manifest.thumb == "Good_Thumb.png");
+    REQUIRE(ModuleManifest::LoadFromFile(dir.Path("Bad/Bad.starmodule").string(), manifest));
+    CHECK(manifest.thumb.empty());
+    REQUIRE(ModuleManifest::LoadFromFile(dir.Path("None/None.starmodule").string(), manifest));
+    CHECK(manifest.thumb.empty());
 }
 
 TEST_MAIN()

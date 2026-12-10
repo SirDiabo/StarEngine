@@ -8,6 +8,7 @@ struct ModuleManifest {
     std::string description;
     std::string author;
     std::string category;
+    std::string thumb;
     bool enabledByDefault = true;
     bool engineModule = false;
     bool editorOnly = false;

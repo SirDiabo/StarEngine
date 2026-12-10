@@ -310,7 +310,7 @@ void ModuleBrowserPanel::Render() {
             }
 
             if (entry.hasManifest && !entry.manifest.sourcePath.empty()) {
-                row->thumb = LoadThumbTexture(ModuleThumbnail::FindInFolder(entry.manifest.sourcePath));
+                row->thumb = LoadThumbTexture(ModuleThumbnail::FindInFolder(entry.manifest.sourcePath, entry.manifest.thumb));
             }
             row->thumbName = moduleName;
 
