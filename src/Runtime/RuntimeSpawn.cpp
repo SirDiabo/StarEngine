@@ -4,11 +4,23 @@
 #include "ComponentIds.h"
 #include "QuickActors.h"
 #include "WorldSpawner.h"
+#include "Core/ContentPathResolver.h"
+#include "Core/PathSafety.h"
 #include "Networking/NetworkBackend.h"
 
 namespace RuntimeSpawn {
 
 namespace {
+
+bool IsAllowedReplicatedClassRef(const std::string& classRef) {
+    if (classRef.empty() || QuickActors::IsKind(classRef)) return true;
+    if (!PathSafety::IsSafeRelativePath(classRef)) return false;
+    const size_t dot = classRef.find_last_of('.');
+    if (dot == std::string::npos) return false;
+    std::string extension = classRef.substr(dot);
+    for (char& c : extension) c = (char)((c >= 'A' && c <= 'Z') ? c - 'A' + 'a' : c);
+    return extension == ".staractor";
+}
 
 std::string NameStem(const std::string& classRef) {
     size_t slash = classRef.find_last_of("/\\");
@@ -62,7 +74,7 @@ void ReplicateIfHost(Actor* spawned, const std::string& classRef) {
     spawn.className = "Actor";
     const std::string effectiveRef = classRef.empty() ? std::string("Actor") : classRef;
     if (QuickActors::IsKind(effectiveRef)) spawn.actorKind = effectiveRef;
-    else spawn.graphPath = effectiveRef;
+    else spawn.graphPath = ContentPathResolver::MakeRelative(effectiveRef);
     spawn.persistentId = spawned->GetPersistentId();
     spawn.posX = spawned->position.x; spawn.posY = spawned->position.y; spawn.posZ = spawned->position.z;
     spawn.rotX = spawned->rotation.x; spawn.rotY = spawned->rotation.y; spawn.rotZ = spawned->rotation.z;
@@ -72,6 +84,10 @@ void ReplicateIfHost(Actor* spawned, const std::string& classRef) {
 
 Actor* SpawnFromReplication(const ReplicatedActorSpawn& spawn) {
     const std::string& classRef = !spawn.graphPath.empty() ? spawn.graphPath : spawn.actorKind;
+    if (!IsAllowedReplicatedClassRef(classRef)) {
+        TraceLog(LOG_WARNING, "Replicated spawn refused: class reference is not a content-relative actor class");
+        return nullptr;
+    }
     std::string error;
     Actor* actor = Spawn(classRef, {spawn.posX, spawn.posY, spawn.posZ}, {spawn.rotX, spawn.rotY, spawn.rotZ},
                          {spawn.scaleX, spawn.scaleY, spawn.scaleZ}, error, spawn.persistentId);

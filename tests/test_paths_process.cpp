@@ -206,6 +206,20 @@ TEST(plain_file_name_rules) {
     CHECK(!PathSafety::IsPlainFileName(std::string("\0", 1)));
 }
 
+TEST(safe_relative_path_rules) {
+    for (const char* good : { "Actors/Crate.staractor", "Crate.staractor", "a\\b\\c.staractor", "Levels/..hidden/x.staractor", "a/./b.staractor" }) {
+        CHECK_MSG(PathSafety::IsSafeRelativePath(good), good);
+    }
+    for (const char* bad : { "", "/etc/passwd", "\\\\server\\share\\x.staractor", "C:/Windows/x.staractor", "C:x.staractor",
+                             "../x.staractor", "Actors/../../x.staractor", "Actors\\..\\..\\x.staractor", "Actors/", "a/..",
+                             "file.staractor:stream" }) {
+        CHECK_MSG(!PathSafety::IsSafeRelativePath(bad), bad);
+    }
+    CHECK(!PathSafety::IsSafeRelativePath(std::string("a\0b.staractor", 14)));
+    CHECK(!PathSafety::IsSafeRelativePath(std::string(1025, 'a')));
+    CHECK(PathSafety::IsSafeRelativePath(std::string(1024, 'a')));
+}
+
 TEST(extension_classification) {
     for (const char* image : { "a.png", "a.PNG", "a.Jpg", "a.jpeg", "a.bmp", "a.tga", "a.gif", "a.psd", "a.hdr", "a.qoi", "a.dds", "dir/sub/a.png" }) {
         CHECK_MSG(PathSafety::IsImageExtension(image), image);

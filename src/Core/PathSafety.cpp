@@ -66,6 +66,21 @@ bool IsPlainFileName(const std::string& name) {
     return true;
 }
 
+bool IsSafeRelativePath(const std::string& path) {
+    if (path.empty() || path.size() > 1024) return false;
+    if (path.find('\0') != std::string::npos || path.find(':') != std::string::npos) return false;
+    if (path[0] == '/' || path[0] == '\\') return false;
+    size_t start = 0;
+    while (start <= path.size()) {
+        size_t end = path.find_first_of("/\\", start);
+        if (end == std::string::npos) end = path.size();
+        const std::string part = path.substr(start, end - start);
+        if (part == ".." || (end == path.size() && part.empty())) return false;
+        start = end + 1;
+    }
+    return true;
+}
+
 bool IsInside(const fs::path& root, const fs::path& candidate) {
     std::error_code ec;
     const fs::path canonicalRoot = fs::weakly_canonical(root, ec);

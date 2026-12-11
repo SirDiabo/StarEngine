@@ -6,6 +6,8 @@ namespace PathSafety {
 
 bool IsPlainFileName(const std::string& name);
 
+bool IsSafeRelativePath(const std::string& path);
+
 bool IsInside(const std::filesystem::path& root, const std::filesystem::path& candidate);
 
 bool IsDirectChildOf(const std::filesystem::path& root, const std::filesystem::path& dir);
