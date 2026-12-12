@@ -38,6 +38,8 @@ struct Diagnostic {
 };
 
 std::vector<Token> Tokenize(const std::string& source, std::vector<Diagnostic>& diagnostics);
+
+bool IsKeyword(const std::string& word);
 const char* TokenName(Tok type);
 
 }

@@ -255,6 +255,25 @@ star_add_test(test_package_bundle
 
 star_add_test(test_panel_cache)
 
+star_add_test(test_starscript_module_builtins
+    SOURCES
+        "${STAR_SRC}/Modules/Starscript/StarscriptModuleBuiltins.cpp")
+
+star_add_test(test_module_settings
+    SOURCES
+        "${STAR_SRC}/Core/ModuleSettings.cpp"
+        "${STAR_SRC}/Core/LayoutSerializer.cpp")
+
+star_add_test(test_packaged_game_config
+    SOURCES
+        "${STAR_SRC}/Runtime/PackagedGameConfig.cpp")
+
+star_add_test(test_module_settings_pages
+    SOURCES
+        "${STAR_SRC}/Core/ModuleSettingsPages.cpp"
+        "${STAR_SRC}/Core/ModuleSettings.cpp"
+        "${STAR_SRC}/Core/LayoutSerializer.cpp")
+
 star_add_test(test_overlay_placement
     LIBRARIES raylib)
 

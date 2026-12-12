@@ -479,7 +479,8 @@ void StarscriptEditorSession::BuildCompletions(const CompletionRequest& request,
     add("range", "range(|)", "(int, int?, int?) for loops", CompletionKind::Function);
     add("Vec3", "Vec3(|)", "(float, float, float) -> Vec3", CompletionKind::Function);
     add("Rotator", "Rotator(|)", "(pitch, yaw, roll) -> Rotator", CompletionKind::Function);
-    for (const BuiltinDef& b : AllBuiltins()) {
+    for (const BuiltinDef* builtin : AllBuiltinPointers()) {
+        const BuiltinDef& b = *builtin;
         if (b.scope == ScopeWidget && !widgetMode) continue;
         if (b.scope == ScopeActor && widgetMode) continue;
         std::string insert = std::string(b.name) + (b.params.empty() ? "()" : "(|)");

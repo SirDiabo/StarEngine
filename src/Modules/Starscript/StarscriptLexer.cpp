@@ -40,6 +40,10 @@ static const std::unordered_map<std::string, Tok>& Keywords() {
     return table;
 }
 
+bool IsKeyword(const std::string& word) {
+    return Keywords().count(word) != 0;
+}
+
 std::vector<Token> Tokenize(const std::string& source, std::vector<Diagnostic>& diagnostics) {
     std::vector<Token> tokens;
     std::vector<int> indents = { 0 };

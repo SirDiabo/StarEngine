@@ -1,28 +1,10 @@
 #pragma once
+#include "ModuleSettingRow.h"
 #include "raylib.h"
 #include <string>
 #include <vector>
 #include <unordered_map>
 #include <functional>
-
-struct ModuleSettingRow {
-    enum class Kind { Choice, Number, Toggle };
-
-    Kind kind = Kind::Choice;
-    std::string label;
-    std::string description;
-
-    std::vector<std::string> choices;
-    std::function<int()> getChoice;
-    std::function<void(int)> setChoice;
-
-    int decimals = 0;
-    std::function<float()> getNumber;
-    std::function<void(float)> setNumber;
-
-    std::function<bool()> getToggle;
-    std::function<void(bool)> setToggle;
-};
 
 struct ShadingTechnique {
     std::string id;

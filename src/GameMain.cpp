@@ -1,4 +1,5 @@
 #include "Core/Module.h"
+#include "Core/ModuleSettings.h"
 #include "Core/ContentPathResolver.h"
 #include "Core/SavePaths.h"
 #include "Core/BakedKey.h"
@@ -239,6 +240,7 @@ int main(int argc, char* argv[]) {
 #endif
     }
 
+    ModuleSettings::Get().ApplyPackaged(config.projectModuleSettings);
     RegisterAllModules();
     SavePaths::SetPackagedGameName(config.name);
     if (!ModuleManager::Get().InitializeAll()) return 1;

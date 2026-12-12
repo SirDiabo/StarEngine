@@ -6,6 +6,7 @@
 #include "SettingsWidgets.h"
 #include "Core/SaveMigration.h"
 #include "Core/AudioEffectTypes.h"
+#include "Core/ModuleSettingsPages.h"
 #include "Core/ShadingTechniqueRegistry.h"
 #include <functional>
 #include <map>
@@ -26,6 +27,8 @@ class WrappedTextElement;
 
 class ProjectSettingsTab : public EditorTab {
 public:
+    static constexpr int kBuiltInCategoryCount = 6;
+
     ~ProjectSettingsTab() override;
     void Initialize() override;
     void Render(float x, float y, float width, float height) override;
@@ -44,6 +47,9 @@ private:
     void BuildSaveFilesPage(SettingsUI::Page& page);
     void BuildMigrationSection(SettingsUI::Page& page);
     void BuildCollisionPage(SettingsUI::Page& page);
+    void BuildModuleRows(SettingsUI::Page& page);
+    void BuildModulePage(SettingsUI::Page& page, int pageIndex);
+    void UpdateModuleRows();
 
     void UpdateGeneralPage();
     void UpdateRenderingPage();
@@ -93,6 +99,8 @@ private:
     std::vector<DropdownFieldElement*> moduleChoiceFields;
     std::vector<TextElement*> moduleNumberFields;
     std::vector<CheckBoxElement*> moduleToggleBoxes;
+    std::vector<TextElement*> moduleTextFields;
+    std::vector<ModuleSettingsPage> modulePages;
     int moduleChoiceRow = -1;
 
     std::string saveFilesSignature;

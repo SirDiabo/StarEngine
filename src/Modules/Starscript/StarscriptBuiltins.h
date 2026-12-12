@@ -79,6 +79,10 @@ const std::vector<MethodDef>& AllMethods();
 const std::vector<PropertyDef>& AllProperties();
 
 const BuiltinDef* FindBuiltin(const std::string& name);
+
+bool RegisterModuleBuiltins(const std::string& moduleName, const std::vector<BuiltinDef>& defs, std::string& outError);
+void UnregisterModuleBuiltins(const std::string& moduleName);
+std::vector<const BuiltinDef*> AllBuiltinPointers();
 const MethodDef* FindMethod(Kind receiver, const std::string& name, const std::string& objectKind = std::string());
 const PropertyDef* FindProperty(Kind receiver, const std::string& name, const std::string& objectKind = std::string());
 

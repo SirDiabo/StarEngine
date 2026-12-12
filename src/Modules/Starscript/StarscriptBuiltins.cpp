@@ -1,5 +1,7 @@
 #include "Core/AudioEffectRegistry.h"
 #include "StarscriptBuiltins.h"
+#include "StarscriptLexer.h"
+#include "StarscriptModuleBuiltins.h"
 #include "StarscriptRuntime.h"
 #include "StarscriptInput.h"
 #include "Runtime/Actor.h"
@@ -904,9 +906,33 @@ const std::vector<BuiltinDef>& AllBuiltins() { static const std::vector<BuiltinD
 const std::vector<MethodDef>& AllMethods() { static const std::vector<MethodDef> merged = Merge(Merge(Merge(Methods(), ExtraMethods()), ComponentMethods()), WidgetMethods()); return merged; }
 const std::vector<PropertyDef>& AllProperties() { static const std::vector<PropertyDef> merged = Merge(Merge(Properties(), ExtraProperties()), WidgetProperties()); return merged; }
 
-const BuiltinDef* FindBuiltin(const std::string& name) {
+static const BuiltinDef* FindBaseBuiltin(const std::string& name) {
     for (const BuiltinDef& b : AllBuiltins()) if (name == b.name) return &b;
     return nullptr;
+}
+
+const BuiltinDef* FindBuiltin(const std::string& name) {
+    if (const BuiltinDef* base = FindBaseBuiltin(name)) return base;
+    return ModuleBuiltinRegistry::Get().Find(name);
+}
+
+bool RegisterModuleBuiltins(const std::string& moduleName, const std::vector<BuiltinDef>& defs, std::string& outError) {
+    auto isReserved = [](const std::string& name) {
+        if (name == "range" || name == "Vec3" || name == "Rotator" || name == "Input") return true;
+        return IsKeyword(name) || FindBaseBuiltin(name) != nullptr;
+    };
+    return ModuleBuiltinRegistry::Get().Register(moduleName, defs, isReserved, outError);
+}
+
+void UnregisterModuleBuiltins(const std::string& moduleName) {
+    ModuleBuiltinRegistry::Get().Unregister(moduleName);
+}
+
+std::vector<const BuiltinDef*> AllBuiltinPointers() {
+    std::vector<const BuiltinDef*> out;
+    for (const BuiltinDef& b : AllBuiltins()) out.push_back(&b);
+    ModuleBuiltinRegistry::Get().Collect(out);
+    return out;
 }
 
 static bool ComponentTypeMatches(const char* required, const std::string& objectKind) {

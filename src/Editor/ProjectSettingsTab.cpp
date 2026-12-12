@@ -3,6 +3,7 @@
 #include "Core/Project.h"
 #include "Core/NamedListRegistry.h"
 #include "Core/SaveFileRegistry.h"
+#include "Core/ModuleSettingsPages.h"
 #include "Core/RenderSettings.h"
 #include "Core/ShadingTechniqueRegistry.h"
 #include "UITheme.h"
@@ -76,7 +77,10 @@ ProjectSettingsTab::~ProjectSettingsTab() {
 void ProjectSettingsTab::Initialize() {
     title     = "Project Settings";
     permanent = false;
-    layout.SetCategories({ "General", "Maps", "Rendering", "Save Files", "Collision", "Audio" });
+    std::vector<std::string> categories = { "General", "Maps", "Rendering", "Save Files", "Collision", "Audio" };
+    modulePages = ModuleSettingsPages::Get().GetPages();
+    for (const ModuleSettingsPage& modulePage : modulePages) categories.push_back(modulePage.title);
+    layout.SetCategories(categories);
     layout.SetPageBuilder([this](int category, VerticalBoxElement* content) { BuildPage(category, content); });
     layout.SetPageUpdater([this](int category, float contentWidth) { UpdatePage(category, contentWidth); });
     RefreshFromProject();
@@ -101,6 +105,7 @@ void ProjectSettingsTab::Render(float x, float y, float width, float height) {
     layout.Render({ x, y, width, height });
 
     if (layout.Selected() != lastCategory) {
+        moduleChoicePopup.Close();
         effectPopup.Close();
         effectPopupMode = EffectPopupMode::None;
         lastCategory = layout.Selected();
@@ -144,6 +149,7 @@ void ProjectSettingsTab::BuildPage(int category, VerticalBoxElement* content) {
     moduleChoiceFields.clear();
     moduleNumberFields.clear();
     moduleToggleBoxes.clear();
+    moduleTextFields.clear();
     newSaveNameField = nullptr;
     newLayerField = nullptr;
     migrationStepGrid = nullptr;
@@ -167,7 +173,7 @@ void ProjectSettingsTab::BuildPage(int category, VerticalBoxElement* content) {
         case 3: BuildSaveFilesPage(page); break;
         case 4: BuildCollisionPage(page); break;
         case 5: BuildAudioPage(page); break;
-        default: break;
+        default: BuildModulePage(page, category - kBuiltInCategoryCount); break;
     }
     SettingsUI::Spacer(page, 16.0f);
 }
@@ -185,7 +191,7 @@ void ProjectSettingsTab::UpdatePage(int category, float contentWidth) {
         case 2: UpdateRenderingPage(); break;
         case 3: UpdateSaveFilesPage(contentWidth); break;
         case 5: UpdateAudioPage(contentWidth); break;
-        default: break;
+        default: UpdateModuleRows(); break;
     }
 }
 
@@ -388,11 +394,16 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
 
     SettingsUI::Spacer(page, 14.0f);
     SettingsUI::Heading(page, technique->displayName + " Settings", "");
+    BuildModuleRows(page);
+}
+
+void ProjectSettingsTab::BuildModuleRows(SettingsUI::Page& page) {
     for (int i = 0; i < (int)moduleRows.size(); i++) {
         const ModuleSettingRow& row = moduleRows[i];
         moduleChoiceFields.push_back(nullptr);
         moduleNumberFields.push_back(nullptr);
         moduleToggleBoxes.push_back(nullptr);
+        moduleTextFields.push_back(nullptr);
 
         if (row.kind == ModuleSettingRow::Kind::Choice) {
             DropdownFieldElement* field = SettingsUI::MakeDropdown([this, i]() {
@@ -412,6 +423,13 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
             };
             SettingsUI::AddFormRow(page, row.label, field, SettingsUI::kNumberWidth);
             moduleNumberFields[i] = field;
+        } else if (row.kind == ModuleSettingRow::Kind::Text) {
+            TextElement* field = SettingsUI::MakeTextField("", false);
+            field->onTextCommitted = [this, i](const std::string& text) {
+                if (moduleRows[i].setText) moduleRows[i].setText(text);
+            };
+            SettingsUI::AddFormRow(page, row.label, field);
+            moduleTextFields[i] = field;
         } else {
             CheckBoxElement* box = SettingsUI::MakeCheckBox([this, i](bool checked) {
                 if (moduleRows[i].setToggle) moduleRows[i].setToggle(checked);
@@ -422,6 +440,15 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
         SettingsUI::Description(page, row.description, false, SettingsUI::kFormIndent);
         SettingsUI::Spacer(page, 8.0f);
     }
+}
+
+void ProjectSettingsTab::BuildModulePage(SettingsUI::Page& page, int pageIndex) {
+    moduleRows.clear();
+    if (pageIndex < 0 || pageIndex >= (int)modulePages.size()) return;
+    const ModuleSettingsPage& modulePage = modulePages[(size_t)pageIndex];
+    if (modulePage.rows) moduleRows = modulePage.rows();
+    SettingsUI::Heading(page, modulePage.title, modulePage.description);
+    BuildModuleRows(page);
 }
 
 void ProjectSettingsTab::UpdateRenderingPage() {
@@ -445,6 +472,10 @@ void ProjectSettingsTab::UpdateRenderingPage() {
         renderScaleField->text = text;
     }
 
+    UpdateModuleRows();
+}
+
+void ProjectSettingsTab::UpdateModuleRows() {
     for (int i = 0; i < (int)moduleRows.size(); i++) {
         const ModuleSettingRow& row = moduleRows[i];
         if (i < (int)moduleChoiceFields.size() && moduleChoiceFields[i] && row.getChoice) {
@@ -455,6 +486,9 @@ void ProjectSettingsTab::UpdateRenderingPage() {
             char text[24];
             snprintf(text, sizeof(text), "%.*f", row.decimals, (double)row.getNumber());
             moduleNumberFields[i]->text = text;
+        }
+        if (i < (int)moduleTextFields.size() && moduleTextFields[i] && !moduleTextFields[i]->isEditing && row.getText) {
+            moduleTextFields[i]->text = row.getText();
         }
         if (i < (int)moduleToggleBoxes.size() && moduleToggleBoxes[i] && row.getToggle) {
             moduleToggleBoxes[i]->checked = row.getToggle();

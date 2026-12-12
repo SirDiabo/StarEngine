@@ -10,6 +10,7 @@ struct PackagedGameConfig {
     std::string defaultMap;
     std::string renderer;
     std::unordered_map<std::string, std::string> moduleSettings;
+    std::unordered_map<std::string, std::string> projectModuleSettings;
 
     static bool LoadFromFile(const std::string& path, PackagedGameConfig& out);
     static bool LoadFromText(const std::string& text, PackagedGameConfig& out);

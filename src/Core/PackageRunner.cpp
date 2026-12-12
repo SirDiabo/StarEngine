@@ -14,6 +14,7 @@
 #include "CookedModelRaylib.h"
 #include "MainThreadQueue.h"
 #include "Runtime/PackagedGameConfig.h"
+#include "ModuleSettings.h"
 #include "RenderSettings.h"
 #include "ShadingTechniqueRegistry.h"
 #include <cstdio>
@@ -471,6 +472,7 @@ PackageResult PackageRunner::Package(const PackageOptions& options,
         if (activeTechnique && activeTechnique->collectPackagedSettings) {
             bootConfig.moduleSettings = activeTechnique->collectPackagedSettings();
         }
+        bootConfig.projectModuleSettings = ModuleSettings::Get().CollectPackaged();
 
         if (options.format == PackageFormat::SingleFile) {
             fs::path pakTempPath = fs::path(options.outputDir) / "content.starpak";
@@ -581,6 +583,7 @@ PackageResult PackageRunner::Package(const PackageOptions& options,
     if (activeTechnique && activeTechnique->collectPackagedSettings) {
         bootConfig.moduleSettings = activeTechnique->collectPackagedSettings();
     }
+    bootConfig.projectModuleSettings = ModuleSettings::Get().CollectPackaged();
 
     if (options.format == PackageFormat::SingleFile) {
         fs::path pakTempPath = buildDir / "content.starpak";

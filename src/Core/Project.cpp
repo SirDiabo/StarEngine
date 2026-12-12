@@ -11,6 +11,7 @@
 #include "SaveMigration.h"
 #include "CollisionLayers.h"
 #include "InputMappingRegistry.h"
+#include "ModuleSettings.h"
 #include "RenderSettings.h"
 #include "ContentPathResolver.h"
 #include "raylib.h"
@@ -103,6 +104,7 @@ bool Project::Load(const std::string& path) {
     CollisionLayers::Load(rootPath);
     InputMappingRegistry::Get().Load(rootPath);
     RenderSettings::Get().Load(rootPath);
+    ModuleSettings::Get().LoadProject(rootPath);
 
     std::error_code ec;
     fs::create_directories(fs::path(GetModulesDirectory()), ec);

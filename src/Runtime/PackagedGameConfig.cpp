@@ -3,6 +3,12 @@
 #include <fstream>
 #include <sstream>
 
+namespace {
+
+constexpr size_t kMaxProjectModuleSettings = 64 * 256;
+
+}
+
 bool PackagedGameConfig::LoadFromText(const std::string& text, PackagedGameConfig& out) {
     std::istringstream in(text);
     std::string line;
@@ -21,6 +27,7 @@ bool PackagedGameConfig::LoadFromText(const std::string& text, PackagedGameConfi
         else if (key == "defaultMap") out.defaultMap = value;
         else if (key == "renderer") out.renderer = value;
         else if (key.rfind("module.", 0) == 0) out.moduleSettings[key.substr(7)] = value;
+        else if (key.rfind("setting.", 0) == 0 && out.projectModuleSettings.size() < kMaxProjectModuleSettings) out.projectModuleSettings[key.substr(8)] = value;
     }
     return true;
 }
@@ -44,6 +51,9 @@ std::string PackagedGameConfig::ToText() const {
     out << "renderer=" << renderer << "\n";
     for (const auto& entry : moduleSettings) {
         out << "module." << entry.first << "=" << entry.second << "\n";
+    }
+    for (const auto& entry : projectModuleSettings) {
+        out << "setting." << entry.first << "=" << entry.second << "\n";
     }
     return out.str();
 }
