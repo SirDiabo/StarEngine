@@ -23,6 +23,18 @@ bool RunRemove(const fs::path& dir, const fs::path& root, const std::vector<fs::
     return ModuleUninstall::Remove(dir, { "", root.string() }, builds, error, warnings);
 }
 
+constexpr fs::perms kAllWrite = fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write;
+
+void SetReadOnly(const fs::path& file) {
+    std::error_code ec;
+    fs::permissions(file, kAllWrite, fs::perm_options::remove, ec);
+}
+
+bool IsReadOnly(const fs::path& file) {
+    std::error_code ec;
+    return (fs::status(file, ec).permissions() & kAllWrite) == fs::perms::none;
+}
+
 bool TryLinkDirectory(const fs::path& target, const fs::path& link) {
     std::error_code ec;
     fs::create_directory_symlink(target, link, ec);
@@ -63,8 +75,8 @@ TEST(RemovesReadOnlyFiles) {
     const fs::path module = MakeModule(modules, "Net");
     const fs::path object = module / ".git" / "objects" / "pack";
     WriteText(object, "z");
-    std::error_code ec;
-    fs::permissions(object, fs::perms::owner_write, fs::perm_options::remove, ec);
+    SetReadOnly(object);
+    CHECK(IsReadOnly(object));
 
     CHECK(RunRemove(module, modules));
     CHECK(!fs::exists(module));
@@ -115,8 +127,7 @@ TEST(DoesNotFollowLinksOutOfTheModuleOrBuildFolder) {
     const fs::path module = MakeModule(modules, "Net");
     const fs::path precious = temp.Path("precious");
     WriteText(precious / "save.txt", "s");
-    std::error_code permEc;
-    fs::permissions(precious / "save.txt", fs::perms::owner_write, fs::perm_options::remove, permEc);
+    SetReadOnly(precious / "save.txt");
     const fs::path build = temp.Path("build");
     std::error_code ec;
     fs::create_directories(build / "modules", ec);
@@ -126,8 +137,8 @@ TEST(DoesNotFollowLinksOutOfTheModuleOrBuildFolder) {
     CHECK(RunRemove(module, modules, { build }));
     CHECK(!fs::exists(module));
     CHECK(fs::exists(precious / "save.txt"));
-    CHECK((fs::status(precious / "save.txt", permEc).permissions() & fs::perms::owner_write) == fs::perms::none);
-    fs::permissions(precious / "save.txt", fs::perms::owner_write, fs::perm_options::add, permEc);
+    CHECK(IsReadOnly(precious / "save.txt"));
+    fs::permissions(precious / "save.txt", fs::perms::owner_write, fs::perm_options::add, ec);
 }
 
 TEST(FindsTheOuterBuildFolderOfThisEngineOnly) {
