@@ -8,7 +8,7 @@
 
 > **StarEngine is in early development!** APIs, file formats and editor behavior are subject to change, and projects made with one version may need migrating for the next.
 
-<img src="Assets/starengine.png" width="720"/> 
+<img src="Assets/Branding/starengine.png" width="720"/> 
 
 StarEngine is a game engine for 3D games.
 
@@ -83,7 +83,7 @@ Actor and widget logic is written through a programming interface. Each one is a
 
 ### Stargraph
 
-<img src="Assets/stargraph.png" width="720"/> 
+<img src="Assets/Branding/stargraph.png" width="720"/> 
 
 A node based visual scripting system.
 
@@ -94,7 +94,7 @@ A node based visual scripting system.
 
 ### Starscript
 
-<img src="Assets/starscript.png" width="720"/> 
+<img src="Assets/Branding/starscript.png" width="720"/> 
 
 A small, Python-like text language with its own code editor, including completion, diagnostics and undo.
 
@@ -138,7 +138,7 @@ Attenuation settings control how a sound behaves in the world:
 
 ### Sequencer
 
-<img src="Assets/starseq.png" width="720"/> 
+<img src="Assets/Branding/starseq.png" width="720"/> 
 
 The Starsequence module adds `.starseq` files for sequenced music. A sequence has instruments, layers, a tempo and meter that can change over time, and markers. Instruments use `.starsound` files as samples or can be created through importing a SoundFont. The sequence editor has a piano roll with full playback, like a small DAW.
 
