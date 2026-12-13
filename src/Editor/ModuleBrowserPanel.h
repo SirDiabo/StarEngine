@@ -5,6 +5,7 @@
 #include "Core/ModuleImporter.h"
 #include "Core/AsyncTask.h"
 #include "ChoicePopup.h"
+#include "ConfirmPopup.h"
 #include "TrustProjectPopup.h"
 #include <functional>
 #include <memory>
@@ -41,6 +42,8 @@ private:
     void StartRebuildAsync();
     void RunWhenTrusted(std::function<void()> action);
     void ApplyPendingToggles();
+    void AskUninstall(const std::string& moduleName, const std::string& moduleDir);
+    void Uninstall();
 
     struct NetResult {
         std::vector<CatalogEntry> entries;
@@ -70,6 +73,11 @@ private:
     TrustProjectPopup trustPopup;
     std::function<void()> actionAfterTrust;
     std::string pendingRelocateDir;
+
+    ConfirmPopup uninstallPopup;
+    std::string uninstallName;
+    std::string uninstallDir;
+    bool rebuildMarked = false;
 
     std::unordered_map<std::string, bool> pendingToggles;
 

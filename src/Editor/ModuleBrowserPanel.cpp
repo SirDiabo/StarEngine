@@ -5,9 +5,13 @@
 #include "Core/BuildRunner.h"
 #include "Core/Project.h"
 #include "Core/ProjectTrust.h"
+#include "Core/PathSafety.h"
 #include "Core/ModuleImporter.h"
 #include "Core/ModuleThumbnail.h"
 #include "Core/ModuleCatalog.h"
+#include "Core/ModuleUninstall.h"
+#include "Core/EngineRoot.h"
+#include "Core/ExecutablePath.h"
 #include "Core/ModuleVersion.h"
 #include "Core/StarEngineHome.h"
 #include "LogPanel.h"
@@ -32,6 +36,20 @@ namespace {
 
 static std::string EntryDisplayName(const ModuleEntry& entry) {
     return entry.instance ? entry.instance->GetName() : entry.manifest.name;
+}
+
+std::vector<std::string> ExternalModuleRoots() {
+    return { ModuleManager::GetProjectModulesRoot(), ModuleManager::GetEngineModulesRoot() };
+}
+
+std::string FitText(const std::string& text, int fontSize, float maxWidth) {
+    if ((float)MeasureText(text.c_str(), fontSize) <= maxWidth) return text;
+    std::string cut = text;
+    while (!cut.empty() && (float)MeasureText((cut + "...").c_str(), fontSize) > maxWidth) {
+        while (!cut.empty() && ((unsigned char)cut.back() & 0xC0) == 0x80) cut.pop_back();
+        if (!cut.empty()) cut.pop_back();
+    }
+    return cut + "...";
 }
 
 struct ThumbCacheEntry {
@@ -94,12 +112,16 @@ public:
     Color tagColor{};
     bool hasCheckbox = true;
     WidgetElement* updateButton = nullptr;
+    WidgetElement* uninstallButton = nullptr;
     const Texture2D* thumb = nullptr;
     std::string thumbName;
 
 protected:
     Rectangle ComputeChildRect(WidgetElement* child, Rectangle ownRect, float, int) const override {
-        if (child && child == updateButton) return { ownRect.x + ownRect.width - 86, ownRect.y + 30, 78, 22 };
+        if (child && child == uninstallButton) return { ownRect.x + ownRect.width - 86, ownRect.y + 30, 78, 22 };
+        if (child && child == updateButton) {
+            return { ownRect.x + ownRect.width - (uninstallButton ? 170.0f : 86.0f), ownRect.y + 30, 78, 22 };
+        }
         return { ownRect.x + 8, ownRect.y + 8, 18, 18 };
     }
 
@@ -138,11 +160,13 @@ protected:
                       (int)rect.y + 8, 11, tagColor);
         }
 
+        const float buttonsWidth = (uninstallButton ? 84.0f : 0.0f) + (updateButton ? 84.0f : 0.0f);
+        const float textWidth = rect.x + rect.width - (float)textX - 8.0f - buttonsWidth;
         if (!descriptionText.empty()) {
-            DrawText(descriptionText.c_str(), textX, (int)rect.y + 24, 11, theme.textSecondary);
+            DrawText(FitText(descriptionText, 11, textWidth).c_str(), textX, (int)rect.y + 24, 11, theme.textSecondary);
         }
         if (!depsText.empty()) {
-            DrawText(depsText.c_str(), textX, (int)rect.y + 40, 11, theme.textSecondary);
+            DrawText(FitText(depsText, 11, textWidth).c_str(), textX, (int)rect.y + 40, 11, theme.textSecondary);
         }
     }
 };
@@ -170,6 +194,7 @@ protected:
 void ModuleBrowserPanel::Initialize() {
     name = "Modules";
     ModuleManager::Get().ScanManifests();
+    rebuildMarked = ModuleUninstall::IsRebuildPending(BuildRunner::GetDefaultBuildDirectory(), GetExecutablePath());
 }
 
 void ModuleBrowserPanel::EnsureListChrome() {
@@ -233,6 +258,8 @@ void ModuleBrowserPanel::Render() {
             rebuildRunning = false;
             LoadingPanel::Get().Hide();
             if (taskSuccess) {
+                ModuleUninstall::ClearRebuildPending(BuildRunner::GetDefaultBuildDirectory());
+                rebuildMarked = false;
                 statusMessage = "Rebuild complete. Restarting...";
                 BuildRunner::Get().TriggerRelaunch();
             } else {
@@ -252,11 +279,14 @@ void ModuleBrowserPanel::Render() {
     }
 
     size_t pendingModuleCount = 0;
+    size_t removedModuleCount = 0;
     for (const ModuleEntry& pendingEntry : ModuleManager::Get().GetEntries()) {
         if (!pendingEntry.instance) pendingModuleCount++;
+        else if (!pendingEntry.hasManifest) removedModuleCount++;
     }
+    const bool rebuildNeeded = rebuildMarked || pendingModuleCount > 0 || removedModuleCount > 0;
 
-    float applyBarHeight = (pendingToggles.empty() && pendingModuleCount == 0) ? 0.0f : 32.0f;
+    float applyBarHeight = (pendingToggles.empty() && !rebuildNeeded) ? 0.0f : 32.0f;
     float importBarHeight = inputMode == ModuleBrowserPanel::InputMode::None ? 26.0f : 56.0f;
     if (inputMode == ModuleBrowserPanel::InputMode::CatalogList) {
         const float wanted = 34.0f + (float)std::max<size_t>(catalogEntries.size(), 1) * 46.0f;
@@ -285,12 +315,16 @@ void ModuleBrowserPanel::Render() {
             std::string moduleName = EntryDisplayName(entry);
             bool liveEnabled = entry.instance && entry.instance->IsEnabled();
             bool pendingRebuild = !entry.instance;
+            bool removed = entry.instance && !entry.hasManifest;
 
             row->title = moduleName;
             if (entry.hasManifest && !entry.manifest.version.empty()) {
                 row->versionText = "v" + entry.manifest.version;
             }
-            if (pendingRebuild) {
+            if (removed) {
+                row->tagText = "Removed, Pending Rebuild";
+                row->tagColor = { 220, 170, 60, 255 };
+            } else if (pendingRebuild) {
                 row->tagText = "Pending Rebuild";
                 row->tagColor = { 220, 170, 60, 255 };
             } else if (entry.hasManifest) {
@@ -328,7 +362,7 @@ void ModuleBrowserPanel::Render() {
                 updateBtn->hoveredColor = theme.buttonHover;
                 updateBtn->pressedColor = theme.buttonPressed;
                 updateBtn->onActivated = [this, latest, installedDir]() {
-                    if (importMenu.IsOpen() || engineOrProjectPopup.IsOpen() || trustPopup.IsOpen() || rebuildRunning || netKind != NetKind::None) return;
+                    if (importMenu.IsOpen() || engineOrProjectPopup.IsOpen() || trustPopup.IsOpen() || uninstallPopup.IsOpen() || rebuildRunning || netKind != NetKind::None) return;
                     RunWhenTrusted([this, latest, installedDir]() { StartUpdate(latest, installedDir); });
                 };
                 auto* updateLabel = new TextElement();
@@ -341,13 +375,34 @@ void ModuleBrowserPanel::Render() {
                 row->AddChild(updateBtn);
             }
 
-            if (pendingRebuild) {
+            if (entry.hasManifest && ModuleUninstall::CanRemove(entry.manifest.sourcePath, ExternalModuleRoots())) {
+                const std::string moduleDir = entry.manifest.sourcePath;
+                auto* uninstallBtn = new ButtonElement();
+                uninstallBtn->size = { 78.0f, 22.0f };
+                uninstallBtn->defaultColor = theme.buttonBg;
+                uninstallBtn->hoveredColor = theme.buttonHover;
+                uninstallBtn->pressedColor = theme.buttonPressed;
+                uninstallBtn->onActivated = [this, moduleName, moduleDir]() {
+                    if (importMenu.IsOpen() || engineOrProjectPopup.IsOpen() || trustPopup.IsOpen() || uninstallPopup.IsOpen() || rebuildRunning || netKind != NetKind::None) return;
+                    AskUninstall(moduleName, moduleDir);
+                };
+                auto* uninstallLabel = new TextElement();
+                uninstallLabel->text = "Uninstall";
+                uninstallLabel->fontSize = 11.0f;
+                uninstallLabel->anchor = { 0.5f, 0.5f };
+                uninstallLabel->pivot = { 0.5f, 0.5f };
+                uninstallBtn->AddChild(uninstallLabel);
+                row->uninstallButton = uninstallBtn;
+                row->AddChild(uninstallBtn);
+            }
+
+            if (pendingRebuild || removed) {
                 row->hasCheckbox = false;
             } else {
                 auto* box = new CheckBoxElement();
                 box->checked = liveEnabled;
                 box->onToggled = [this, moduleName, liveEnabled](bool toggled) {
-                    if (importMenu.IsOpen() || engineOrProjectPopup.IsOpen() || trustPopup.IsOpen() || rebuildRunning || netBusy) return;
+                    if (importMenu.IsOpen() || engineOrProjectPopup.IsOpen() || trustPopup.IsOpen() || uninstallPopup.IsOpen() || rebuildRunning || netBusy) return;
                     bool needsRestart = ModuleManager::Get().NeedsRestartToApply(moduleName, toggled);
                     if (needsRestart) {
                         if (toggled == liveEnabled) pendingToggles.erase(moduleName);
@@ -381,12 +436,21 @@ void ModuleBrowserPanel::Render() {
     WidgetElement* controlsRoot = controlsChrome->rootElement;
     controlsRoot->ClearChildren();
 
-    if (!pendingToggles.empty() || pendingModuleCount > 0) {
+    if (!pendingToggles.empty() || rebuildNeeded) {
         std::string label;
-        if (pendingModuleCount > 0) {
+        if (rebuildNeeded) {
             label = pendingToggles.empty() ? "Rebuild & Restart" : "Apply " + std::to_string(pendingToggles.size()) +
                 (pendingToggles.size() == 1 ? " Change, " : " Changes, ") + "Rebuild & Restart";
-            label += " (" + std::to_string(pendingModuleCount) + " new " + (pendingModuleCount == 1 ? "module)" : "modules)");
+            std::string counts;
+            if (pendingModuleCount > 0) counts = std::to_string(pendingModuleCount) + " new";
+            if (removedModuleCount > 0) {
+                if (!counts.empty()) counts += ", ";
+                counts += std::to_string(removedModuleCount) + " removed";
+            }
+            if (!counts.empty()) {
+                const size_t total = pendingModuleCount + removedModuleCount;
+                label += " (" + counts + (total == 1 ? " module)" : " modules)");
+            }
         } else {
             label = "Apply " + std::to_string(pendingToggles.size()) +
                 (pendingToggles.size() == 1 ? " Change" : " Changes") + " & Restart";
@@ -397,7 +461,7 @@ void ModuleBrowserPanel::Render() {
         btn->hoveredColor = theme.buttonHover;
         btn->pressedColor = theme.buttonPressed;
         btn->onActivated = [this]() {
-            if (!engineOrProjectPopup.IsOpen() && !rebuildRunning && !netBusy) ApplyPendingToggles();
+            if (!engineOrProjectPopup.IsOpen() && !uninstallPopup.IsOpen() && !rebuildRunning && !netBusy) ApplyPendingToggles();
         };
         auto* lbl = new TextElement();
         lbl->text = label;
@@ -433,6 +497,13 @@ void ModuleBrowserPanel::Render() {
         }
     }
 
+    bool uninstallConfirmed = false;
+    if (uninstallPopup.Render(uninstallConfirmed)) {
+        if (uninstallConfirmed) Uninstall();
+        uninstallName.clear();
+        uninstallDir.clear();
+    }
+
     int engineOrProjectChoice = -1;
     if (engineOrProjectPopup.Render(engineOrProjectChoice)) {
         if (engineOrProjectChoice == 0) {
@@ -466,7 +537,7 @@ void ModuleBrowserPanel::RenderImportBar() {
     btn->hoveredColor = theme.buttonHover;
     btn->pressedColor = theme.buttonPressed;
     btn->onActivated = [this, importBtn]() {
-        if (engineOrProjectPopup.IsOpen() || trustPopup.IsOpen()) return;
+        if (engineOrProjectPopup.IsOpen() || trustPopup.IsOpen() || uninstallPopup.IsOpen()) return;
         importMenu.Open({ importBtn.x, importBtn.y - 3 * 22.0f - 4 }, importBtn.width,
             { {"Import from Disk..."}, {"Import from Repository..."}, {"Import from Catalog..."} });
     };
@@ -599,7 +670,7 @@ void ModuleBrowserPanel::RenderCatalogList(Rectangle area) {
     for (int i = catalogFirstRow; i < lastRow; i++) {
         const CatalogEntry e = catalogEntries[(size_t)i];
         ModuleEntry* installed = ModuleManager::Get().FindEntry(e.name);
-        const bool isInstalled = installed != nullptr;
+        const bool isInstalled = installed != nullptr && installed->hasManifest;
         const bool compatible = ModuleCatalog::IsCompatible(e, engineVersion);
         const bool canUpdate = isInstalled && installed->hasManifest
             && ModuleVersionUtil::UpdateAvailable(installed->manifest.version, e.version);
@@ -681,6 +752,63 @@ void ModuleBrowserPanel::RenderCatalogList(Rectangle area) {
     closeLbl->pivot = { 0.5f, 0.5f };
     closeBtnEl->AddChild(closeLbl);
     root->AddChild(closeBtnEl);
+}
+
+void ModuleBrowserPanel::AskUninstall(const std::string& moduleName, const std::string& moduleDir) {
+    std::string message = "Uninstall " + moduleName + "? Its folder and build output are deleted, "
+                          "including any local changes.";
+
+    std::string dependents;
+    for (const ModuleEntry& entry : ModuleManager::Get().GetEntries()) {
+        if (!entry.hasManifest) continue;
+        const auto& deps = entry.manifest.dependencies;
+        if (std::find(deps.begin(), deps.end(), moduleName) == deps.end()) continue;
+        if (!dependents.empty()) dependents += ", ";
+        dependents += EntryDisplayName(entry);
+    }
+    if (!dependents.empty()) message += " Modules that depend on it: " + dependents + ".";
+
+    const std::string engineRoot = ModuleManager::GetEngineModulesRoot();
+    if (PathSafety::IsDirectChildOf(engineRoot, moduleDir)) {
+        message += " It is installed in the engine, so every project loses it.";
+    }
+
+    uninstallName = moduleName;
+    uninstallDir = moduleDir;
+    uninstallPopup.Open(message, "Uninstall");
+}
+
+void ModuleBrowserPanel::Uninstall() {
+    const std::string editorBuildDir = BuildRunner::GetDefaultBuildDirectory();
+    const std::vector<fs::path> buildDirs =
+        ModuleUninstall::FindBuildDirectories(GetExecutablePath(), editorBuildDir, EngineRoot::Resolve());
+
+    ModuleEntry* entry = ModuleManager::Get().FindEntry(uninstallName);
+    const bool compiledIn = entry && entry->instance;
+
+    std::string error;
+    std::vector<std::string> warnings;
+    const bool ok = ModuleUninstall::Remove(uninstallDir, ExternalModuleRoots(), buildDirs, error, warnings);
+
+    ModuleManager::Get().ScanManifests();
+    builtListCount = (size_t)-1;
+
+    if (!ok) {
+        statusMessage = error;
+        if (logPanel) logPanel->AddLog("[Module Uninstall] " + error, LogLevel::Error);
+        return;
+    }
+
+    pendingToggles.erase(uninstallName);
+    if (compiledIn) {
+        ModuleUninstall::MarkRebuildPending(editorBuildDir);
+        rebuildMarked = true;
+    }
+    if (logPanel) {
+        for (const std::string& warning : warnings) logPanel->AddLog("[Module Uninstall] " + warning, LogLevel::Warning);
+    }
+    statusMessage = compiledIn ? "Uninstalled " + uninstallName + ". Press Rebuild & Restart when you are done."
+                               : "Uninstalled " + uninstallName + ".";
 }
 
 void ModuleBrowserPanel::ImportFromDisk() {
@@ -921,11 +1049,11 @@ void ModuleBrowserPanel::ApplyPendingToggles() {
 
     Project::Get().Save();
 
-    size_t pendingModuleCount = 0;
+    bool rebuildNeeded = rebuildMarked;
     for (const ModuleEntry& entry : ModuleManager::Get().GetEntries()) {
-        if (!entry.instance) pendingModuleCount++;
+        if (!entry.instance || !entry.hasManifest) rebuildNeeded = true;
     }
-    if (pendingModuleCount > 0) {
+    if (rebuildNeeded) {
         statusMessage = "Rebuilding...";
         StartRebuildAsync();
         return;

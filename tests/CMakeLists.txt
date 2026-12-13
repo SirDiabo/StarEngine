@@ -286,3 +286,9 @@ star_add_test(test_log_file
     SOURCES
         "${STAR_SRC}/Editor/LogFile.cpp"
         "${STAR_SRC}/Core/PathSafety.cpp")
+
+star_add_test(test_module_uninstall
+    SOURCES
+        "${STAR_SRC}/Core/ModuleUninstall.cpp"
+        "${STAR_SRC}/Core/PathSafety.cpp"
+        "${STAR_SRC}/Core/CMakeBuild.cpp")
