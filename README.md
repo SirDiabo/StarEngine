@@ -1,18 +1,39 @@
 # <img src="Assets/logo.png" width="24"/> StarEngine
 
-[![Last commit](https://img.shields.io/github/last-commit/SirDiabo/StarEngine)](https://github.com/SirDiabo/StarEngine/commits)
-[![Latest release](https://img.shields.io/github/v/release/SirDiabo/StarEngine)](https://github.com/SirDiabo/StarEngine/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/SirDiabo/StarEngine/total)](https://github.com/SirDiabo/StarEngine/releases)
-[![License](https://img.shields.io/github/license/SirDiabo/StarEngine)](LICENSE)
-[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/sirdiabo)
+<p align=center>
+    <img src="https://github.com/SirDiabo/StarEngine/blob/main/Assets/Branding/StarEngineLogo.png?raw=true" alt="StarEngine Logo" width="500">
+</p>
+
+<p align="center">
+    <a href="https://github.com/SirDiabo/StarEngine/commits">
+        <img src="https://img.shields.io/github/last-commit/SirDiabo/StarEngine?color=green&style=for-the-badge" alt="Last Commit" />
+    </a>
+    <a href="https://github.com/SirDiabo/StarEngine/releases/latest">
+        <img src="https://img.shields.io/github/v/release/SirDiabo/StarEngine?color=orange&style=for-the-badge" alt="Latest release" />
+    </a>
+    <a href="https://github.com/SirDiabo/StarEngine/releases">
+        <img src="https://img.shields.io/github/downloads/SirDiabo/StarEngine/total?color=olive&style=for-the-badge" alt="Downloads" />
+    </a>
+</p>
+<p align="center">
+    <a href="LICENSE">
+        <img src="https://img.shields.io/github/license/SirDiabo/StarEngine?color=white&style=for-the-badge" alt="LICENSE" />
+    </a>
+    <a href="https://ko-fi.com/sirdiabo">
+        <img src="https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=kofi&logoColor=white&style=for-the-badge" alt="Ko-fi" />
+    </a>
+    <a href="https://discord.com/invite/whKrADRjG4">
+        <img src="https://img.shields.io/discord/1299326837557821460?color=7289da&style=for-the-badge" alt="Discord" />
+    </a>
+</p>
+
+StarEngine is a free and open source 3D game engine that uses [raylib](https://github.com/raysan5/raylib) as its base framework. It features a modular design that allows rendering, scripting and other systems to be added, replaced or turned off without touching the engine core, so your project only includes what it needs.
 
 > **StarEngine is in early development!** APIs, file formats and editor behavior are subject to change, and projects made with one version may need migrating for the next.
 
-<img src="Assets/Branding/starengine.png" width="720"/> 
-
-StarEngine is a game engine for 3D games.
-
-It is built on [raylib](https://github.com/raysan5/raylib) for windowing, input, audio and rendering.
+<p align="center">
+    <img src="Assets/Branding/starengine.png" width="720"/> 
+</p>
 
 ## Features
 
@@ -82,8 +103,9 @@ One engine unit is one centimeter.
 Actor and widget logic is written through a programming interface. Each one is a module, you can use several in the same project, and the core engine does not depend on any of them.
 
 ### Stargraph
-
-<img src="Assets/Branding/stargraph.png" width="720"/> 
+<p align="center"> 
+    <img src="Assets/Branding/stargraph.png" width="720"/> 
+</p>
 
 A node based visual scripting system.
 
@@ -93,8 +115,9 @@ A node based visual scripting system.
 - **Functions** - Your own nodes, edited as their own graphs. A function can be pure, which makes its call node a data only node without exec pins
 
 ### Starscript
-
-<img src="Assets/Branding/starscript.png" width="720"/> 
+<p align="center"> 
+    <img src="Assets/Branding/starscript.png" width="720"/> 
+</p>
 
 A small, Python-like text language with its own code editor, including completion, diagnostics and undo.
 
@@ -137,8 +160,9 @@ Attenuation settings control how a sound behaves in the world:
 - Occlusion, with the collision layers that block the sound, a reduced volume and an optional effect for occluded sound
 
 ### Sequencer
-
-<img src="Assets/Branding/starseq.png" width="720"/> 
+<p align="center"> 
+    <img src="Assets/Branding/starseq.png" width="720"/> 
+</p>
 
 The Starsequence module adds `.starseq` files for sequenced music. A sequence has instruments, layers, a tempo and meter that can change over time, and markers. Instruments use `.starsound` files as samples or can be created through importing a SoundFont. The sequence editor has a piano roll with full playback, like a small DAW.
 
