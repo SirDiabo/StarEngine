@@ -94,6 +94,7 @@ bool Project::Load(const std::string& path) {
 
     if (settings.gameDefaultMapPath.empty()) settings.gameDefaultMapPath = settings.editorDefaultMapPath;
 
+    ModuleManager::Get().ScanManifests();
     ModuleManager::Get().ApplyDisabledModuleNames(settings.disabledModules);
     NamedListRegistry::Get().Load(rootPath);
     AudioBusRegistry::Get().EnsureDefaults();

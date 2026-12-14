@@ -40,6 +40,7 @@ public:
     void UpdateAll(float deltaTime);
 
     void ScanManifests();
+    unsigned GetRevision() const { return revision; }
 
     const std::vector<ModuleEntry>& GetEntries() const { return entries; }
     ModuleEntry* FindEntry(const std::string& moduleName);
@@ -60,6 +61,7 @@ public:
 private:
     std::vector<Module*> modules;
     std::vector<ModuleEntry> entries;
+    unsigned revision = 0;
 
     void RebuildEntries();
 };

@@ -97,6 +97,7 @@ private:
     Widget* listChrome = nullptr;
     UITheme::Stamp themeStamp;
     size_t builtListCount = (size_t)-1;
+    unsigned builtRevision = 0;
 
     Widget* controlsChrome = nullptr;
 

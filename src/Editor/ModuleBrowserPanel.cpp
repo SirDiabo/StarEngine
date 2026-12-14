@@ -302,10 +302,11 @@ void ModuleBrowserPanel::Render() {
     const auto& entries = ModuleManager::Get().GetEntries();
     float rowHeight = 58.0f;
 
-    if (entries.size() != builtListCount) {
+    if (entries.size() != builtListCount || ModuleManager::Get().GetRevision() != builtRevision) {
         VerticalBoxElement* root = static_cast<VerticalBoxElement*>(listChrome->rootElement);
         root->ClearChildren();
         builtListCount = entries.size();
+        builtRevision = ModuleManager::Get().GetRevision();
 
         for (const ModuleEntry& entry : entries) {
             auto* row = new ModuleRowElement();

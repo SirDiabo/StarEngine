@@ -75,6 +75,7 @@ static void ScanManifestsUnder(const std::string& modulesRoot, std::vector<Modul
 
 void ModuleManager::ScanManifests() {
     entries.clear();
+    revision++;
 
     ScanManifestsUnder(GetModulesSourceRoot(), entries);
     ScanManifestsUnder(GetProjectModulesRoot(), entries);
