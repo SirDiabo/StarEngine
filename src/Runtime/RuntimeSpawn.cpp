@@ -63,23 +63,28 @@ Actor* Spawn(const std::string& classRef, Vector3 position, Vector3 rotation, Ve
     return spawned;
 }
 
-void ReplicateIfHost(Actor* spawned, const std::string& classRef) {
-    if (!spawned) return;
-    NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-    if (!backend || !backend->IsHost()) return;
-
-    spawned->SetNetId(backend->AllocateNetId());
+ReplicatedActorSpawn MakeSpawnMessage(const Actor* spawned) {
     ReplicatedActorSpawn spawn;
     spawn.netId = spawned->GetNetId();
     spawn.className = "Actor";
-    const std::string effectiveRef = classRef.empty() ? std::string("Actor") : classRef;
+    const std::string& effectiveRef = spawned->GetSpawnClassRef();
     if (QuickActors::IsKind(effectiveRef)) spawn.actorKind = effectiveRef;
     else spawn.graphPath = ContentPathResolver::MakeRelative(effectiveRef);
     spawn.persistentId = spawned->GetPersistentId();
     spawn.posX = spawned->position.x; spawn.posY = spawned->position.y; spawn.posZ = spawned->position.z;
     spawn.rotX = spawned->rotation.x; spawn.rotY = spawned->rotation.y; spawn.rotZ = spawned->rotation.z;
     spawn.scaleX = spawned->scale.x; spawn.scaleY = spawned->scale.y; spawn.scaleZ = spawned->scale.z;
-    backend->SendActorSpawn(spawn);
+    return spawn;
+}
+
+void ReplicateIfHost(Actor* spawned, const std::string& classRef) {
+    if (!spawned) return;
+    NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
+    if (!backend || !backend->IsHost()) return;
+
+    (void)classRef;
+    spawned->SetNetId(backend->AllocateNetId());
+    backend->SendActorSpawn(MakeSpawnMessage(spawned));
 }
 
 Actor* SpawnFromReplication(const ReplicatedActorSpawn& spawn) {

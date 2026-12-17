@@ -53,6 +53,7 @@ public:
 
     std::string mapName;
     int formatVersion = 1;
+    mutable std::string sourcePath;
 
 private:
     std::vector<ActorInstance> instances;

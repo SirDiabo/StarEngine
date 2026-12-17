@@ -39,10 +39,8 @@ public:
 
     virtual bool IsHost() const = 0;
 
-    // if host, is authorative
     virtual bool HasAuthority() const { return IsHost(); }
 
-    // isRelay is true when the host is forwarding something that just arrived from a client
     virtual void SendPropertyUpdate(const ReplicatedPropertyUpdate& update, bool isRelay) = 0;
     virtual void SendEventCall(const ReplicatedEventCall& call, bool isRelay) = 0;
 
@@ -52,6 +50,8 @@ public:
     virtual uint32_t AllocateNetId() { return 0; }
     virtual void SendActorSpawn(const ReplicatedActorSpawn& spawn) {}
     virtual void PollIncomingSpawns(std::vector<ReplicatedActorSpawn>& outSpawns) {}
+    virtual void SendActorDestroy(uint32_t netId) {}
+    virtual void PollIncomingDestroys(std::vector<uint32_t>& outNetIds) {}
 };
 
 class NetworkBackendRegistry {
@@ -62,7 +62,6 @@ public:
     void Unregister(NetworkBackend* backend);
     NetworkBackend* GetActive() const { return active.load(); }
 
-    // No backend registered means singleplayer
     bool HasAuthority() const { NetworkBackend* b = active.load(); return !b || b->HasAuthority(); }
     bool IsHost() const { NetworkBackend* b = active.load(); return !b || b->IsHost(); }
 

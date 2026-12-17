@@ -29,6 +29,7 @@ public:
     bool IsActorValid(Actor* actor) const;
     bool IsPendingDestroy(const Actor* actor) const;
     const std::vector<std::string>& GetDestroyedLevelActorIds() const { return destroyedLevelActorIds; }
+    const std::vector<uint32_t>& GetDestroyedLevelNetIds() const { return destroyedLevelNetIds; }
 
     Actor* GetViewTarget() const { return viewTarget; }
     void SetViewTarget(Actor* actor);
@@ -41,6 +42,8 @@ public:
 
     const std::string& GetCurrentLevelName() const { return currentLevelName; }
     void SetCurrentLevelName(const std::string& name) { currentLevelName = name; }
+    const std::string& GetCurrentLevelPath() const { return currentLevelPath; }
+    void SetCurrentLevelPath(const std::string& path) { currentLevelPath = path; }
 
     void RequestLoadLevel(const std::string& path);
     bool ConsumePendingLevelLoad(std::string& outPath);
@@ -56,12 +59,14 @@ private:
     std::vector<std::unique_ptr<Actor>> actors;
     std::vector<Actor*> pendingDestroy;
     std::vector<std::string> destroyedLevelActorIds;
+    std::vector<uint32_t> destroyedLevelNetIds;
     bool bulkDestroying = false;
     bool playing = false;
     Actor* viewTarget = nullptr;
     Actor* inputFocus = nullptr;
     uint32_t nextNetId = 1;
     std::string currentLevelName;
+    std::string currentLevelPath;
     std::string pendingLevelPath;
     bool hasPendingLevelLoad = false;
     bool quitRequested = false;

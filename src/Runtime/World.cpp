@@ -47,6 +47,12 @@ void World::DestroyActor(Actor* actor) {
     }
     pendingDestroy.push_back(actor);
 
+    if (playing && !bulkDestroying && actor->GetNetId() != 0) {
+        NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
+        if (backend && backend->IsHost()) backend->SendActorDestroy(actor->GetNetId());
+        if (!actor->IsRuntimeSpawned()) destroyedLevelNetIds.push_back(actor->GetNetId());
+    }
+
     const std::string& persistentId = actor->GetPersistentId();
     if (playing && !bulkDestroying && !actor->IsRuntimeSpawned() && !persistentId.empty()) {
         bool known = false;
@@ -133,6 +139,7 @@ void World::RemovePreTickHook(const std::string& name) {
 void World::BeginPlay() {
     SaveFileFormat::InvalidateCache();
     destroyedLevelActorIds.clear();
+    destroyedLevelNetIds.clear();
     playing = true;
     Profiler::NotifyPlayState(true);
     ReplicationManager::Reset();
@@ -241,6 +248,7 @@ void World::EndPlay() {
     FlushDestroyQueue();
     bulkDestroying = false;
     destroyedLevelActorIds.clear();
+    destroyedLevelNetIds.clear();
     playing = false;
     Profiler::NotifyPlayState(false);
     viewTarget = nullptr;

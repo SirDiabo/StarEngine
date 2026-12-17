@@ -1,4 +1,5 @@
 #include "StarMap.h"
+#include "Core/ContentPathResolver.h"
 #include "Core/CookedFile.h"
 #include "Core/SafeParse.h"
 #include "Runtime/ComponentRegistry.h"
@@ -81,10 +82,24 @@ void WriteInlineComponent(std::ostream& out, const std::string& prefix, const Co
 
 }
 
+namespace {
+
+std::string NormalizedSourcePath(const std::string& path) {
+    std::string normalized = ContentPathResolver::MakeRelative(path);
+    for (char& c : normalized) {
+        if (c == '\\') c = '/';
+    }
+    return normalized;
+}
+
+}
+
 bool StarMap::SaveToFile(const std::string& path) const {
     std::ofstream out(path);
     if (!out.is_open()) return false;
-    return SaveToStream(out);
+    if (!SaveToStream(out)) return false;
+    sourcePath = NormalizedSourcePath(path);
+    return true;
 }
 
 std::string StarMap::SerializeToString() const {
@@ -257,7 +272,9 @@ bool StarMap::LoadFromFile(const std::string& path) {
     std::unique_ptr<std::istream> stream = CookedFile::OpenStream(path);
     if (!stream) return false;
     std::istream& in = *stream;
-    return LoadFromStream(in);
+    if (!LoadFromStream(in)) return false;
+    sourcePath = NormalizedSourcePath(path);
+    return true;
 }
 
 bool StarMap::LoadFromStream(std::istream& in) {

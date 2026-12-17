@@ -95,6 +95,7 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
 
 void WorldSpawner::SpawnMapActors(const StarMap& map) {
     World::Get().SetCurrentLevelName(map.mapName);
+    World::Get().SetCurrentLevelPath(map.sourcePath);
     for (const ActorInstance& inst : map.GetInstances()) {
         Actor* actor = SpawnActorFromInstance(inst);
         actor->SetNetId(World::Get().AllocateNetId());
