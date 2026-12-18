@@ -54,20 +54,23 @@ static fs::path LocateBuiltEditorExecutable(const fs::path& buildDir, const std:
 }
 
 // Renaming a locked exe aside works on Windows too, unlike overwriting it directly
-static bool MoveAsideForReplacement(const fs::path& launcherPath) {
+static fs::path MoveAsideForReplacement(const fs::path& launcherPath) {
     std::error_code ec;
-    fs::path oldPath = launcherPath;
-    oldPath += ".old";
-    fs::remove(oldPath, ec);
-    ec.clear();
-    fs::rename(launcherPath, oldPath, ec);
-    return !ec;
+    for (int i = 0; i < 16; i++) {
+        fs::path oldPath = launcherPath;
+        oldPath += i == 0 ? std::string(".old") : ".old" + std::to_string(i);
+        fs::remove(oldPath, ec);
+        ec.clear();
+        if (fs::exists(oldPath, ec)) continue;
+        ec.clear();
+        fs::rename(launcherPath, oldPath, ec);
+        if (!ec) return oldPath;
+    }
+    return {};
 }
 
-static void RestoreAfterFailedReplacement(const fs::path& launcherPath) {
+static void RestoreAfterFailedReplacement(const fs::path& launcherPath, const fs::path& oldPath) {
     std::error_code ec;
-    fs::path oldPath = launcherPath;
-    oldPath += ".old";
     if (!fs::exists(oldPath, ec)) return;
     fs::remove(launcherPath, ec);
     ec.clear();
@@ -142,12 +145,12 @@ BuildResult BuildRunner::RunBuild(const std::string& buildDir, const std::string
         return result;
     }
 
-    const bool movedAside = MoveAsideForReplacement(runningExe);
+    const fs::path asidePath = MoveAsideForReplacement(runningExe);
 
     std::error_code ec;
     fs::copy_file(builtExe, runningExe, fs::copy_options::overwrite_existing, ec);
     if (ec) {
-        if (movedAside) RestoreAfterFailedReplacement(runningExe);
+        if (!asidePath.empty()) RestoreAfterFailedReplacement(runningExe, asidePath);
         result.success = false;
         result.error = "Rebuilt the editor, but could not replace the running executable: " + ec.message();
         return result;
