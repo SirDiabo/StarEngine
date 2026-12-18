@@ -144,6 +144,7 @@ void World::BeginPlay() {
     Profiler::NotifyPlayState(true);
     ReplicationManager::Reset();
     ResetNetIds();
+    levelSerial++;
     for (size_t i = 0; i < actors.size(); i++) {
         if (!actors[i]->hasBegunPlay) actors[i]->BeginPlay();
     }

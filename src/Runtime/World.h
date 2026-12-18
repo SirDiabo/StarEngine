@@ -47,6 +47,8 @@ public:
 
     void RequestLoadLevel(const std::string& path);
     bool ConsumePendingLevelLoad(std::string& outPath);
+    bool HasPendingLevelLoad() const { return hasPendingLevelLoad; }
+    uint32_t GetLevelSerial() const { return levelSerial; }
 
     void RequestQuit();
     bool ConsumeQuitRequest();
@@ -65,6 +67,7 @@ private:
     Actor* viewTarget = nullptr;
     Actor* inputFocus = nullptr;
     uint32_t nextNetId = 1;
+    uint32_t levelSerial = 0;
     std::string currentLevelName;
     std::string currentLevelPath;
     std::string pendingLevelPath;
