@@ -1980,10 +1980,10 @@ if (CheckCollisionPointCircle(mousePos, pinPos, scaledRadius + 4) && CheckCollis
 
     if (DragDrop::Matches("StargraphComponent")) {
         Vector2 mp = GetMousePosition();
-        const std::string& compName = DragDrop::Payload();
+        const std::string& compId = DragDrop::Payload();
         const ComponentDecl* comp = nullptr;
         for (const ComponentDecl& c : graph.GetComponents()) {
-            if (c.name == compName) { comp = &c; break; }
+            if (c.id == compId) { comp = &c; break; }
         }
         if (comp && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
             if (CheckCollisionPointRec(mp, graphArea)) {
