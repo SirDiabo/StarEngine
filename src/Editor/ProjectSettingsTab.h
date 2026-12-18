@@ -49,6 +49,9 @@ private:
     void BuildCollisionPage(SettingsUI::Page& page);
     void BuildModuleRows(SettingsUI::Page& page);
     void BuildModulePage(SettingsUI::Page& page, int pageIndex);
+    void BuildModuleList(SettingsUI::Page& page, int rowIndex);
+    std::string ApplyModuleList(const ModuleSettingRow& row, const ModuleSettingRow::ListEntries& entries);
+    void CommitModuleListEntry(int rowIndex, int entryIndex, const std::string& text, bool isKey);
     void UpdateModuleRows();
 
     void UpdateGeneralPage();
@@ -102,6 +105,9 @@ private:
     std::vector<TextElement*> moduleTextFields;
     std::vector<ModuleSettingsPage> modulePages;
     int moduleChoiceRow = -1;
+    std::vector<std::pair<std::string, std::string>> moduleListDrafts;
+    std::string moduleListError;
+    int moduleListErrorPage = -1;
 
     std::string saveFilesSignature;
     std::string newSaveFileName;

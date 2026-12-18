@@ -430,6 +430,8 @@ void ProjectSettingsTab::BuildModuleRows(SettingsUI::Page& page) {
             };
             SettingsUI::AddFormRow(page, row.label, field);
             moduleTextFields[i] = field;
+        } else if (row.kind == ModuleSettingRow::Kind::List) {
+            BuildModuleList(page, i);
         } else {
             CheckBoxElement* box = SettingsUI::MakeCheckBox([this, i](bool checked) {
                 if (moduleRows[i].setToggle) moduleRows[i].setToggle(checked);
@@ -440,6 +442,90 @@ void ProjectSettingsTab::BuildModuleRows(SettingsUI::Page& page) {
         SettingsUI::Description(page, row.description, false, SettingsUI::kFormIndent);
         SettingsUI::Spacer(page, 8.0f);
     }
+}
+
+std::string ProjectSettingsTab::ApplyModuleList(const ModuleSettingRow& row, const ModuleSettingRow::ListEntries& entries) {
+    if (entries.size() > row.maxEntries) return "At most " + std::to_string(row.maxEntries) + " entries are allowed.";
+    for (const auto& entry : entries) {
+        if (entry.first.empty() || entry.second.empty()) return "Every entry needs a " + row.listKeyLabel + " and a " + row.listValueLabel + ".";
+        if (row.validateEntry) {
+            const std::string error = row.validateEntry(entry.first, entry.second);
+            if (!error.empty()) return error;
+        }
+    }
+    if (row.setList) row.setList(entries);
+    return std::string();
+}
+
+void ProjectSettingsTab::CommitModuleListEntry(int rowIndex, int entryIndex, const std::string& text, bool isKey) {
+    if (rowIndex < 0 || rowIndex >= (int)moduleRows.size() || !moduleRows[rowIndex].getList) return;
+    const ModuleSettingRow& row = moduleRows[rowIndex];
+    ModuleSettingRow::ListEntries entries = row.getList();
+    if (entryIndex < 0 || entryIndex >= (int)entries.size()) return;
+    std::string& target = isKey ? entries[entryIndex].first : entries[entryIndex].second;
+    if (target == text) return;
+    target = text;
+    moduleListError = ApplyModuleList(row, entries);
+    moduleListErrorPage = layout.Selected();
+    layout.Invalidate();
+}
+
+void ProjectSettingsTab::BuildModuleList(SettingsUI::Page& page, int rowIndex) {
+    const ModuleSettingRow& row = moduleRows[rowIndex];
+    if ((int)moduleListDrafts.size() <= rowIndex) moduleListDrafts.resize((size_t)rowIndex + 1);
+    if (moduleListErrorPage != layout.Selected()) moduleListError.clear();
+
+    const ModuleSettingRow::ListEntries entries = row.getList ? row.getList() : ModuleSettingRow::ListEntries();
+
+    SettingsUI::Description(page, row.label);
+    SplitRowElement* header = SettingsUI::MakeRow(page, { 0.0f, 0.0f, 26.0f }, 16.0f, SettingsUI::kListWidth);
+    header->AddChild(SettingsUI::MakeCaption(row.listKeyLabel, 10.0f));
+    header->AddChild(SettingsUI::MakeCaption(row.listValueLabel, 10.0f));
+    header->AddChild(SettingsUI::MakeCaption("", 10.0f));
+
+    for (int e = 0; e < (int)entries.size(); e++) {
+        SplitRowElement* line = SettingsUI::MakeRow(page, { 0.0f, 0.0f, 26.0f }, 22.0f, SettingsUI::kListWidth);
+        TextElement* keyField = SettingsUI::MakeTextField(row.listKeyLabel);
+        keyField->text = entries[e].first;
+        keyField->onTextCommitted = [this, rowIndex, e](const std::string& text) { CommitModuleListEntry(rowIndex, e, text, true); };
+        line->AddChild(keyField);
+        TextElement* valueField = SettingsUI::MakeTextField(row.listValueLabel);
+        valueField->text = entries[e].second;
+        valueField->onTextCommitted = [this, rowIndex, e](const std::string& text) { CommitModuleListEntry(rowIndex, e, text, false); };
+        line->AddChild(valueField);
+        line->AddChild(SettingsUI::MakeButton("x", [this, rowIndex, e]() {
+            if (rowIndex >= (int)moduleRows.size() || !moduleRows[rowIndex].getList) return;
+            ModuleSettingRow::ListEntries current = moduleRows[rowIndex].getList();
+            if (e < 0 || e >= (int)current.size()) return;
+            current.erase(current.begin() + e);
+            moduleListError = ApplyModuleList(moduleRows[rowIndex], current);
+            moduleListErrorPage = layout.Selected();
+            layout.Invalidate();
+        }));
+    }
+
+    if (entries.size() < row.maxEntries) {
+        SplitRowElement* addRow = SettingsUI::MakeRow(page, { 0.0f, 0.0f, 64.0f }, 22.0f, SettingsUI::kListWidth);
+        TextElement* newKey = SettingsUI::MakeTextField("New " + row.listKeyLabel);
+        newKey->text = moduleListDrafts[rowIndex].first;
+        newKey->onTextChanged = [this, rowIndex](const std::string& text) { moduleListDrafts[rowIndex].first = text; };
+        addRow->AddChild(newKey);
+        TextElement* newValue = SettingsUI::MakeTextField("New " + row.listValueLabel);
+        newValue->text = moduleListDrafts[rowIndex].second;
+        newValue->onTextChanged = [this, rowIndex](const std::string& text) { moduleListDrafts[rowIndex].second = text; };
+        addRow->AddChild(newValue);
+        addRow->AddChild(SettingsUI::MakeButton("+ Add", [this, rowIndex]() {
+            if (rowIndex >= (int)moduleRows.size() || !moduleRows[rowIndex].getList) return;
+            ModuleSettingRow::ListEntries current = moduleRows[rowIndex].getList();
+            current.push_back(moduleListDrafts[rowIndex]);
+            moduleListError = ApplyModuleList(moduleRows[rowIndex], current);
+            moduleListErrorPage = layout.Selected();
+            if (moduleListError.empty()) moduleListDrafts[rowIndex] = {};
+            layout.Invalidate();
+        }));
+    }
+
+    if (!moduleListError.empty()) SettingsUI::Description(page, moduleListError, true);
 }
 
 void ProjectSettingsTab::BuildModulePage(SettingsUI::Page& page, int pageIndex) {
