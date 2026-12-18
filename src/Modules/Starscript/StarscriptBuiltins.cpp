@@ -21,6 +21,7 @@
 #include "Runtime/CollisionDebug.h"
 #include "Core/CollisionLayers.h"
 #include "Core/InputKeyNames.h"
+#include "Core/Project.h"
 #include "Core/ObjectKindRegistry.h"
 #include "Runtime/Networking/NetworkBackend.h"
 #include "Core/ObjectRefRegistry.h"
@@ -204,6 +205,7 @@ Value Fn_random_int(Runtime&, std::vector<Value>& a) {
     return Value::Int(std::uniform_int_distribution<long long>(lo, hi)(Rng()));
 }
 Value Fn_game_time(Runtime&, std::vector<Value>&) { return Value::Float(GetTime()); }
+Value Fn_game_version(Runtime&, std::vector<Value>&) { return Value::String(Project::Get().GetSettings().gameVersion); }
 
 Value Fn_len(Runtime&, std::vector<Value>& a) {
     if (a[0].kind == Kind::String) return Value::Int((long long)a[0].s.size());
@@ -754,6 +756,7 @@ const std::vector<BuiltinDef>& Builtins() {
         { "random_range", { T(Kind::Float), T(Kind::Float) }, 2, T(Kind::Float), RetRule::Fixed, false, Fn_random_range },
         { "random_int", { T(Kind::Int), T(Kind::Int) }, 2, T(Kind::Int), RetRule::Fixed, false, Fn_random_int },
         { "game_time", {}, 0, T(Kind::Float), RetRule::Fixed, false, Fn_game_time },
+        { "game_version", {}, 0, T(Kind::String), RetRule::Fixed, false, Fn_game_version },
         { "dot", { T(Kind::Vec3), T(Kind::Vec3) }, 2, T(Kind::Float), RetRule::Fixed, false, Fn_dot },
         { "cross", { T(Kind::Vec3), T(Kind::Vec3) }, 2, T(Kind::Vec3), RetRule::Fixed, false, Fn_cross },
         { "distance", { T(Kind::Vec3), T(Kind::Vec3) }, 2, T(Kind::Float), RetRule::Fixed, false, Fn_distance },

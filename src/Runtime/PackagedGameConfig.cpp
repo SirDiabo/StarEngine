@@ -26,6 +26,7 @@ bool PackagedGameConfig::LoadFromText(const std::string& text, PackagedGameConfi
         else if (key == "lightingQuality") out.lightingQuality = value;
         else if (key == "defaultMap") out.defaultMap = value;
         else if (key == "renderer") out.renderer = value;
+        else if (key == "gameVersion") out.gameVersion = value;
         else if (key.rfind("module.", 0) == 0) out.moduleSettings[key.substr(7)] = value;
         else if (key.rfind("setting.", 0) == 0 && out.projectModuleSettings.size() < kMaxProjectModuleSettings) out.projectModuleSettings[key.substr(8)] = value;
     }
@@ -49,6 +50,7 @@ std::string PackagedGameConfig::ToText() const {
     out << "lightingQuality=" << lightingQuality << "\n";
     out << "defaultMap=" << defaultMap << "\n";
     out << "renderer=" << renderer << "\n";
+    out << "gameVersion=" << gameVersion << "\n";
     for (const auto& entry : moduleSettings) {
         out << "module." << entry.first << "=" << entry.second << "\n";
     }

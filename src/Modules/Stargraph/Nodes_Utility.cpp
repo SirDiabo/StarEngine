@@ -2,6 +2,7 @@
 #include "Core/RotationMath.h"
 #include "NodeRegistry.h"
 #include "Core/InputKeyNames.h"
+#include "Core/Project.h"
 #include "Core/Utf8.h"
 #include "Runtime/World.h"
 #include "Runtime/Actor.h"
@@ -131,6 +132,18 @@ void RegisterUtilityNodes() {
         for (Pin& p : node.outputs) if (p.name == "Time") p.defaultValue = buf;
     };
     NodeRegistry::Get().RegisterNode(getGameTime);
+
+    NodeTemplate getGameVersion;
+    getGameVersion.type = "Get_Game_Version";
+    getGameVersion.category = "Utility";
+    getGameVersion.moduleName = "Stargraph";
+    getGameVersion.createPins = [](Node* node) {
+        node->outputs.push_back({"Version", PinType::String, false, true});
+    };
+    getGameVersion.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        for (Pin& p : node.outputs) if (p.name == "Version") p.defaultValue = Project::Get().GetSettings().gameVersion;
+    };
+    NodeRegistry::Get().RegisterNode(getGameVersion);
 
     NodeTemplate getDeltaTime;
     getDeltaTime.type = "Get_Delta_Time";

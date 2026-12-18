@@ -1,4 +1,5 @@
 #pragma once
+#include "GameVersion.h"
 #include <string>
 #include <vector>
 
@@ -18,6 +19,7 @@ struct ProjectSettings {
     std::vector<std::string> disabledModules;
     std::string saveEncryptionKey;
     std::string iconPath;
+    std::string gameVersion = GameVersion::kDefault;
 };
 
 class Project {

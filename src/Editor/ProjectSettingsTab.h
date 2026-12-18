@@ -81,6 +81,9 @@ private:
     std::string iconError;
     IconPreviewElement* iconPreviewElement = nullptr;
     DropdownFieldElement* projectNameField = nullptr;
+    TextElement* gameVersionField = nullptr;
+    WrappedTextElement* gameVersionErrorText = nullptr;
+    std::string gameVersionError;
     DropdownFieldElement* iconPathField = nullptr;
     SettingsButtonElement* iconResetButton = nullptr;
     WrappedTextElement* iconErrorText = nullptr;

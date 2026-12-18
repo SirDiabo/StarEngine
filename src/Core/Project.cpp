@@ -82,6 +82,7 @@ bool Project::Load(const std::string& path) {
         else if (key == "renderer") settings.renderer = GameRendererFromName(value);
         else if (key == "saveEncryptionKey") settings.saveEncryptionKey = value;
         else if (key == "icon") settings.iconPath = value;
+        else if (key == "gameVersion" && GameVersion::IsValid(value)) settings.gameVersion = value;
         else if (key == "disabledModules") {
             settings.disabledModules.clear();
             std::stringstream ss(value);
@@ -143,6 +144,7 @@ void Project::Save() {
     out << "renderer=" << GameRendererName(settings.renderer) << "\n";
     out << "saveEncryptionKey=" << settings.saveEncryptionKey << "\n";
     out << "icon=" << settings.iconPath << "\n";
+    out << "gameVersion=" << settings.gameVersion << "\n";
 
     out << "disabledModules=";
     for (size_t i = 0; i < settings.disabledModules.size(); i++) {

@@ -264,6 +264,10 @@ star_add_test(test_module_settings
         "${STAR_SRC}/Core/ModuleSettings.cpp"
         "${STAR_SRC}/Core/LayoutSerializer.cpp")
 
+star_add_test(test_game_version
+    SOURCES
+        "${STAR_SRC}/Core/GameVersion.cpp")
+
 star_add_test(test_packaged_game_config
     SOURCES
         "${STAR_SRC}/Runtime/PackagedGameConfig.cpp")

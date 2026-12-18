@@ -9,6 +9,7 @@ struct PackagedGameConfig {
     std::string lightingQuality;
     std::string defaultMap;
     std::string renderer;
+    std::string gameVersion;
     std::unordered_map<std::string, std::string> moduleSettings;
     std::unordered_map<std::string, std::string> projectModuleSettings;
 

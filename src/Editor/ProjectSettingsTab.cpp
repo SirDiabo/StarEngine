@@ -138,6 +138,8 @@ void ProjectSettingsTab::BuildPage(int category, VerticalBoxElement* content) {
     wrapped.clear();
     iconPreviewElement = nullptr;
     projectNameField = nullptr;
+    gameVersionField = nullptr;
+    gameVersionErrorText = nullptr;
     iconPathField = nullptr;
     iconResetButton = nullptr;
     iconErrorText = nullptr;
@@ -248,6 +250,24 @@ void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
     SettingsUI::AddFormRow(page, "Project Name", projectNameField);
     SettingsUI::Spacer(page, 8.0f);
 
+    gameVersionField = SettingsUI::MakeTextField(GameVersion::kDefault);
+    gameVersionField->onTextCommitted = [this](const std::string& text) {
+        if (!GameVersion::IsValid(text)) {
+            gameVersionError = "A game version is 1 to " + std::to_string(GameVersion::kMaxBytes) + " printable characters without spaces at the ends.";
+            return;
+        }
+        gameVersionError.clear();
+        ProjectSettings& settings = Project::Get().GetSettings();
+        if (settings.gameVersion == text) return;
+        settings.gameVersion = text;
+        Project::Get().Save();
+    };
+    SettingsUI::AddFormRow(page, "Game Version", gameVersionField);
+    SettingsUI::Description(page, "Players on different game versions cannot join each other's sessions.", false, SettingsUI::kFormIndent);
+    gameVersionErrorText = SettingsUI::Description(page, "", false, SettingsUI::kFormIndent);
+    gameVersionErrorText->color = theme.danger;
+    SettingsUI::Spacer(page, 8.0f);
+
     iconPreviewElement = new IconPreviewElement();
     iconPreviewElement->size = { 56.0f, 56.0f };
     iconPreviewElement->backgroundColor = theme.fieldBg;
@@ -299,6 +319,8 @@ void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
 void ProjectSettingsTab::UpdateGeneralPage() {
     ProjectSettings& settings = Project::Get().GetSettings();
     if (projectNameField) projectNameField->text = settings.name;
+    if (gameVersionField && !gameVersionField->isEditing) gameVersionField->text = settings.gameVersion;
+    if (gameVersionErrorText) gameVersionErrorText->text = gameVersionError;
 
     const std::string& projectRoot = Project::Get().GetRootPath();
     std::error_code iconEc;
@@ -439,7 +461,7 @@ void ProjectSettingsTab::BuildModuleRows(SettingsUI::Page& page) {
             SettingsUI::AddFormRow(page, row.label, box, 18.0f, 18.0f);
             moduleToggleBoxes[i] = box;
         }
-        SettingsUI::Description(page, row.description, false, SettingsUI::kFormIndent);
+        SettingsUI::Description(page, row.description, false, row.kind == ModuleSettingRow::Kind::List ? 0.0f : SettingsUI::kFormIndent);
         SettingsUI::Spacer(page, 8.0f);
     }
 }

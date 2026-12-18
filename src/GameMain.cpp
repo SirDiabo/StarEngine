@@ -1,5 +1,7 @@
 #include "Core/Module.h"
 #include "Core/ModuleSettings.h"
+#include "Core/GameVersion.h"
+#include "Core/Project.h"
 #include "Core/ContentPathResolver.h"
 #include "Core/SavePaths.h"
 #include "Core/BakedKey.h"
@@ -241,6 +243,7 @@ int main(int argc, char* argv[]) {
     }
 
     ModuleSettings::Get().ApplyPackaged(config.projectModuleSettings);
+    if (GameVersion::IsValid(config.gameVersion)) Project::Get().GetSettings().gameVersion = config.gameVersion;
     RegisterAllModules();
     SavePaths::SetPackagedGameName(config.name);
     if (!ModuleManager::Get().InitializeAll()) return 1;

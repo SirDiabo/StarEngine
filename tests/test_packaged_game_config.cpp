@@ -7,6 +7,7 @@ TEST(config_round_trips_including_project_module_settings) {
     config.renderScale = 0.75f;
     config.shadingType = "Unlit";
     config.defaultMap = "Maps/Start.starmap";
+    config.gameVersion = "2.1.0-beta";
     config.moduleSettings["quality"] = "high";
     config.projectModuleSettings["Networking.ServerAddress"] = "star://host:7777#key";
     config.projectModuleSettings["Mod.v2.On"] = "1";
@@ -16,6 +17,7 @@ TEST(config_round_trips_including_project_module_settings) {
     CHECK(loaded.name == "My Game");
     CHECK(loaded.renderScale == 0.75f);
     CHECK(loaded.defaultMap == "Maps/Start.starmap");
+    CHECK(loaded.gameVersion == "2.1.0-beta");
     CHECK(loaded.moduleSettings.size() == 1 && loaded.moduleSettings["quality"] == "high");
     CHECK(loaded.projectModuleSettings.size() == 2);
     CHECK(loaded.projectModuleSettings["Networking.ServerAddress"] == "star://host:7777#key");
