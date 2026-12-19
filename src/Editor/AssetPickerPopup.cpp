@@ -4,6 +4,7 @@
 #include <sstream>
 #include "Core/Project.h"
 #include "Core/ObjectKindRegistry.h"
+#include "Runtime/ActorClassCache.h"
 #include "Core/Widgets/WidgetOverlay.h"
 #include "Core/Widgets/SearchListElement.h"
 #include "UITheme.h"
@@ -56,6 +57,13 @@ void AssetPickerPopup::OpenWithExtras(Vector2 anchorPos, const std::string& ext,
             fs::path relative = fs::relative(entry.path(), contentRoot);
             displayNames.push_back(relative.stem().string());
             contentPaths.push_back(relative.generic_string());
+        }
+    }
+
+    if (std::find(accepted.begin(), accepted.end(), ".staractor") != accepted.end()) {
+        for (const std::string& path : ActorClassCache::Get().GetVirtualPaths()) {
+            displayNames.push_back(fs::path(path).stem().string());
+            contentPaths.push_back(path);
         }
     }
 
