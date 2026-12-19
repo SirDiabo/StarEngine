@@ -211,6 +211,28 @@ star_add_test(test_component_ids
         "${STAR_SRC}/Core/Profiler.cpp"
     LIBRARIES raylib)
 
+star_add_test(test_actor_class_cache
+    SOURCES
+        TestModuleStub.cpp
+        "${STAR_SRC}/Runtime/ActorClassCache.cpp"
+        "${STAR_SRC}/Runtime/ComponentIds.cpp"
+        "${STAR_SRC}/Runtime/ComponentTree.cpp"
+        "${STAR_SRC}/Runtime/ActorAsset.cpp"
+        "${STAR_SRC}/Runtime/ComponentRegistry.cpp"
+        "${STAR_SRC}/Runtime/Object.cpp"
+        "${STAR_SRC}/Core/ObjectRefRegistry.cpp"
+        "${STAR_SRC}/Core/ProgrammingInterfaceRegistry.cpp"
+        "${STAR_SRC}/Core/SectionFileIO.cpp"
+        "${STAR_SRC}/Core/CookedFile.cpp"
+        "${STAR_SRC}/Core/CookedEntry.cpp"
+        "${STAR_SRC}/Core/ContentPathResolver.cpp"
+        "${STAR_SRC}/Core/CookedText.cpp"
+        "${STAR_SRC}/Core/StarPak.cpp"
+        "${STAR_SRC}/Core/PackageCipher.cpp"
+        "${STAR_SRC}/Core/PackageCompression.cpp"
+        "${STAR_SRC}/Core/Profiler.cpp"
+    LIBRARIES raylib)
+
 star_add_test(test_save_keys)
 
 star_add_test(test_component_refs)
