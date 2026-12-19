@@ -382,7 +382,7 @@ void RegisterWidgetNodes() {
         node->inputs.push_back({"In", PinType::Exec, true, false});
         node->inputs.push_back({"Target", PinType::Object, true, false, 0, "", false, "WidgetObjectElement"});
         node->inputs.push_back({"Variable_Name", PinType::String, true, false, 0, ""});
-        node->inputs.push_back({"Value", PinType::String, true, false, 0, ""});
+        node->inputs.push_back({"Value", PinType::Wildcard, true, false, 0, ""});
         node->outputs.push_back({"Out", PinType::Exec, false, true});
     };
     setWidgetVariable.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
