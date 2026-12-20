@@ -34,6 +34,7 @@ struct NodeTemplate {
     std::string modePinName;
     std::vector<std::string> modeOptions;
     std::function<void(Stargraph&, Node&)> normalizePins;
+    bool normalizeWhileEditing = false;
     std::function<bool(const Node&)> dynamicInputsEnabled;
     std::function<void(Node*)> createPins;
     std::function<void(Node&, Stargraph&, ExecutionContext&)> execute;

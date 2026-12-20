@@ -2,7 +2,7 @@
 #include <string>
 #include <vector>
 
-enum class ExposedType { Bool, Int, Float, String, Vec3, Rotator };
+enum class ExposedType { Bool, Int, Float, String, Vec3, Rotator, Object };
 
 struct ExposedVariable {
     std::string name;
@@ -10,4 +10,5 @@ struct ExposedVariable {
     bool isArray = false;
     std::string defaultValue;
     std::vector<std::string> arrayDefaults;
+    std::string objectKind;
 };

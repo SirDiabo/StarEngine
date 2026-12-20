@@ -1,4 +1,5 @@
 #pragma once
+#include "Runtime/SpawnVariable.h"
 #include <atomic>
 #include <cstdint>
 #include <string>
@@ -31,6 +32,7 @@ struct ReplicatedActorSpawn {
     float posX = 0, posY = 0, posZ = 0;
     float rotX = 0, rotY = 0, rotZ = 0;
     float scaleX = 1, scaleY = 1, scaleZ = 1;
+    std::vector<SpawnVariable> variables;
 };
 
 class NetworkBackend {

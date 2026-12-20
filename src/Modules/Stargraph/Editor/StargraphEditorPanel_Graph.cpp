@@ -1080,6 +1080,19 @@ void StargraphEditorPanel::RenderWireInProgress() {
 }
 
 void StargraphEditorPanel::RenderGraph(Rectangle area) {
+    for (const Node& listed : ActiveGraph().GetNodes()) {
+        const NodeTemplate* nodeTemplate = NodeRegistry::Get().GetTemplate(listed.type);
+        if (!nodeTemplate || !nodeTemplate->normalizeWhileEditing || !nodeTemplate->normalizePins) continue;
+        Node* editable = ActiveGraph().FindNodeById(listed.id.empty() ? 0 : std::atoi(listed.id.c_str()));
+        if (!editable) continue;
+        std::string before;
+        for (const Pin& pin : editable->inputs) before += pin.name + "|";
+        ActiveGraph().NormalizeNodePins(*editable);
+        std::string after;
+        for (const Pin& pin : editable->inputs) after += pin.name + "|";
+        if (before != after) isDirty = true;
+    }
+
     if (graphThemeStamp.Outdated()) {
         delete pinEditChrome;
         pinEditChrome = nullptr;

@@ -148,6 +148,7 @@ struct Node {
     std::vector<Pin> inputs;
     std::vector<Pin> outputs;
     std::string componentClass;
+    std::string normalizeKey;
 
     ReplicationMode eventReplication = ReplicationMode::Local;
     bool eventReliable = false;

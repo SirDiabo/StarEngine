@@ -344,6 +344,8 @@ static PropertyRow MakeVariableValueRow(const std::string& id, const std::string
             return PropertyRows::Vec3Row(id, label, x, y, z,
                 [setText](float vx, float vy, float vz) { setText(ExposedValueText::FormatVec3(vx, vy, vz)); });
         }
+        case ExposedType::Object:
+            break;
     }
     return PropertyRows::ReadOnlyRow(id, label, value);
 }

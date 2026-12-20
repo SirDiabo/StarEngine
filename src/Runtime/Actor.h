@@ -2,6 +2,7 @@
 #include "Object.h"
 #include "ActorBehavior.h"
 #include "ActorSettings.h"
+#include "SpawnVariable.h"
 #include "Components/MeshComponent.h"
 #include "Components/CollisionComponent.h"
 #include "Components/AudioComponent.h"
@@ -115,6 +116,8 @@ public:
     bool IsRuntimeSpawned() const { return runtimeSpawned; }
     const std::string& GetSpawnClassRef() const { return spawnClassRef; }
     void MarkRuntimeSpawned(const std::string& classRef) { runtimeSpawned = true; spawnClassRef = classRef; }
+    const std::vector<SpawnVariable>& GetSpawnVariables() const { return spawnVariables; }
+    void SetSpawnVariables(std::vector<SpawnVariable> variables) { spawnVariables = std::move(variables); }
     void SetPersistentId(const std::string& id) { persistentId = id; }
     MeshComponent* GetMeshComponent() const { return FindComponentOfType<MeshComponent>(); }
     CollisionComponent* GetCollisionComponent() const { return FindComponentOfType<CollisionComponent>(); }
@@ -150,6 +153,7 @@ private:
     std::vector<Actor*> attachedActors;
     bool runtimeSpawned = false;
     std::string spawnClassRef;
+    std::vector<SpawnVariable> spawnVariables;
     std::vector<Component*> components;
     Component* rootComponent = nullptr;
     uint32_t netId = 0;

@@ -72,6 +72,7 @@ void RegisterStargraphInterface() {
                 case PinType::String: exposed.type = ExposedType::String; break;
                 case PinType::Vec3: exposed.type = ExposedType::Vec3; break;
                 case PinType::Rotator: exposed.type = ExposedType::Rotator; break;
+                case PinType::Object: exposed.type = ExposedType::Object; exposed.objectKind = var.objectKind; break;
                 default: continue;
             }
             exposed.name = var.name;

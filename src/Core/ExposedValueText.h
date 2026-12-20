@@ -44,6 +44,7 @@ inline std::string DefaultFor(ExposedType type) {
         case ExposedType::Int: return "0";
         case ExposedType::Float: return "0";
         case ExposedType::String: return "";
+        case ExposedType::Object: return "";
         case ExposedType::Vec3:
         case ExposedType::Rotator: return "0,0,0";
     }
