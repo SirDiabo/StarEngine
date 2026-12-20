@@ -100,7 +100,7 @@ private:
             Expect(Tok::RParen, "')'");
         }
         pendingAnnotations.push_back(ann);
-        if (!At(Tok::Newline) && !At(Tok::End)) Error("Unexpected text after annotation");
+        if (!At(Tok::Newline) && !At(Tok::End)) Error("Unexpected text after annotation: put the annotation on its own line, above the variable or event");
         while (!At(Tok::Newline) && !At(Tok::End)) Advance();
         Match(Tok::Newline);
     }

@@ -216,12 +216,18 @@ private:
                 Error(a.line, a.column, "Annotations are only supported on custom events");
                 continue;
             }
+            const bool known = a.name == "replicated" || a.name == "server_only" || a.name == "reliable";
+            if (!known) {
+                Error(a.line, a.column, "Unknown event annotation '@" + a.name + "'");
+                continue;
+            }
+            if (widgetMode) {
+                Error(a.line, a.column, "Widget events cannot be replicated");
+                continue;
+            }
             if (a.name == "replicated") e.replication = ReplicationMode::Replicated;
             else if (a.name == "server_only") e.replication = ReplicationMode::ServerOnly;
-            else if (a.name == "reliable") e.reliable = true;
-            if (widgetMode && (a.name == "replicated" || a.name == "server_only" || a.name == "reliable"))
-                Error(a.line, a.column, "Widget events cannot be replicated");
-            else Error(a.line, a.column, "Unknown event annotation '@" + a.name + "'");
+            else e.reliable = true;
         }
     }
 
