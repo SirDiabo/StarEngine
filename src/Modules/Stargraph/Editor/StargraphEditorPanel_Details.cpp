@@ -634,7 +634,7 @@ void StargraphEditorPanel::BuildGenericNodeRows(std::vector<PropertyRow>& rows, 
 
     for (const Pin& pin : node->inputs) {
         if (pin.type == PinType::Exec || pin.type == PinType::Array) continue;
-        if (pin.name == "Variable_Name" || pin.name == "Component_Name") continue;
+        if ((pin.name == "Variable_Name" && node->type != "Set_Widget_Variable") || pin.name == "Component_Name") continue;
         if (pin.fieldOnly) continue;
         std::string value = pin.defaultValue.c_str();
         bool isInterpNode = node->type == "Float_Interp_To" || node->type == "Int_Interp_To" ||

@@ -392,12 +392,18 @@ void RegisterWidgetNodes() {
             else if (p.name == "Variable_Name") variableName = p.defaultValue;
             else if (p.name == "Value") value = p.defaultValue;
         }
-        if (targetRef.empty() || variableName.empty()) return;
+        if (variableName.empty()) {
+            TraceLog(LOG_WARNING, "Set Widget Variable: no variable name was given");
+            return;
+        }
+        if (targetRef.empty()) return;
         WidgetObjectElement* target = ObjectPinRef::ResolveAs<WidgetObjectElement>(node, targetRef, "WidgetObjectElement", ctx);
         if (!target || !target->GetChildWidget()) return;
         WidgetBehavior* behavior = target->GetChildWidget()->GetBehavior();
         if (!behavior) return;
-        behavior->SetWidgetVariable(target->GetChildWidget(), variableName, value);
+        if (!behavior->SetWidgetVariable(target->GetChildWidget(), variableName, value)) {
+            TraceLog(LOG_WARNING, "Set Widget Variable: the widget has no variable called '%s'", variableName.c_str());
+        }
     };
     NodeRegistry::Get().RegisterNode(setWidgetVariable);
 

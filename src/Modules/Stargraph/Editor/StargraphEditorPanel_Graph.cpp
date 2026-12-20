@@ -160,6 +160,14 @@ static bool ArrayElementsCompatible(const Pin& a, const Pin& b) {
     return a.elementType == b.elementType;
 }
 
+namespace {
+
+bool HidesNamePin(const Node& node, const Pin& pin) {
+    return pin.name == "Variable_Name" && node.type != "Set_Widget_Variable";
+}
+
+}
+
 Color StargraphEditorPanel::GetNodeHeaderColor(const Node& node) const {
     const NodeTemplate* tmpl = NodeRegistry::Get().GetTemplate(node.type);
     if (tmpl && tmpl->isEvent) return {130, 20, 20, 255};
@@ -171,7 +179,7 @@ float StargraphEditorPanel::GetNodeHeight(const Node& node) const {
     if (IsPrimitiveNode(node)) return GetPrimitiveNodeHeight();
     size_t visibleInputs = 0;
     for (const Pin& pin : node.inputs) {
-        if (pin.name == "Variable_Name") continue;
+        if (HidesNamePin(node, pin)) continue;
         if (pin.name == "Component_Name") continue;
         if (ActiveGraph().IsPinHidden(node, pin)) continue;
         visibleInputs++;
@@ -183,7 +191,7 @@ float StargraphEditorPanel::GetNodeHeight(const Node& node) const {
     }
     size_t rows = std::max(visibleInputs, visibleOutputs);
     for (const Pin& pin : node.inputs) {
-        if (pin.name == "Variable_Name") continue;
+        if (HidesNamePin(node, pin)) continue;
         if (pin.name == "Component_Name") continue;
         if (ActiveGraph().IsPinHidden(node, pin)) continue;
         if (pin.type != PinType::Exec && pin.type != PinType::Array) {
@@ -212,7 +220,7 @@ float StargraphEditorPanel::GetNodeWidth(const Node& node) const {
 
     float maxInputLabelW = 0.0f;
     for (const Pin& pin : node.inputs) {
-        if (pin.name == "Variable_Name") continue;
+        if (HidesNamePin(node, pin)) continue;
         if (pin.name == "Component_Name") continue;
         if (pin.type == PinType::Exec) continue;
         if (ActiveGraph().IsPinHidden(node, pin)) continue;
@@ -268,7 +276,7 @@ Vector2 StargraphEditorPanel::GetPinPos(const Node& node, const Pin& pin) const 
     float scaledPinHeight = pinHeight * canvasState.zoom;
     float y = nodeY + headerHeight * canvasState.zoom + scaledPinHeight * 0.5f;
     for (const Pin& p : node.inputs) {
-        if (p.name == "Variable_Name") continue;
+        if (HidesNamePin(node, p)) continue;
         if (p.name == "Component_Name") continue;
         if (ActiveGraph().IsPinHidden(node, p)) continue;
         if (p.id == pin.id) return {nodeX + pinRadius * canvasState.zoom + 2, y};
@@ -1422,7 +1430,7 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
         float inputY = ny + scaledHeaderHeight + scaledPinHeight * 0.5f;
         for (size_t i = 0; i < node.inputs.size(); i++) {
             Pin& pin = node.inputs[i];
-            if (pin.name == "Variable_Name") continue;
+            if (HidesNamePin(node, pin)) continue;
             if (pin.name == "Component_Name") continue;
             if (ActiveGraph().IsPinHidden(node, pin)) continue;
             Vector2 pinPos = {nx + pinRadius * canvasState.zoom + 2, inputY};
@@ -1435,7 +1443,7 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
 
             if (!pin.fieldOnly) DrawPinShape(pinPos, scaledRadius, pinColor, linked, pin.type == PinType::Array);
 
-            if (pin.name == "Variable_Name") {
+            if (HidesNamePin(node, pin)) {
                 inputY += scaledPinHeight;
                 continue;
             }
