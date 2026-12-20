@@ -1,5 +1,6 @@
 #pragma once
 #include "WidgetElement.h"
+#include "Runtime/SpawnVariable.h"
 #include <string>
 #include <vector>
 
@@ -16,6 +17,7 @@ public:
     std::string widgetAssetPath;
 
     void SetWidgetAsset(const std::string& path);
+    void SetInitialVariables(std::vector<SpawnVariable> variables) { initialVariables = std::move(variables); }
     Widget* GetChildWidget() const { return childWidget; }
     std::vector<std::string> GetSlotNames() const;
     bool SetFillSlot(WidgetElement* fill, const std::string& slotName);
@@ -46,6 +48,7 @@ private:
     void CollectSlots(std::vector<SlotElement*>& out) const;
 
     Widget* childWidget = nullptr;
+    std::vector<SpawnVariable> initialVariables;
     std::vector<WidgetElement*> unplaced;
     mutable std::vector<WidgetElement*> authoredCache;
 };

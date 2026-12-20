@@ -25,6 +25,7 @@ public:
     void CollectSavableVariables(std::vector<SavableVariable>& out) override;
     void ApplySavedVariable(const SavableVariable& saved) override;
     void ApplyExposedVariable(const SavableVariable& value) override;
+    void ApplyExposedVariable(const SpawnVariable& value) override;
     void VisitReplicatedVariables(const ReplicatedVariableVisitor& visitor) override;
     bool FindReplicatedVariable(const std::string& name, ReplicationMode& outMode) override;
     void SetReplicatedVariable(const std::string& name, const std::string& value) override;

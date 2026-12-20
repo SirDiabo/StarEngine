@@ -9,7 +9,8 @@
 #include "Runtime/ActorClassCache.h"
 #include "Runtime/ActorAsset.h"
 #include "Runtime/QuickActors.h"
-#include "StargraphArray.h"
+#include "ExposedPins.h"
+#include <set>
 #include "Runtime/Networking/NetworkBackend.h"
 #include "Runtime/CollisionTrace.h"
 #include "StargraphBehavior.h"
@@ -73,27 +74,9 @@ void RegisterActorFloatProperty(const std::string& getType, const std::string& s
 
 namespace {
 
-bool IsSpawnFixedPin(const std::string& name) {
-    return name == "In" || name == "Class" || name == "Location" || name == "Rotation" || name == "Scale";
-}
-
-PinType PinTypeForExposed(ExposedType type) {
-    switch (type) {
-        case ExposedType::Bool: return PinType::Boolean;
-        case ExposedType::Int: return PinType::Integer;
-        case ExposedType::Float: return PinType::Float;
-        case ExposedType::String: return PinType::String;
-        case ExposedType::Vec3: return PinType::Vec3;
-        case ExposedType::Rotator: return PinType::Rotator;
-        case ExposedType::Object: return PinType::Object;
-    }
-    return PinType::String;
-}
-
-bool ExposedPinMatches(const Pin& pin, const ExposedVariable& exposed) {
-    const PinType element = PinTypeForExposed(exposed.type);
-    if (exposed.isArray) return pin.type == PinType::Array && pin.elementType == element && (element != PinType::Object || pin.objectKind == exposed.objectKind);
-    return pin.type == element && (element != PinType::Object || pin.objectKind == exposed.objectKind);
+const std::set<std::string>& SpawnFixedPins() {
+    static const std::set<std::string> pins = { "In", "Class", "Location", "Rotation", "Scale" };
+    return pins;
 }
 
 void NormalizeSpawnActorPins(Stargraph& graph, Node& node) {
@@ -108,36 +91,7 @@ void NormalizeSpawnActorPins(Stargraph& graph, Node& node) {
     if (!classPath.empty() && !QuickActors::IsKind(classPath)) {
         if (const ActorAssetData* data = ActorClassCache::Get().GetOrLoad(classPath)) exposed = ActorAsset::GetExposedVariables(*data);
     }
-
-    std::vector<const ExposedVariable*> wanted;
-    for (const ExposedVariable& variable : exposed) {
-        if (!variable.name.empty() && !IsSpawnFixedPin(variable.name)) wanted.push_back(&variable);
-    }
-
-    std::vector<std::string> stale;
-    for (const Pin& pin : node.inputs) {
-        if (IsSpawnFixedPin(pin.name)) continue;
-        const ExposedVariable* match = nullptr;
-        for (const ExposedVariable* candidate : wanted) {
-            if (candidate->name == pin.name) match = candidate;
-        }
-        if (!match || !ExposedPinMatches(pin, *match)) stale.push_back(pin.name);
-    }
-    for (const std::string& name : stale) graph.RemoveDynamicPin(node, false, name);
-
-    for (const ExposedVariable* variable : wanted) {
-        bool present = false;
-        for (const Pin& pin : node.inputs) {
-            if (pin.name == variable->name) present = true;
-        }
-        if (present) continue;
-        const PinType element = PinTypeForExposed(variable->type);
-        Pin* pin = graph.AddDynamicPin(node, false, variable->name, variable->isArray ? PinType::Array : element);
-        if (!pin) continue;
-        if (variable->isArray) pin->elementType = element;
-        if (element == PinType::Object) pin->objectKind = variable->objectKind;
-        pin->defaultValue = variable->isArray ? StarArray::Encode(variable->arrayDefaults) : variable->defaultValue;
-    }
+    ExposedPins::Sync(graph, node, exposed, SpawnFixedPins());
 }
 
 }
@@ -447,19 +401,7 @@ void RegisterActorNodes() {
             else if (p.name == "Scale") ReadVec3(p, instance.scaleX, instance.scaleY, instance.scaleZ);
         }
 
-        std::vector<SpawnVariable> variables;
-        for (const Pin& p : node.inputs) {
-            if (IsSpawnFixedPin(p.name)) continue;
-            SpawnVariable variable;
-            variable.name = p.name;
-            if (p.type == PinType::Array) {
-                variable.isArray = true;
-                variable.arrayValues = StarArray::Decode(p.defaultValue);
-            } else {
-                variable.value = p.defaultValue;
-            }
-            variables.push_back(std::move(variable));
-        }
+        std::vector<SpawnVariable> variables = ExposedPins::Collect(node, SpawnFixedPins());
 
         std::string spawnError;
         Actor* spawned = RuntimeSpawn::Spawn(classPath, {instance.posX, instance.posY, instance.posZ},

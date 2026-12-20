@@ -2,10 +2,13 @@
 #include <istream>
 #include <ostream>
 #include <string>
+#include <vector>
 
 class WidgetElement;
 class Widget;
 class IBehaviorContent;
+struct SpawnVariable;
+struct ExposedVariable;
 
 struct WidgetAssetData {
     std::string assetName;
@@ -25,5 +28,6 @@ namespace WidgetAsset {
     std::string SerializeWidgetAsset(const WidgetAssetData& data, bool includeBehavior = true);
     bool DeserializeWidgetAsset(const std::string& text, WidgetAssetData& outData, bool loadBehavior = true);
     Widget* InstantiateWidget(const std::string& path, bool withBehavior = true);
-    void AttachWidgetBehavior(Widget* widget, const std::string& path);
+    void AttachWidgetBehavior(Widget* widget, const std::string& path, const std::vector<SpawnVariable>* variables = nullptr);
+    std::vector<ExposedVariable> GetExposedVariables(const std::string& path);
 }

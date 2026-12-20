@@ -1,5 +1,8 @@
 #include "Nodes_Widgets.h"
 #include "NodeRegistry.h"
+#include "ExposedPins.h"
+#include "Core/Widgets/WidgetAsset.h"
+#include <set>
 #include "ObjectPinRef.h"
 #include "ObjectEvents.h"
 #include "ExecutionContext.h"
@@ -38,6 +41,27 @@ std::vector<std::pair<std::string, std::string>> ParseWidgetCallArgs(const std::
         start = end + 1;
     }
     return out;
+}
+
+namespace {
+
+const std::set<std::string>& AddWidgetFixedPins() {
+    static const std::set<std::string> pins = { "In", "Container", "Widget Asset", "Element_Name" };
+    return pins;
+}
+
+void NormalizeAddWidgetObjectPins(Stargraph& graph, Node& node) {
+    std::string assetPath;
+    for (const Pin& p : node.inputs) {
+        if (p.name == "Widget Asset") assetPath = p.defaultValue;
+    }
+    if (node.normalizeKey == assetPath) return;
+    node.normalizeKey = assetPath;
+    std::vector<ExposedVariable> exposed;
+    if (!assetPath.empty()) exposed = WidgetAsset::GetExposedVariables(assetPath);
+    ExposedPins::Sync(graph, node, exposed, AddWidgetFixedPins());
+}
+
 }
 
 void RegisterWidgetNodes() {
@@ -213,6 +237,8 @@ void RegisterWidgetNodes() {
     NodeRegistry::Get().RegisterNode(setWidget);
 
     NodeTemplate addWidgetObject;
+    addWidgetObject.normalizePins = NormalizeAddWidgetObjectPins;
+    addWidgetObject.normalizeWhileEditing = true;
     addWidgetObject.type = "Add_Widget_Object";
     addWidgetObject.category = "Widgets";
     addWidgetObject.moduleName = "Stargraph";
@@ -238,6 +264,7 @@ void RegisterWidgetNodes() {
         WidgetObjectElement* object = new WidgetObjectElement();
         if (!elementName.empty()) object->elementId = elementName;
         container->AddChild(object);
+        object->SetInitialVariables(ExposedPins::Collect(node, AddWidgetFixedPins()));
         object->SetWidgetAsset(assetPath);
         for (Pin& p : node.outputs) {
             if (p.name == "Element") p.defaultValue = ObjectPinRef::Encode(object->GetObjectKind(), object->GetObjectId());

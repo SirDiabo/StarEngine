@@ -6,6 +6,8 @@
 #include "Core/ContentPathResolver.h"
 #include "Core/CookedFile.h"
 #include "Core/ProgrammingInterfaceRegistry.h"
+#include "Core/ExposedVariable.h"
+#include "Runtime/SpawnVariable.h"
 #include "Runtime/WidgetBehavior.h"
 #include "raylib.h"
 #include <fstream>
@@ -85,14 +87,26 @@ bool ReadWidgetAsset(std::istream& in, WidgetAssetData& outData, bool loadBehavi
     return true;
 }
 
-void AttachWidgetBehavior(Widget* widget, const std::string& path) {
+void AttachWidgetBehavior(Widget* widget, const std::string& path, const std::vector<SpawnVariable>* variables) {
     if (!widget) return;
     const WidgetAssetData* cached = WidgetAssetCache::Get().GetOrLoad(path);
     if (!cached || cached->programmingInterface.empty() || !cached->behaviorContent) return;
     const ProgrammingInterfaceInfo* provider = ProgrammingInterfaceRegistry::Get().Find(cached->programmingInterface);
     if (provider && provider->createWidgetBehavior) {
-        widget->SetBehavior(provider->createWidgetBehavior(*cached->behaviorContent));
+        WidgetBehavior* behavior = provider->createWidgetBehavior(*cached->behaviorContent);
+        if (behavior && variables) {
+            for (const SpawnVariable& variable : *variables) behavior->ApplyExposedVariable(variable);
+        }
+        widget->SetBehavior(behavior);
     }
+}
+
+std::vector<ExposedVariable> GetExposedVariables(const std::string& path) {
+    const WidgetAssetData* cached = WidgetAssetCache::Get().GetOrLoad(path);
+    if (!cached || cached->programmingInterface.empty() || !cached->behaviorContent) return {};
+    const ProgrammingInterfaceInfo* provider = ProgrammingInterfaceRegistry::Get().Find(cached->programmingInterface);
+    if (!provider || !provider->listExposedVariables) return {};
+    return provider->listExposedVariables(*cached->behaviorContent, {});
 }
 
 Widget* InstantiateWidget(const std::string& path, bool withBehavior) {

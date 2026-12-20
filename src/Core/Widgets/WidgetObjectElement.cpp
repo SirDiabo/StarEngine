@@ -115,7 +115,7 @@ void WidgetObjectElement::Build() {
     }
 
     if (owningWidget) childWidget->owningComponent = owningWidget->owningComponent;
-    if (behaviorsEnabled) WidgetAsset::AttachWidgetBehavior(childWidget, widgetAssetPath);
+    if (behaviorsEnabled) WidgetAsset::AttachWidgetBehavior(childWidget, widgetAssetPath, &initialVariables);
 }
 
 bool WidgetObjectElement::PlaceFill(WidgetElement* fill) {
