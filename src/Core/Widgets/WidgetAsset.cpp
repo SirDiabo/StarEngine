@@ -101,6 +101,16 @@ void AttachWidgetBehavior(Widget* widget, const std::string& path, const std::ve
     }
 }
 
+ClassSignature GetSignature(const std::string& path) {
+    const WidgetAssetData* cached = WidgetAssetCache::Get().GetOrLoad(path);
+    if (!cached || cached->programmingInterface.empty() || !cached->behaviorContent) return {};
+    const ProgrammingInterfaceInfo* provider = ProgrammingInterfaceRegistry::Get().Find(cached->programmingInterface);
+    if (!provider || !provider->describeClass) return {};
+    ClassSignature signature = provider->describeClass(*cached->behaviorContent, {});
+    signature.interfaceName = cached->programmingInterface;
+    return signature;
+}
+
 std::vector<ExposedVariable> GetExposedVariables(const std::string& path) {
     const WidgetAssetData* cached = WidgetAssetCache::Get().GetOrLoad(path);
     if (!cached || cached->programmingInterface.empty() || !cached->behaviorContent) return {};

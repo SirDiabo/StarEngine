@@ -36,6 +36,69 @@ const char* const kDefaultWidgetSource =
 
 namespace {
 
+SigType ToSigType(const SType& type) {
+    SigType out;
+    Kind kind = type.kind;
+    if (kind == Kind::Array) {
+        out.isArray = true;
+        kind = type.elem;
+    }
+    switch (kind) {
+        case Kind::Void: out.kind = SigKind::Void; break;
+        case Kind::Bool: out.kind = SigKind::Bool; break;
+        case Kind::Int: out.kind = SigKind::Int; break;
+        case Kind::Float: out.kind = SigKind::Float; break;
+        case Kind::String: out.kind = SigKind::String; break;
+        case Kind::Vec3: out.kind = SigKind::Vec3; break;
+        case Kind::Rotator: out.kind = SigKind::Rotator; break;
+        case Kind::Actor: out.kind = SigKind::Object; out.objectKind = type.objectKind.empty() ? "Actor" : type.objectKind; break;
+        case Kind::Component: out.kind = SigKind::Object; out.objectKind = type.objectKind.empty() ? "Component" : type.objectKind; break;
+        case Kind::Element: out.kind = SigKind::Object; out.objectKind = type.objectKind.empty() ? "Element" : type.objectKind; break;
+        case Kind::Hit: out.kind = SigKind::Object; out.objectKind = "Hit"; break;
+        default: out.kind = SigKind::Object; break;
+    }
+    return out;
+}
+
+std::vector<SigParam> ToSigParams(const std::vector<ParamDef>& params) {
+    std::vector<SigParam> out;
+    for (const ParamDef& param : params) out.push_back({ param.name, ToSigType(param.type) });
+    return out;
+}
+
+ClassSignature DescribeProgram(const Program& program) {
+    ClassSignature signature;
+    for (const auto& def : program.vars) {
+        SigVariable variable;
+        variable.name = def->name;
+        variable.type = ToSigType(def->type);
+        variable.replication = def->replication;
+        variable.exposeOnSpawn = def->exposeOnSpawn;
+        signature.variables.push_back(std::move(variable));
+    }
+    for (const auto& def : program.funcs) {
+        SigFunction function;
+        function.name = def->name;
+        function.params = ToSigParams(def->params);
+        if (def->ret.kind != Kind::Void) function.returns.push_back({ "Result", ToSigType(def->ret) });
+        signature.functions.push_back(std::move(function));
+    }
+    for (const auto& def : program.events) {
+        if (def->kind != EventKind::Custom) continue;
+        SigEvent event;
+        event.name = def->name;
+        event.params = ToSigParams(def->params);
+        event.replication = def->replication;
+        event.reliable = def->reliable;
+        signature.events.push_back(std::move(event));
+    }
+    return signature;
+}
+
+}
+
+namespace {
+
 void SaveSource(std::ostream& out, const IBehaviorContent& base, const std::string& prefix) {
     const StarscriptContent& content = static_cast<const StarscriptContent&>(base);
     std::vector<std::string> lines;
@@ -91,6 +154,13 @@ void RegisterStarscriptInterface() {
         StarscriptContent& content = static_cast<StarscriptContent&>(base);
         if (!content.compiled) content.compiled = Compile(content.source, components);
         return new StarscriptBehavior(content.compiled);
+    };
+
+    info.describeClass = [](IBehaviorContent& base, const std::vector<ComponentDecl>& components) {
+        StarscriptContent& content = static_cast<StarscriptContent&>(base);
+        if (!content.compiled) content.compiled = Compile(content.source, components);
+        if (!content.compiled || !content.compiled->valid) return ClassSignature();
+        return DescribeProgram(*content.compiled);
     };
 
     info.listExposedVariables = [](IBehaviorContent& base, const std::vector<ComponentDecl>& components) {

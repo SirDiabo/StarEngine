@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/ClassSignature.h"
 #include <istream>
 #include <ostream>
 #include <string>
@@ -30,4 +31,5 @@ namespace WidgetAsset {
     Widget* InstantiateWidget(const std::string& path, bool withBehavior = true);
     void AttachWidgetBehavior(Widget* widget, const std::string& path, const std::vector<SpawnVariable>* variables = nullptr);
     std::vector<ExposedVariable> GetExposedVariables(const std::string& path);
+    ClassSignature GetSignature(const std::string& path);
 }

@@ -316,4 +316,18 @@ const std::vector<ExposedVariable>& GetExposedVariables(const ActorAssetData& da
     return data.exposedVariables;
 }
 
+const ClassSignature& GetSignature(const ActorAssetData& data) {
+    if (!data.signatureComputed) {
+        data.signatureComputed = true;
+        if (!data.programmingInterface.empty() && data.behaviorContent) {
+            const ProgrammingInterfaceInfo* provider = ProgrammingInterfaceRegistry::Get().Find(data.programmingInterface);
+            if (provider && provider->describeClass) {
+                data.signature = provider->describeClass(*data.behaviorContent, data.components);
+                data.signature.interfaceName = data.programmingInterface;
+            }
+        }
+    }
+    return data.signature;
+}
+
 }

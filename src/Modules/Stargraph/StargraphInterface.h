@@ -8,3 +8,4 @@ public:
 };
 
 void RegisterStargraphInterface();
+ClassSignature DescribeStargraphClass(const Stargraph& graph);

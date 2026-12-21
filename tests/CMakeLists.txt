@@ -286,6 +286,10 @@ star_add_test(test_module_settings
         "${STAR_SRC}/Core/ModuleSettings.cpp"
         "${STAR_SRC}/Core/LayoutSerializer.cpp")
 
+star_add_test(test_class_signature
+    SOURCES
+        "${STAR_SRC}/Core/ClassSignature.cpp")
+
 star_add_test(test_game_version
     SOURCES
         "${STAR_SRC}/Core/GameVersion.cpp")

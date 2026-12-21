@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/ClassSignature.h"
 #include "ActorSettings.h"
 #include "ComponentDecl.h"
 #include "Core/ExposedVariable.h"
@@ -20,6 +21,8 @@ struct ActorAssetData {
     IBehaviorContent* behaviorContent = nullptr;
     mutable bool exposedComputed = false;
     mutable std::vector<ExposedVariable> exposedVariables;
+    mutable bool signatureComputed = false;
+    mutable ClassSignature signature;
 
     ActorAssetData() = default;
     ActorAssetData(const ActorAssetData&) = delete;
@@ -57,5 +60,6 @@ void ReadComponents(const std::vector<SectionFileIO::ParsedSection>& sections, s
 
 ActorBehavior* CreateBehavior(const ActorAssetData& data);
 const std::vector<ExposedVariable>& GetExposedVariables(const ActorAssetData& data);
+const ClassSignature& GetSignature(const ActorAssetData& data);
 
 }
