@@ -5,6 +5,12 @@
 #include <unordered_map>
 #include <vector>
 
+struct ActorClassChain {
+    std::vector<const ActorAssetData*> levels;
+    std::vector<std::string> paths;
+    std::string error;
+};
+
 class ActorClassCache {
 public:
     static ActorClassCache& Get();
@@ -18,7 +24,19 @@ public:
     bool IsVirtual(const std::string& assetPath) const;
     std::vector<std::string> GetVirtualPaths() const;
 
+    static bool IsClassPath(const std::string& parentClass);
+    ActorClassChain ResolveChain(const std::string& classPath);
+    const ClassSignature& GetSignature(const std::string& classPath, std::vector<std::string>* errors = nullptr);
+    bool IsSameOrDerived(const std::string& candidatePath, const std::string& basePath);
+
 private:
+    void RegisterKindFor(const std::string& assetPath, const ActorAssetData& data);
+
     std::unordered_map<std::string, std::unique_ptr<ActorAssetData>> cache;
     std::unordered_map<std::string, std::unique_ptr<ActorAssetData>> virtualClasses;
+    struct CachedSignature {
+        ClassSignature signature;
+        std::vector<std::string> errors;
+    };
+    std::unordered_map<std::string, CachedSignature> signatures;
 };

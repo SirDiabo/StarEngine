@@ -18,6 +18,23 @@ static Stargraph* ResolveVariableGraph(Node& node, Stargraph& graph, ExecutionCo
     return &graph;
 }
 
+static bool BehaviorVariable(Node& node, ExecutionContext& ctx, const std::string* setValue, std::string* getValue, void*) {
+    std::string varName;
+    Actor* actor = ctx.actor;
+    for (const Pin& p : node.inputs) {
+        if (p.name == "Variable_Name") varName = p.defaultValue;
+        if (p.name == "Target" && !p.defaultValue.empty()) actor = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
+    }
+    if (!actor || varName.empty() || !actor->GetBehavior()) return false;
+    ActorBehavior* behavior = actor->GetBehavior();
+    if (setValue) {
+        ReplicationMode mode;
+        if (behavior->FindReplicatedVariable(varName, mode) && mode == ReplicationMode::ServerOnly && !NetworkBackendRegistry::Get().HasAuthority()) return false;
+        return behavior->SetActorVariable(varName, *setValue);
+    }
+    return getValue && behavior->GetActorVariable(varName, *getValue);
+}
+
 Variable* ResolveVariableForNode(Node& node, Stargraph& graph, ExecutionContext& ctx) {
     std::string varName;
     for (const Pin& p : node.inputs) {
@@ -44,10 +61,11 @@ void RegisterVariableNodes() {
     };
     getVar.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
         Variable* v = ResolveVariableForNode(node, graph, ctx);
-        if (v) {
-            for (Pin& p : node.outputs) {
-                if (p.name == "Value") { p.defaultValue = v->value; break; }
-            }
+        std::string value;
+        if (v) value = v->value;
+        else if (!BehaviorVariable(node, ctx, nullptr, &value, nullptr)) return;
+        for (Pin& p : node.outputs) {
+            if (p.name == "Value") { p.defaultValue = value; break; }
         }
     };
     NodeRegistry::Get().RegisterNode(getVar);
@@ -72,7 +90,9 @@ void RegisterVariableNodes() {
         if (v) {
             if (v->replication == ReplicationMode::ServerOnly && !NetworkBackendRegistry::Get().HasAuthority()) return;
             v->value = value;
+            return;
         }
+        BehaviorVariable(node, ctx, &value, nullptr, nullptr);
     };
     NodeRegistry::Get().RegisterNode(setVar);
 }

@@ -25,6 +25,14 @@ public:
     void SetReplicatedVariable(const std::string& name, const std::string& value) override;
     bool FindEventReplication(const std::string& eventName, ReplicationMode& outMode) override;
 
+    bool DefinesEvent(const std::string& eventName) const override;
+    bool CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) override;
+    bool GetActorVariable(const std::string& name, std::string& value) override;
+    bool SetActorVariable(const std::string& name, const std::string& value) override;
+    void SetChain(BehaviorChain* newChain, int level) override { chain = newChain; chainLevel = level; }
+    BehaviorChain* GetChain() const { return chain; }
+    int GetChainLevel() const { return chainLevel; }
+
     Instance& GetInstance() { return instance; }
 
 private:
@@ -33,6 +41,8 @@ private:
     std::shared_ptr<Program> program;
     Instance instance;
     bool reportedCompileErrors = false;
+    BehaviorChain* chain = nullptr;
+    int chainLevel = 0;
 };
 
 }

@@ -23,6 +23,7 @@ class DetailsPanel;
 class IBehaviorContent {
 public:
     virtual ~IBehaviorContent() = default;
+    virtual void SetParentClass(const std::string& parentClass) {}
 };
 
 struct ProgrammingInterfaceContext {

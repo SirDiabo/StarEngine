@@ -1,4 +1,7 @@
 #include "WorldSpawner.h"
+#include "ChainedBehavior.h"
+#include <memory>
+#include <unordered_set>
 #include "World.h"
 #include "Actor.h"
 #include "Components/SceneComponent.h"
@@ -65,9 +68,30 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
 
     if (!inst.classAssetPath.empty()) {
         actor->SetActorClass(inst.classAssetPath);
-        if (const ActorAssetData* classData = ActorClassCache::Get().GetOrLoad(inst.classAssetPath)) {
+        const ActorClassChain chain = ActorClassCache::Get().ResolveChain(inst.classAssetPath);
+        if (!chain.error.empty()) TraceLog(LOG_WARNING, "WorldSpawner: %s", chain.error.c_str());
+        if (!chain.levels.empty()) {
+            const ActorAssetData* classData = chain.levels.back();
             actor->ApplySettings(classData->settings);
-            if (ActorBehavior* behavior = ActorAsset::CreateBehavior(*classData)) {
+
+            std::vector<std::unique_ptr<ActorBehavior>> built;
+            for (size_t level = 0; level < chain.levels.size(); level++) {
+                if (ActorBehavior* levelBehavior = ActorAsset::CreateBehavior(*chain.levels[level])) {
+                    built.emplace_back(levelBehavior);
+                } else if (!chain.levels[level]->programmingInterface.empty()) {
+                    TraceLog(LOG_WARNING, "WorldSpawner: programming interface \"%s\" is unavailable for \"%s\"; the actor has no logic from that class",
+                             chain.levels[level]->programmingInterface.c_str(), chain.paths[level].c_str());
+                }
+            }
+            ActorBehavior* behavior = nullptr;
+            if (built.size() == 1) {
+                behavior = built.front().release();
+            } else if (!built.empty()) {
+                ChainedBehavior* composite = new ChainedBehavior();
+                for (auto& level : built) composite->AddLevel(std::move(level));
+                behavior = composite;
+            }
+            if (behavior) {
                 for (const VariableOverride& variable : inst.variableOverrides) {
                     SavableVariable value;
                     value.name = variable.name;
@@ -77,12 +101,21 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
                     behavior->ApplyExposedVariable(value);
                 }
                 actor->SetBehavior(behavior);
-            } else if (!classData->programmingInterface.empty()) {
-                TraceLog(LOG_WARNING, "WorldSpawner: programming interface \"%s\" is unavailable for \"%s\"; actor spawned without logic",
-                         classData->programmingInterface.c_str(), inst.classAssetPath.c_str());
             }
 
-            AttachComponents(actor, ActorOverrides::ResolveAll(classData->components, inst));
+            std::vector<ComponentDecl> merged;
+            std::unordered_set<std::string> seenIds;
+            for (size_t level = 0; level < chain.levels.size(); level++) {
+                for (const ComponentDecl& decl : chain.levels[level]->components) {
+                    if (!decl.id.empty() && !seenIds.insert(decl.id).second) {
+                        TraceLog(LOG_WARNING, "WorldSpawner: '%s' redeclares the component '%s' of a parent class, it is skipped",
+                                 chain.paths[level].c_str(), decl.name.c_str());
+                        continue;
+                    }
+                    merged.push_back(decl);
+                }
+            }
+            AttachComponents(actor, ActorOverrides::ResolveAll(merged, inst));
         }
     } else {
         if (!inst.actorKind.empty()) actor->SetActorClass(inst.actorKind);

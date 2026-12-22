@@ -51,6 +51,43 @@ void StarscriptBehavior::OnComponentEvent(Actor* owner, Component* component, co
     instance.RunComponentEvent(component, eventName, params);
 }
 
+bool StarscriptBehavior::DefinesEvent(const std::string& eventName) const {
+    if (!program || !program->valid) return false;
+    EventKind wanted = EventKind::Custom;
+    bool lifecycle = true;
+    if (eventName == "BeginPlay") wanted = EventKind::BeginPlay;
+    else if (eventName == "Tick") wanted = EventKind::Tick;
+    else if (eventName == "EndPlay") wanted = EventKind::EndPlay;
+    else if (eventName == "Destroyed") wanted = EventKind::Destroyed;
+    else lifecycle = false;
+    for (const auto& def : program->events) {
+        if (lifecycle ? def->kind == wanted : (def->kind == EventKind::Custom && def->name == eventName)) return true;
+    }
+    return false;
+}
+
+bool StarscriptBehavior::CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) {
+    if (!program || !program->valid) return false;
+    instance.SetOwner(owner);
+    return instance.CallFunctionByName(name, args, result);
+}
+
+bool StarscriptBehavior::GetActorVariable(const std::string& name, std::string& value) {
+    if (!program || !program->valid) return false;
+    int index = instance.FindVariable(name);
+    if (index < 0 || (size_t)index >= instance.GlobalCount()) return false;
+    value = Serialize(instance.GlobalAt(index));
+    return true;
+}
+
+bool StarscriptBehavior::SetActorVariable(const std::string& name, const std::string& value) {
+    if (!program || !program->valid) return false;
+    int index = instance.FindVariable(name);
+    if (index < 0 || (size_t)index >= instance.GlobalCount()) return false;
+    instance.GlobalAt(index) = Deserialize(program->vars[(size_t)index]->type, value);
+    return true;
+}
+
 void StarscriptBehavior::CollectSavableVariables(std::vector<SavableVariable>& out) {
     if (!program || !program->valid) return;
     for (size_t n = 0; n < program->vars.size(); n++) {

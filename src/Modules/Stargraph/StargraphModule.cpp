@@ -20,6 +20,7 @@
 #include "Nodes_Actor.h"
 #include "Nodes_Components.h"
 #include "Nodes_Variables.h"
+#include "Nodes_Inheritance.h"
 #include "Nodes_Save.h"
 #include "Nodes_Utility.h"
 #include "Nodes_OS.h"
@@ -51,6 +52,7 @@ bool StargraphModule::Initialize() {
     RegisterComponentNodes();
     RegisterAttachmentNodes();
     RegisterVariableNodes();
+    RegisterInheritanceNodes();
     RegisterSaveNodes();
     RegisterUtilityNodes();
     RegisterOSNodes();

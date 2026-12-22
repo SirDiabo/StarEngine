@@ -26,6 +26,13 @@ public:
     void ApplySavedVariable(const SavableVariable& saved) override;
     void ApplyExposedVariable(const SavableVariable& value) override;
     void ApplyExposedVariable(const SpawnVariable& value) override;
+    bool DefinesEvent(const std::string& eventName) const override;
+    bool CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) override;
+    bool GetActorVariable(const std::string& name, std::string& value) override;
+    bool SetActorVariable(const std::string& name, const std::string& value) override;
+    void SetChain(BehaviorChain* newChain, int level) override { chain = newChain; chainLevel = level; }
+    BehaviorChain* GetChain() const { return chain; }
+    int GetChainLevel() const { return chainLevel; }
     void VisitReplicatedVariables(const ReplicatedVariableVisitor& visitor) override;
     bool FindReplicatedVariable(const std::string& name, ReplicationMode& outMode) override;
     void SetReplicatedVariable(const std::string& name, const std::string& value) override;
@@ -39,5 +46,7 @@ public:
     Stargraph& GetGraph() { return graph; }
 
 private:
+    BehaviorChain* chain = nullptr;
+    int chainLevel = 0;
     Stargraph graph;
 };

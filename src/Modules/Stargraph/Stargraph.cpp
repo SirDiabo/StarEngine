@@ -1,4 +1,5 @@
 #include "Stargraph.h"
+#include "Runtime/ActorClassCache.h"
 #include "Runtime/ComponentIds.h"
 #include "ComponentRefs.h"
 #include "StargraphArray.h"
@@ -758,7 +759,8 @@ Node* Stargraph::FindNodeById(int id) {
 }
 
 static void RegisterActorKindIfAsset(const std::string& kind) {
-    if (kind.find('.') != std::string::npos) ObjectKindRegistry::Get().RegisterKind(kind, "Actor");
+    if (kind.find('.') == std::string::npos) return;
+    if (ActorClassCache::Get().ResolveChain(kind).levels.empty()) ObjectKindRegistry::Get().RegisterKind(kind, "Actor");
 }
 
 Node* Stargraph::FindCustomEventByName(const std::string& eventName) {

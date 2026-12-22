@@ -1,4 +1,5 @@
 #pragma once
+#include "BehaviorChain.h"
 #include "ReplicationMode.h"
 #include <functional>
 #include <string>
@@ -42,4 +43,9 @@ public:
     virtual bool FindReplicatedVariable(const std::string& name, ReplicationMode& outMode) { return false; }
     virtual void SetReplicatedVariable(const std::string& name, const std::string& value) {}
     virtual bool FindEventReplication(const std::string& eventName, ReplicationMode& outMode) { return false; }
+    virtual bool DefinesEvent(const std::string& eventName) const { return true; }
+    virtual bool CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) { return false; }
+    virtual bool GetActorVariable(const std::string& name, std::string& value) { return false; }
+    virtual bool SetActorVariable(const std::string& name, const std::string& value) { return false; }
+    virtual void SetChain(BehaviorChain* chain, int level) {}
 };

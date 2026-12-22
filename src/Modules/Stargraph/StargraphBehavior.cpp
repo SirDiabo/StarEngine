@@ -146,6 +146,54 @@ void StargraphBehavior::ApplySavedVariable(const SavableVariable& saved) {
     else if (!saved.isArray && !var->isArray) var->value = saved.value;
 }
 
+bool StargraphBehavior::DefinesEvent(const std::string& eventName) const {
+    const char* lifecycle = nullptr;
+    if (eventName == "BeginPlay") lifecycle = "Event_BeginPlay";
+    else if (eventName == "Tick") lifecycle = "Event_Tick";
+    else if (eventName == "EndPlay") lifecycle = "Event_EndPlay";
+    else if (eventName == "Destroyed") lifecycle = "Event_Destroyed";
+    for (const Node& node : graph.GetNodes()) {
+        if (lifecycle) {
+            if (node.type == lifecycle) return true;
+        } else if (node.type == "Custom_Event" && node.title == eventName) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool StargraphBehavior::CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) {
+    static int depth = 0;
+    if (depth >= 64) return false;
+    struct DepthScope { DepthScope() { depth++; } ~DepthScope() { depth--; } } scope;
+    FunctionDef* function = graph.FindFunction(name);
+    if (!function) return false;
+    Node* entry = function->graph.FindNodeByType("Function_Entry");
+    if (!entry) return false;
+    ExecutionContext ctx;
+    ctx.actor = owner;
+    ctx.deltaTime = 0.0f;
+    ctx.rootGraph = &graph;
+    std::vector<std::pair<std::string, std::string>> results;
+    if (!GraphExecutor::RunFunction(graph, name, ctx, MapPositionalParams(args, entry->outputs), results)) return false;
+    result = results.empty() ? std::string() : results[0].second;
+    return true;
+}
+
+bool StargraphBehavior::GetActorVariable(const std::string& name, std::string& value) {
+    const Variable* variable = graph.FindVariable(name);
+    if (!variable) return false;
+    value = variable->value;
+    return true;
+}
+
+bool StargraphBehavior::SetActorVariable(const std::string& name, const std::string& newValue) {
+    Variable* variable = graph.FindVariable(name);
+    if (!variable) return false;
+    variable->value = newValue;
+    return true;
+}
+
 void StargraphBehavior::ApplyExposedVariable(const SpawnVariable& value) {
     Variable* var = graph.FindVariable(value.name);
     if (!var || !var->exposeOnSpawn) return;

@@ -276,6 +276,7 @@ bool Read(std::istream& in, ActorAssetData& outData, bool loadBehavior) {
         const ProgrammingInterfaceInfo* provider = ProgrammingInterfaceRegistry::Get().Find(header.programmingInterface);
         if (provider && provider->loadActorContent) {
             outData.behaviorContent = provider->loadActorContent(sections, header.isLegacy ? std::string() : std::string(ContentPrefix));
+            if (outData.behaviorContent) outData.behaviorContent->SetParentClass(outData.parentClass);
         }
     }
     return true;
