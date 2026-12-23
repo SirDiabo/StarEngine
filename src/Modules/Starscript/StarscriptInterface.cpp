@@ -22,7 +22,10 @@ const char* const kDefaultSource =
     "# New Starscript actor\n"
     "\n"
     "event BeginPlay():\n"
-    "    print(\"Hello from Starscript\")\n";
+    "    pass\n"
+    "\n"
+    "event Tick():\n"
+    "    pass\n";
 
 const char* const kDefaultWidgetSource =
     "# New Starscript widget\n"

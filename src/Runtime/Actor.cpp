@@ -14,7 +14,7 @@
 
 void Actor::SetActorClass(const std::string& newClass) {
     actorClass = newClass;
-    if (!newClass.empty()) ObjectKindRegistry::Get().RegisterKind(newClass, "Actor");
+    if (!newClass.empty()) ObjectKindRegistry::Get().RegisterKindIfUnknown(newClass, "Actor");
 }
 
 static std::unordered_map<uint32_t, Actor*>& NetIdRegistry() {

@@ -101,6 +101,30 @@ ClassSignature DescribeStargraphClass(const Stargraph& graph) {
     return signature;
 }
 
+static void AddDefaultEvents(Stargraph& graph, bool callParent) {
+    float y = 0.0f;
+    for (const char* eventName : { "BeginPlay", "Tick" }) {
+        Node* event = graph.CreateNode(std::string("Event_") + eventName);
+        if (!event || event->outputs.empty()) continue;
+        event->posX = 0.0f;
+        event->posY = y;
+        y += 200.0f;
+        if (!callParent) continue;
+        const int from = event->outputs[0].id;
+        const float callY = event->posY;
+        Node* call = graph.CreateNode("Call_Parent_Event");
+        if (!call || call->inputs.size() < 2) continue;
+        call->posX = 320.0f;
+        call->posY = callY;
+        call->inputs[1].defaultValue = std::string(eventName);
+        Link link;
+        link.outputPinId = from;
+        link.inputPinId = call->inputs[0].id;
+        link.id = std::string("parent_call_") + eventName;
+        graph.AddLink(link);
+    }
+}
+
 void RegisterStargraphInterface() {
     ProgrammingInterfaceInfo info;
     info.name = "Stargraph";
@@ -131,6 +155,7 @@ void RegisterStargraphInterface() {
     info.createActorContent = []() -> IBehaviorContent* {
         auto* content = new StargraphBehaviorContent();
         content->graph.parentClass = "Actor";
+        AddDefaultEvents(content->graph, false);
         return content;
     };
 
@@ -138,25 +163,7 @@ void RegisterStargraphInterface() {
         auto* content = new StargraphBehaviorContent();
         Stargraph& graph = content->graph;
         graph.parentClass = "Actor";
-        float y = 0.0f;
-        for (const char* eventName : { "BeginPlay", "Tick" }) {
-            Node* event = graph.CreateNode(std::string("Event_") + eventName);
-            if (!event || event->outputs.empty()) continue;
-            event->posX = 0.0f;
-            event->posY = y;
-            const int from = event->outputs[0].id;
-            Node* call = graph.CreateNode("Call_Parent_Event");
-            if (!call || call->inputs.size() < 2) continue;
-            call->posX = 320.0f;
-            call->posY = y;
-            call->inputs[1].defaultValue = std::string(eventName);
-            Link link;
-            link.outputPinId = from;
-            link.inputPinId = call->inputs[0].id;
-            link.id = std::string("parent_call_") + eventName;
-            graph.AddLink(link);
-            y += 200.0f;
-        }
+        AddDefaultEvents(graph, true);
         return content;
     };
 

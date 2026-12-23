@@ -1,3 +1,4 @@
+#include "Runtime/ActorClassCache.h"
 #include "Core/KeyLayout.h"
 #include "StargraphEditorPanel.h"
 #include "Modules/Stargraph/NodeRegistry.h"
@@ -72,6 +73,44 @@ static std::string NodeMenuDisplayLabel(const std::string& rawType) {
     }
     for (char& c : display) if (c == '_') c = ' ';
     return display;
+}
+
+static std::vector<ComponentDecl> InheritedComponentsOf(const std::string& parentClass) {
+    std::vector<ComponentDecl> out;
+    if (!ActorClassCache::IsClassPath(parentClass)) return out;
+    for (const ActorAssetData* level : ActorClassCache::Get().ResolveChain(parentClass).levels)
+        out.insert(out.end(), level->components.begin(), level->components.end());
+    return out;
+}
+
+static ClassSignature InheritedSignatureOf(const std::string& parentClass) {
+    if (!ActorClassCache::IsClassPath(parentClass)) return ClassSignature();
+    return ActorClassCache::Get().GetSignature(parentClass);
+}
+
+static PinType PinTypeOf(const SigType& type) {
+    switch (type.kind) {
+        case SigKind::Bool: return PinType::Boolean;
+        case SigKind::Int: return PinType::Integer;
+        case SigKind::Float: return PinType::Float;
+        case SigKind::String: return PinType::String;
+        case SigKind::Vec3: return PinType::Vec3;
+        case SigKind::Rotator: return PinType::Rotator;
+        case SigKind::Object: return PinType::Object;
+        default: return PinType::None;
+    }
+}
+
+static void AddSignaturePins(Stargraph& graph, Node& node, bool isOutput, const std::vector<SigParam>& params) {
+    int index = 0;
+    for (const SigParam& param : params) {
+        const std::string name = param.name.empty() ? "Return Value " + std::to_string(++index) : param.name;
+        const PinType type = PinTypeOf(param.type);
+        if (type == PinType::None || param.type.isArray) continue;
+        graph.AddDynamicPin(node, isOutput, name, type);
+        for (Pin& p : isOutput ? node.outputs : node.inputs)
+            if (p.name == name) p.objectKind = param.type.objectKind;
+    }
 }
 
 static bool IsActorClassSourceNode(const std::string& nodeType) {
@@ -1622,7 +1661,10 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
                         std::string pickedClass;
                         if (actorClassPicker.Render(pickedClass)) {
                             pin.defaultValue = pickedClass;
-                            if (!pickedClass.empty()) ObjectKindRegistry::Get().RegisterKind(pickedClass, "Actor");
+                            if (!pickedClass.empty()) {
+                                ActorClassCache::Get().GetOrLoad(pickedClass);
+                                ObjectKindRegistry::Get().RegisterKindIfUnknown(pickedClass, "Actor");
+                            }
                             isDirty = true;
                             actorClassPickerPinId = 0;
                         }
@@ -2192,6 +2234,13 @@ void StargraphEditorPanel::SpawnNodeFromMenu(const std::string& nodeTypeIdIn, co
                 targetEvent = const_cast<Stargraph*>(ext)->FindCustomEventByName(eventName);
             }
         }
+        if (!targetEvent && sourceKind.empty()) {
+            const ClassSignature inherited = InheritedSignatureOf(graph.parentClass);
+            if (const SigEvent* ev = inherited.FindEvent(eventName)) {
+                AddSignaturePins(ActiveGraph(), *node, false, ev->params);
+                node->title = "Event " + eventName;
+            }
+        }
         if (targetEvent) {
             std::vector<std::string> keep = {"Target", "Event Name"};
             for (const Pin& srcPin : targetEvent->outputs) {
@@ -2217,6 +2266,14 @@ void StargraphEditorPanel::SpawnNodeFromMenu(const std::string& nodeTypeIdIn, co
             }
         }
         graph.RefreshCallFunctionPins(*node, ActiveGraph());
+        if (!graph.FindFunction(functionName)) {
+            const ClassSignature inherited = InheritedSignatureOf(graph.parentClass);
+            if (const SigFunction* fn = inherited.FindFunction(functionName)) {
+                AddSignaturePins(ActiveGraph(), *node, false, fn->params);
+                AddSignaturePins(ActiveGraph(), *node, true, fn->returns);
+                node->title = "Function " + functionName;
+            }
+        }
     }
     if (!externalVarName.empty()) {
         for (Pin& p : node->inputs) {
@@ -2233,6 +2290,16 @@ void StargraphEditorPanel::SpawnNodeFromMenu(const std::string& nodeTypeIdIn, co
                 break;
             }
         }
+        if (sourceKind.empty()) {
+            const ClassSignature inherited = InheritedSignatureOf(graph.parentClass);
+            if (const SigVariable* v = inherited.FindVariable(externalVarName)) {
+                Variable typed;
+                typed.type = PinTypeOf(v->type);
+                typed.objectKind = v->type.objectKind;
+                for (Pin& p : isExternalSet ? node->inputs : node->outputs)
+                    if (p.name == "Value") { ApplyVariableToPin(p, typed); break; }
+            }
+        }
         node->title = (isExternalSet ? "Set: " : "Get: ") + externalVarName;
     }
     if (!externalCompName.empty()) {
@@ -2245,6 +2312,10 @@ void StargraphEditorPanel::SpawnNodeFromMenu(const std::string& nodeTypeIdIn, co
                 node->componentClass = comp.componentType;
                 break;
             }
+        }
+        if (sourceKind.empty()) {
+            for (const ComponentDecl& comp : InheritedComponentsOf(graph.parentClass))
+                if (comp.name == externalCompName) node->componentClass = comp.componentType;
         }
         if (node->componentClass.empty()) {
             for (const BasicActorDef& def : GetBasicActorDefs()) {
@@ -2353,7 +2424,9 @@ void StargraphEditorPanel::RenderNodeContextMenu() {
         if (t.type == "Get_Parent_Actor_From_Widget" && !listWidgetElements) continue;
         if (!t.boundComponentType.empty()) {
             bool graphHasComponent = false;
-            for (const ComponentDecl& comp : graph.GetComponents()) {
+            std::vector<ComponentDecl> usable = InheritedComponentsOf(graph.parentClass);
+            usable.insert(usable.end(), graph.GetComponents().begin(), graph.GetComponents().end());
+            for (const ComponentDecl& comp : usable) {
                 if (comp.componentType == t.boundComponentType) { graphHasComponent = true; break; }
             }
             if (!graphHasComponent) continue;
@@ -2424,6 +2497,25 @@ void StargraphEditorPanel::RenderNodeContextMenu() {
         entries.push_back({"Functions", "Call_Function:" + fn.name});
     }
 
+    if (sourceKind.empty() || filterCompatibleWithPin == -1) {
+        auto offer = [&](const char* category, const std::string& id) {
+            std::string label = NodeMenuDisplayLabel(id);
+            for (char& c : label) c = (char)tolower(c);
+            if (!searchLower.empty() && label.find(searchLower) == std::string::npos) return;
+            for (const auto& e : entries) if (e.second == id) return;
+            entries.push_back({category, id});
+        };
+        const ClassSignature inherited = InheritedSignatureOf(graph.parentClass);
+        for (const SigVariable& v : inherited.variables) {
+            if (v.type.isArray || PinTypeOf(v.type) == PinType::None || graph.FindVariable(v.name)) continue;
+            offer("Variables", "Get_External_Var:" + v.name);
+            offer("Variables", "Set_External_Var:" + v.name);
+        }
+        for (const SigFunction& fn : inherited.functions) offer("Functions", "Call_Function:" + fn.name);
+        for (const SigEvent& ev : inherited.events) offer("Events", "Call_Custom_Event:" + ev.name);
+        for (const ComponentDecl& comp : InheritedComponentsOf(graph.parentClass)) offer("Components", "Get_External_Component:" + comp.name);
+    }
+
     if (openFunctionIndex >= 0) {
         const NodeTemplate* tmpl = NodeRegistry::Get().GetTemplate("Return");
         if (tmpl) {
@@ -2435,7 +2527,9 @@ void StargraphEditorPanel::RenderNodeContextMenu() {
         }
     }
 
-    for (const ComponentDecl& comp : graph.GetComponents()) {
+    std::vector<ComponentDecl> inputSources = InheritedComponentsOf(graph.parentClass);
+    inputSources.insert(inputSources.end(), graph.GetComponents().begin(), graph.GetComponents().end());
+    for (const ComponentDecl& comp : inputSources) {
         if (comp.componentType != "InputComponent") continue;
         auto mappingIt = comp.arrayFields.find("InputMapping");
         if (mappingIt == comp.arrayFields.end()) continue;

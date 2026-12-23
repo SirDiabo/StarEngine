@@ -82,6 +82,10 @@ std::string ObjectKindRegistry::GetParentKind(const std::string& kind) const {
     return it != parents.end() ? it->second : std::string();
 }
 
+void ObjectKindRegistry::RegisterKindIfUnknown(const std::string& kind, const std::string& parentKind) {
+    parents.emplace(kind, parentKind);
+}
+
 bool ObjectKindRegistry::IsCompatible(const std::string& candidateKind, const std::string& requiredKind) const {
     if (candidateKind.empty() || requiredKind.empty() || candidateKind == requiredKind) return true;
 
