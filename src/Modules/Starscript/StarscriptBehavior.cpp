@@ -82,6 +82,10 @@ void StarscriptBehavior::OnTickEvent(Actor* owner, float deltaTime) {
     instance.RunTickEvent(deltaTime);
 }
 
+bool StarscriptBehavior::DefinesFunction(const std::string& name) const {
+    return program && program->valid && program->funcIndex.count(name) > 0;
+}
+
 bool StarscriptBehavior::GetActorArray(const std::string& name, std::vector<std::string>& values) {
     if (!program || !program->valid) return false;
     int index = instance.FindVariable(name);

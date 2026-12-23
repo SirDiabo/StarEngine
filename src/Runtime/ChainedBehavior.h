@@ -34,6 +34,7 @@ public:
     bool CallParentFunction(int level, Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) override;
     bool GetChainVariable(const std::string& name, std::string& value) override { return GetActorVariable(name, value); }
     bool SetChainVariable(const std::string& name, const std::string& value) override { return SetActorVariable(name, value); }
+    bool IsOverridden(int level, const std::string& name, bool isEvent) const override;
     bool CallChainEvent(Actor* owner, const std::string& eventName, const BehaviorCallParams& params) override;
     bool GetChainArray(const std::string& name, std::vector<std::string>& values) override;
     bool SetChainArray(const std::string& name, const std::vector<std::string>& values) override;

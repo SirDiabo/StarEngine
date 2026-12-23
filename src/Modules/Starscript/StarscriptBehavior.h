@@ -12,6 +12,7 @@ public:
     void OnTick(Actor* owner, float deltaTime) override;
     void OnLatentUpdate(Actor* owner, float deltaTime) override;
     void OnTickEvent(Actor* owner, float deltaTime) override;
+    bool DefinesFunction(const std::string& name) const override;
     bool GetActorArray(const std::string& name, std::vector<std::string>& values) override;
     bool SetActorArray(const std::string& name, const std::vector<std::string>& values) override;
     void OnEndPlay(Actor* owner) override;

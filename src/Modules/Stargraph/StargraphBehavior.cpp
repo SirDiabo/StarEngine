@@ -180,6 +180,13 @@ bool StargraphBehavior::CallActorFunction(Actor* owner, const std::string& name,
     return true;
 }
 
+bool StargraphBehavior::DefinesFunction(const std::string& name) const {
+    for (const auto& function : graph.GetFunctions()) {
+        if (function.name == name) return true;
+    }
+    return false;
+}
+
 bool StargraphBehavior::GetActorArray(const std::string& name, std::vector<std::string>& values) {
     const Variable* variable = graph.FindVariable(name);
     if (!variable || !variable->isArray) return false;

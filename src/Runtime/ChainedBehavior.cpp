@@ -136,3 +136,10 @@ bool ChainedBehavior::SetChainArray(const std::string& name, const std::vector<s
     }
     return false;
 }
+
+bool ChainedBehavior::IsOverridden(int level, const std::string& name, bool isEvent) const {
+    for (size_t i = (size_t)(level + 1); i < levels.size(); i++) {
+        if (isEvent ? levels[i]->DefinesEvent(name) : levels[i]->DefinesFunction(name)) return true;
+    }
+    return false;
+}

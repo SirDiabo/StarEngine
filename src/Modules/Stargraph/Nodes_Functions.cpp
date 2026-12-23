@@ -1,3 +1,5 @@
+#include "StargraphBehavior.h"
+#include "Runtime/ChainedBehavior.h"
 #include "Nodes_Functions.h"
 #include "NodeRegistry.h"
 #include "GraphExecutor.h"
@@ -47,7 +49,28 @@ void RegisterFunctionNodes() {
 
         Stargraph& classGraph = ctx.rootGraph ? *ctx.rootGraph : graph;
         std::vector<std::pair<std::string, std::string>> results;
-        if (!GraphExecutor::RunFunction(classGraph, functionName, ctx, args, results)) return;
+        Stargraph* target = &classGraph;
+        ChainedBehavior* chain = dynamic_cast<ChainedBehavior*>(ctx.actor->GetBehavior());
+        if (chain) {
+            for (int i = (int)chain->LevelCount() - 1; i >= 0; i--) {
+                ActorBehavior* level = chain->LevelAt((size_t)i);
+                if (!level->DefinesFunction(functionName)) continue;
+                if (auto* stargraph = dynamic_cast<StargraphBehavior*>(level)) {
+                    target = &stargraph->GetGraph();
+                } else {
+                    std::string result;
+                    if (!level->CallActorFunction(ctx.actor, functionName, args, result)) return;
+                    for (Pin& p : node.outputs) {
+                        if (p.type != PinType::Exec) { p.defaultValue = result; break; }
+                    }
+                    return;
+                }
+                break;
+            }
+        }
+        ExecutionContext callContext = ctx;
+        if (target != &classGraph) callContext.rootGraph = target;
+        if (!GraphExecutor::RunFunction(*target, functionName, callContext, args, results)) return;
 
         for (const auto& result : results) {
             for (Pin& p : node.outputs) {

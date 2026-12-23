@@ -49,7 +49,7 @@ static void MergeSignature(ClassSignature& merged, const ClassSignature& own, co
 }
 
 static std::string InheritanceKey(const ClassSignature& signature, const std::vector<ComponentDecl>& components) {
-    std::string key;
+    std::string key = "parent\n";
     auto params = [&key](const std::vector<SigParam>& list) {
         for (const SigParam& p : list) key += p.name + ':' + p.type.ToText() + ',';
         key += ';';

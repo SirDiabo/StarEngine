@@ -119,6 +119,7 @@ private:
     Flow ExecBlock(const Block& block, Frame& frame);
     Flow ExecStmt(const Stmt& stmt, Frame& frame);
     Value Eval(const Expr& expr, Frame& frame);
+    bool CallOverride(const FuncDef& func, const std::vector<Value>& args, Value& out);
     Value ReadInherited(const Expr& expr);
     void WriteInherited(const Expr& expr, const Value& value);
     Value CallInherited(const Expr& expr, Frame& frame);

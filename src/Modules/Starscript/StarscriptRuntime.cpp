@@ -356,6 +356,12 @@ void Instance::FireTimerTarget(const std::string& target) {
     if (!program) return;
     stepCount = 0;
     ReplicationMode mode;
+    if (chain && chain->IsOverridden(chainLevel, target, true)) { chain->CallChainEvent(owner, target, {}); return; }
+    if (chain && chain->IsOverridden(chainLevel, target, false)) {
+        std::string ignored;
+        chain->CallChainFunction(owner, target, {}, ignored);
+        return;
+    }
     if (FindCustomEvent(target, mode)) { RunCustomEvent(target, {}); return; }
     auto it = program->funcIndex.find(target);
     if (it != program->funcIndex.end()) {
@@ -598,7 +604,16 @@ WidgetElement* Instance::FindElementByName(const std::string& id) {
 }
 
 void Instance::CallEventFromScript(const EventDef& event, std::vector<Value>& args) {
-    RunEventBody(event, args);
+    if (chain && chain->IsOverridden(chainLevel, event.name, true)) {
+        BehaviorCallParams params;
+        for (size_t n = 0; n < event.params.size() && n < args.size(); n++)
+            params.emplace_back(event.params[n].name, Serialize(args[n]));
+        const int savedSteps = stepCount;
+        chain->CallChainEvent(owner, event.name, params);
+        stepCount = savedSteps;
+    } else {
+        RunEventBody(event, args);
+    }
 
     NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
     if (!backend || !owner || owner->GetNetId() == 0 || event.replication == ReplicationMode::Local) return;
@@ -612,6 +627,25 @@ void Instance::CallEventFromScript(const EventDef& event, std::vector<Value>& ar
     for (size_t n = 0; n < event.params.size() && n < args.size(); n++)
         call.params.emplace_back(event.params[n].name, SerializeArg(args[n]));
     backend->SendEventCall(call, false);
+}
+
+bool Instance::CallOverride(const FuncDef& func, const std::vector<Value>& args, Value& out) {
+    if (!chain || !chain->IsOverridden(chainLevel, func.name, false)) return false;
+    if (func.ret.kind == Kind::Array) throw ScriptError{ "'" + func.name + "' returns an array, which an override cannot pass back yet" };
+
+    static int dispatchDepth = 0;
+    if (dispatchDepth >= 64) throw ScriptError{ "Too many nested calls through the child class" };
+    struct DepthScope { DepthScope() { dispatchDepth++; } ~DepthScope() { dispatchDepth--; } } scope;
+
+    BehaviorCallParams params;
+    for (size_t n = 0; n < func.params.size() && n < args.size(); n++)
+        params.emplace_back(func.params[n].name, Serialize(args[n]));
+    const int savedSteps = stepCount;
+    std::string result;
+    chain->CallChainFunction(owner, func.name, params, result);
+    stepCount = savedSteps;
+    out = func.ret.kind == Kind::Void ? Value::Void() : Deserialize(func.ret, result);
+    return true;
 }
 
 Value Instance::ReadInherited(const Expr& e) {
@@ -989,6 +1023,8 @@ Value Instance::EvalCall(const Expr& e, Frame& frame) {
         }
         case Resolution::UserFunction: {
             for (const ExprPtr& a : e.args) args.push_back(Eval(*a, frame));
+            Value out;
+            if (CallOverride(*e.function, args, out)) return out;
             return CallFunction(*e.function, args);
         }
         case Resolution::EventCall: {

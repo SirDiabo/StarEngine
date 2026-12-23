@@ -43,6 +43,7 @@ public:
     virtual bool FindReplicatedVariable(const std::string& name, ReplicationMode& outMode) { return false; }
     virtual void SetReplicatedVariable(const std::string& name, const std::string& value) {}
     virtual bool FindEventReplication(const std::string& eventName, ReplicationMode& outMode) { return false; }
+    virtual bool DefinesFunction(const std::string& name) const { return false; }
     virtual bool DefinesEvent(const std::string& eventName) const { return true; }
     virtual bool CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) { return false; }
     virtual void OnLatentUpdate(Actor* owner, float deltaTime) {}

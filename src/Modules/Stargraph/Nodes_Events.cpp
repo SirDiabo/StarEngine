@@ -1,3 +1,4 @@
+#include "Runtime/ChainedBehavior.h"
 #include "Nodes_Events.h"
 #include "NodeRegistry.h"
 #include "Core/InputKeyNames.h"
@@ -139,7 +140,7 @@ void RegisterEventNodes() {
         }
         if (eventName.empty() || !target) return;
 
-        if (target == ctx.actor) {
+        if (target == ctx.actor && !dynamic_cast<ChainedBehavior*>(target->GetBehavior())) {
             GraphExecutor::RunCustomEvent(graph, eventName, ctx, params);
         } else if (ActorBehavior* behavior = target->GetBehavior()) {
             behavior->OnCustomEvent(target, eventName, params);

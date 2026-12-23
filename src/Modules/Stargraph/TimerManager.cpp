@@ -1,3 +1,4 @@
+#include "Runtime/ChainedBehavior.h"
 #include "TimerManager.h"
 #include "StargraphBehavior.h"
 #include "GraphExecutor.h"
@@ -171,7 +172,8 @@ void TimerManager::Tick(float deltaTime) {
             }
             GraphExecutor::RunFromPin(*nodeGraph, f.node, ctx, f.outPin);
         } else if (f.actor) {
-            f.owner->OnCustomEvent(f.actor, f.functionName, {});
+            if (ChainedBehavior* chain = dynamic_cast<ChainedBehavior*>(f.actor->GetBehavior())) chain->OnCustomEvent(f.actor, f.functionName, {});
+            else f.owner->OnCustomEvent(f.actor, f.functionName, {});
         } else if (f.widget) {
             f.owner->OnCustomEvent(f.widget, f.functionName, {});
         }
