@@ -17,6 +17,7 @@ public:
     std::string source;
     std::shared_ptr<Program> compiled;
     std::shared_ptr<WidgetCompileCache> widgetCache;
+    void OnInheritedChanged() override { compiled.reset(); }
 };
 
 extern const char* const kInterfaceName;

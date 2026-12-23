@@ -44,8 +44,8 @@ struct LocalVar {
 
 class Compiler {
 public:
-    Compiler(Program& prog, const std::vector<ComponentDecl>& comps, const std::vector<WidgetElementInfo>* widgetElements)
-        : program(prog), components(comps), widgetMode(widgetElements != nullptr) {
+    Compiler(Program& prog, const std::vector<ComponentDecl>& comps, const std::vector<WidgetElementInfo>* widgetElements, const ClassSignature* parentSignature)
+        : program(prog), components(comps), parent(parentSignature), widgetMode(widgetElements != nullptr) {
         for (const ComponentDecl& c : comps) {
             componentTypes[c.name] = c.componentType;
             componentIds[c.name] = c.id;
@@ -73,7 +73,61 @@ private:
     std::unordered_map<std::string, std::string> elementTypes;
     std::unordered_map<std::string, std::string> allElementIds;
     std::unordered_map<std::string, const EventDef*> customEvents;
+    const ClassSignature* parent = nullptr;
     bool widgetMode = false;
+
+    static SType FromSigType(const SigType& type) {
+        Kind kind = Kind::Void;
+        std::string objectKind;
+        switch (type.kind) {
+            case SigKind::Void: break;
+            case SigKind::Bool: kind = Kind::Bool; break;
+            case SigKind::Int: kind = Kind::Int; break;
+            case SigKind::Float: kind = Kind::Float; break;
+            case SigKind::String: kind = Kind::String; break;
+            case SigKind::Vec3: kind = Kind::Vec3; break;
+            case SigKind::Rotator: kind = Kind::Rotator; break;
+            case SigKind::Object: {
+                const std::string& name = type.objectKind;
+                const std::string suffix = "Component";
+                const bool component = name.size() >= suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0;
+                if (name == "Hit") break;
+                kind = component ? Kind::Component : name == "Element" ? Kind::Element : Kind::Actor;
+                if (name != "Actor" && name != "Component" && name != "Element") objectKind = name;
+                break;
+            }
+        }
+        if (type.isArray) return MakeArrayType(kind);
+        return objectKind.empty() ? MakeType(kind) : MakeObjectType(kind, objectKind);
+    }
+
+    bool CheckInheritedCall(Expr& e, const std::string& name, bool explicitParent) {
+        if (!parent) return false;
+        const SigFunction* function = parent->FindFunction(name);
+        const SigEvent* event = function ? nullptr : parent->FindEvent(name);
+        const bool lifecycle = explicitParent && (name == "BeginPlay" || name == "Tick" || name == "EndPlay" || name == "Destroyed");
+        if (!function && !event && !lifecycle) return false;
+
+        e.name = name;
+        e.paramNames.clear();
+        std::vector<ParamDef> params;
+        const std::vector<SigParam>* declared = function ? &function->params : event ? &event->params : nullptr;
+        if (declared && !lifecycle) {
+            for (const SigParam& p : *declared) {
+                if (p.type.isArray) Error(e.line, e.column, "'" + name + "' has an array parameter, which cannot be passed to an inherited call");
+                ParamDef def;
+                def.name = p.name;
+                def.type = FromSigType(p.type);
+                params.push_back(std::move(def));
+                e.paramNames.push_back(p.name);
+            }
+        }
+        if (event) { e.replication = event->replication; e.reliable = event->reliable; }
+        if (function) e.resolution = explicitParent ? Resolution::ParentFunction : Resolution::InheritedFunction;
+        else e.resolution = explicitParent ? Resolution::ParentEvent : Resolution::InheritedEvent;
+        CheckArgs(e, params, name);
+        return true;
+    }
 
     static bool IsIdentifier(const std::string& text) {
         if (text.empty() || isdigit((unsigned char)text[0])) return false;
@@ -123,6 +177,12 @@ private:
         std::unordered_set<std::string> taken;
         for (auto& kv : componentTypes) taken.insert(kv.first);
         for (auto& kv : elementTypes) taken.insert(kv.first);
+        if (parent) for (const SigVariable& v : parent->variables) taken.insert(v.name);
+
+        for (auto& v : program.vars) {
+            if (parent && (parent->FindFunction(v->name) || parent->FindEvent(v->name)))
+                Error(v->line, v->column, "'" + v->name + "' is already declared in a parent class");
+        }
 
         for (auto& v : program.vars) {
             if (taken.count(v->name) || program.varIndex.count(v->name)) {
@@ -503,7 +563,7 @@ private:
 
     bool IsLValue(Expr& e) {
         switch (e.kind) {
-            case ExprKind::Ident: return e.resolution == Resolution::Local || e.resolution == Resolution::Global;
+            case ExprKind::Ident: return e.resolution == Resolution::Local || e.resolution == Resolution::Global || e.resolution == Resolution::Inherited;
             case ExprKind::Index: return e.resolution == Resolution::ArrayIndex;
             case ExprKind::Member:
                 if (e.resolution == Resolution::VecField) return IsLValue(*e.a) || e.a->resolution == Resolution::Property;
@@ -653,7 +713,14 @@ private:
             e.fieldKey = componentIds[e.name];
             return MakeObjectType(Kind::Component, cit->second);
         }
-        if (program.funcIndex.count(e.name) || customEvents.count(e.name))
+        if (parent && !program.funcIndex.count(e.name) && !customEvents.count(e.name)) {
+            if (const SigVariable* inherited = parent->FindVariable(e.name)) {
+                if (inInitializer) Error(e.line, e.column, "Inherited variables are not available in a variable initializer");
+                e.resolution = Resolution::Inherited;
+                return FromSigType(inherited->type);
+            }
+        }
+        if (program.funcIndex.count(e.name) || customEvents.count(e.name) || (parent && (parent->FindFunction(e.name) || parent->FindEvent(e.name))))
             Error(e.line, e.column, "'" + e.name + "' is a function; call it with ()");
         else
             Error(e.line, e.column, "Unknown name '" + e.name + "'");
@@ -772,6 +839,8 @@ private:
                 return MakeType(Kind::Void);
             }
 
+            if (!inInitializer && CheckInheritedCall(e, name, false)) return InheritedReturn(e);
+
             if (const BuiltinDef* b = FindBuiltin(name)) {
                 e.resolution = Resolution::Builtin;
                 e.builtin = b;
@@ -779,6 +848,15 @@ private:
             }
 
             Error(callee.line, callee.column, "Unknown function '" + name + "'");
+            for (ExprPtr& a : e.args) CheckExpr(*a, nullptr);
+            return MakeType(Kind::Void);
+        }
+
+        if (callee.kind == ExprKind::Member && callee.a->kind == ExprKind::Ident && callee.a->name == "parent" && !FindLocal("parent") &&
+            !program.varIndex.count("parent") && !componentTypes.count("parent") && !(parent && parent->FindVariable("parent"))) {
+            if (!inInitializer && CheckInheritedCall(e, callee.name, true)) return InheritedReturn(e);
+            Error(callee.line, callee.column, parent ? "The parent class has no function or event '" + callee.name + "'"
+                                                     : "This class has no parent class to call");
             for (ExprPtr& a : e.args) CheckExpr(*a, nullptr);
             return MakeType(Kind::Void);
         }
@@ -813,6 +891,18 @@ private:
 
         Error(e.line, e.column, "This expression cannot be called");
         return MakeType(Kind::Void);
+    }
+
+    SType InheritedReturn(Expr& e) {
+        if (e.resolution != Resolution::InheritedFunction && e.resolution != Resolution::ParentFunction) return MakeType(Kind::Void);
+        const SigFunction* function = parent->FindFunction(e.name);
+        if (!function || function->returns.empty()) return MakeType(Kind::Void);
+        if (function->returns[0].type.isArray) {
+            Error(e.line, e.column, "'" + e.name + "' returns an array, which an inherited call cannot pass yet");
+            return MakeType(Kind::Void);
+        }
+        e.type = FromSigType(function->returns[0].type);
+        return e.type;
     }
 
     void CheckArgs(Expr& e, const std::vector<ParamDef>& params, const std::string& name) {
@@ -880,9 +970,9 @@ private:
 
 }
 
-static std::shared_ptr<Program> RunCompiler(const std::string& source, const std::vector<ComponentDecl>& components, const std::vector<WidgetElementInfo>* elements) {
+static std::shared_ptr<Program> RunCompiler(const std::string& source, const std::vector<ComponentDecl>& components, const std::vector<WidgetElementInfo>* elements, const ClassSignature* parent) {
     std::unique_ptr<Program> program = Parse(source);
-    Compiler compiler(*program, components, elements);
+    Compiler compiler(*program, components, elements, parent);
     compiler.Run();
     std::stable_sort(program->diagnostics.begin(), program->diagnostics.end(),
         [](const Diagnostic& a, const Diagnostic& b) { return a.line < b.line || (a.line == b.line && a.column < b.column); });
@@ -890,13 +980,13 @@ static std::shared_ptr<Program> RunCompiler(const std::string& source, const std
     return std::shared_ptr<Program>(std::move(program));
 }
 
-std::shared_ptr<Program> Compile(const std::string& source, const std::vector<ComponentDecl>& components) {
-    return RunCompiler(source, components, nullptr);
+std::shared_ptr<Program> Compile(const std::string& source, const std::vector<ComponentDecl>& components, const ClassSignature* parent) {
+    return RunCompiler(source, components, nullptr, parent);
 }
 
 std::shared_ptr<Program> CompileWidget(const std::string& source, const std::vector<WidgetElementInfo>& elements) {
     static const std::vector<ComponentDecl> none;
-    return RunCompiler(source, none, &elements);
+    return RunCompiler(source, none, &elements, nullptr);
 }
 
 }

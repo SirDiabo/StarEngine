@@ -45,6 +45,10 @@ public:
     virtual bool FindEventReplication(const std::string& eventName, ReplicationMode& outMode) { return false; }
     virtual bool DefinesEvent(const std::string& eventName) const { return true; }
     virtual bool CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) { return false; }
+    virtual void OnLatentUpdate(Actor* owner, float deltaTime) {}
+    virtual void OnTickEvent(Actor* owner, float deltaTime) { OnTick(owner, deltaTime); }
+    virtual bool GetActorArray(const std::string& name, std::vector<std::string>& values) { return false; }
+    virtual bool SetActorArray(const std::string& name, const std::vector<std::string>& values) { return false; }
     virtual bool GetActorVariable(const std::string& name, std::string& value) { return false; }
     virtual bool SetActorVariable(const std::string& name, const std::string& value) { return false; }
     virtual void SetChain(BehaviorChain* chain, int level) {}

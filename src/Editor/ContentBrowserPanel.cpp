@@ -1057,6 +1057,25 @@ void ContentBrowserPanel::RebuildTiles(const std::vector<ContentEntry>& entries)
     }
 }
 
+void ContentBrowserPanel::CreateChildAssetFrom(const std::string& parentPath, const std::string& extension,
+                                               const std::string& variantId) {
+    const AssetTypeInfo* assetType = AssetTypeRegistry::Get().FindByExtension(extension);
+    if (!assetType || !assetType->createChildAsset) return;
+
+    const fs::path parent(parentPath);
+    const std::string base = parent.stem().string() + "_Child";
+    std::string name = base;
+    fs::path target = parent.parent_path() / (name + extension);
+    std::error_code ec;
+    for (int n = 2; fs::exists(target, ec) && n < 1000; n++) {
+        name = base + std::to_string(n);
+        target = parent.parent_path() / (name + extension);
+    }
+
+    const bool created = assetType->createChildAsset(parentPath, target.string(), name, variantId);
+    importStatus = created ? "Created " + name : "Could not create the child " + assetType->typeName;
+}
+
 void ContentBrowserPanel::OpenItemContextMenu(Vector2 pos) {
     bool showReimport = !contextTargetIsFolder &&
         (contextTargetExtension == ".starasset" || contextTargetExtension == ".startex" ||
@@ -1081,7 +1100,18 @@ void ContentBrowserPanel::OpenItemContextMenu(Vector2 pos) {
     add("View in Explorer", "Reveal");
     add("Delete", "Delete");
 
-    itemContextMenu.Open(pos, 150.0f, options);
+    float menuWidth = 150.0f;
+    const AssetTypeInfo* assetType = contextTargetIsFolder ? nullptr : AssetTypeRegistry::Get().FindByExtension(contextTargetExtension);
+    if (assetType && assetType->listChildVariants && assetType->createChildAsset) {
+        for (const AssetCreateVariant& variant : assetType->listChildVariants()) {
+            const std::string label = "Create Child " + assetType->typeName + " (" + variant.label + ")";
+            options.push_back({ label });
+            itemMenuActions.push_back("Child:" + variant.id);
+            menuWidth = 280.0f;
+        }
+    }
+
+    itemContextMenu.Open(pos, menuWidth, options);
 }
 
 void ContentBrowserPanel::OpenGridContextMenu(Vector2 pos) {
@@ -1367,6 +1397,9 @@ void ContentBrowserPanel::Render() {
                 ReimportFromFilePrompt(contextTargetPath, contextTargetDisplayName);
             } else if (action == "Reveal") {
                 RevealInExplorer(contextTargetPath, contextTargetIsFolder);
+            } else if (action.rfind("Child:", 0) == 0) {
+                CreateChildAssetFrom(contextTargetPath, contextTargetExtension, action.substr(6));
+                tilesDirty = true;
             } else if (action == "Delete") {
                 RequestDelete(contextTargetPath, contextTargetIsFolder, contextTargetDisplayName);
             }

@@ -134,6 +134,32 @@ void RegisterStargraphInterface() {
         return content;
     };
 
+    info.createChildActorContent = []() -> IBehaviorContent* {
+        auto* content = new StargraphBehaviorContent();
+        Stargraph& graph = content->graph;
+        graph.parentClass = "Actor";
+        float y = 0.0f;
+        for (const char* eventName : { "BeginPlay", "Tick" }) {
+            Node* event = graph.CreateNode(std::string("Event_") + eventName);
+            if (!event || event->outputs.empty()) continue;
+            event->posX = 0.0f;
+            event->posY = y;
+            const int from = event->outputs[0].id;
+            Node* call = graph.CreateNode("Call_Parent_Event");
+            if (!call || call->inputs.size() < 2) continue;
+            call->posX = 320.0f;
+            call->posY = y;
+            call->inputs[1].defaultValue = std::string(eventName);
+            Link link;
+            link.outputPinId = from;
+            link.inputPinId = call->inputs[0].id;
+            link.id = std::string("parent_call_") + eventName;
+            graph.AddLink(link);
+            y += 200.0f;
+        }
+        return content;
+    };
+
     info.saveActorContent = [](std::ostream& out, const IBehaviorContent& content, const std::string& prefix) {
         static_cast<const StargraphBehaviorContent&>(content).graph.SaveContent(out, prefix);
     };

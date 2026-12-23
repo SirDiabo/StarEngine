@@ -1,3 +1,5 @@
+#include <filesystem>
+#include "Core/ContentPathResolver.h"
 #include "ActorAssetSupport.h"
 #include "Core/AssetTypeRegistry.h"
 #include "Core/EditorAssetHandlerRegistry.h"
@@ -20,6 +22,30 @@ bool CreateActorAsset(const std::string& fullPath, const std::string& assetName,
     return ActorAsset::Save(fullPath, data);
 }
 
+bool CreateChildActorAsset(const std::string& parentPath, const std::string& fullPath, const std::string& assetName,
+                           const std::string& interfaceName) {
+    const ProgrammingInterfaceInfo* info = ProgrammingInterfaceRegistry::Get().Find(interfaceName);
+    if (!info || !info->SupportsActors() || !info->IsAvailable() || !info->createActorEditorTab) return false;
+
+    std::error_code ec;
+    if (std::filesystem::exists(fullPath, ec) || ec) return false;
+
+    const std::string parentClass = ContentPathResolver::MakeRelative(parentPath);
+    if (!ActorClassCache::IsClassPath(parentClass)) return false;
+    ActorClassCache::Get().Invalidate(parentPath);
+    const ActorClassChain chain = ActorClassCache::Get().ResolveChain(parentClass);
+    if (!chain.error.empty() || chain.levels.empty() || chain.levels.size() >= 16) return false;
+
+    ActorAssetData data;
+    data.assetName = assetName;
+    data.parentClass = parentClass;
+    data.programmingInterface = info->name;
+    data.settings = chain.levels.back()->settings;
+    if (info->createChildActorContent) data.behaviorContent = info->createChildActorContent();
+    else if (info->createActorContent) data.behaviorContent = info->createActorContent();
+    return ActorAsset::Save(fullPath, data);
+}
+
 }
 
 void RegisterActorAssetSupport() {
@@ -39,6 +65,9 @@ void RegisterActorAssetSupport() {
     actorType.createAssetVariant = [](const std::string& fullPath, const std::string& assetName, const std::string& variantId) {
         return CreateActorAsset(fullPath, assetName, variantId);
     };
+
+    actorType.listChildVariants = actorType.listCreateVariants;
+    actorType.createChildAsset = CreateChildActorAsset;
 
     actorType.createAsset = [](const std::string& fullPath, const std::string& assetName) {
         std::vector<const ProgrammingInterfaceInfo*> available;

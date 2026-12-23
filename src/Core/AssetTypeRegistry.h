@@ -18,6 +18,8 @@ struct AssetTypeInfo {
     std::function<bool(const std::string& fullPath, const std::string& newAssetName)> renameAsset;
     std::function<std::vector<AssetCreateVariant>()> listCreateVariants;
     std::function<bool(const std::string& fullPath, const std::string& assetName, const std::string& variantId)> createAssetVariant;
+    std::function<std::vector<AssetCreateVariant>()> listChildVariants;
+    std::function<bool(const std::string& parentPath, const std::string& fullPath, const std::string& assetName, const std::string& variantId)> createChildAsset;
 };
 
 class AssetTypeRegistry {

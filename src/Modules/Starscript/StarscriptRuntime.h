@@ -10,6 +10,7 @@
 #include <vector>
 
 class Actor;
+class BehaviorChain;
 class Component;
 class Widget;
 class WidgetElement;
@@ -31,6 +32,9 @@ public:
 
     void RunBeginPlay();
     void RunTick(float deltaTime);
+    void RunUpdate(float deltaTime);
+    void RunTickEvent(float deltaTime);
+    void SetChain(BehaviorChain* newChain, int level) { chain = newChain; chainLevel = level; }
     void RunEndPlay();
     void RunDestroyed();
     bool RunCustomEvent(const std::string& name, const EventParams& params);
@@ -115,6 +119,9 @@ private:
     Flow ExecBlock(const Block& block, Frame& frame);
     Flow ExecStmt(const Stmt& stmt, Frame& frame);
     Value Eval(const Expr& expr, Frame& frame);
+    Value ReadInherited(const Expr& expr);
+    void WriteInherited(const Expr& expr, const Value& value);
+    Value CallInherited(const Expr& expr, Frame& frame);
     Value EvalCall(const Expr& expr, Frame& frame);
     Value BinaryOp(Tok op, const Value& l, const Value& r);
     void AssignTo(const Expr& target, const Value& value, Frame& frame);
@@ -125,6 +132,8 @@ private:
 
     std::shared_ptr<Program> program;
     Actor* owner = nullptr;
+    BehaviorChain* chain = nullptr;
+    int chainLevel = 0;
     Widget* widget = nullptr;
     std::unordered_map<std::string, unsigned> elementCache;
     std::vector<Value> globals;

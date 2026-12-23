@@ -78,6 +78,7 @@ private:
     void RebuildBreadcrumb(const std::vector<std::pair<std::string, std::string>>& crumbs);
     void RebuildTiles(const std::vector<ContentEntry>& entries);
     void OpenItemContextMenu(Vector2 pos);
+    void CreateChildAssetFrom(const std::string& parentPath, const std::string& extension, const std::string& variantId);
     void OpenGridContextMenu(Vector2 pos);
     void LoadIcons();
     void UnloadIcons();

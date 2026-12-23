@@ -66,6 +66,13 @@ std::vector<SigParam> ToSigParams(const std::vector<ParamDef>& params) {
     return out;
 }
 
+static std::shared_ptr<Program> CompileContent(const StarscriptContent& content, const std::vector<ComponentDecl>& own) {
+    if (content.inheritedKey.empty()) return Compile(content.source, own);
+    std::vector<ComponentDecl> components = content.inheritedComponents;
+    components.insert(components.end(), own.begin(), own.end());
+    return Compile(content.source, components, &content.inheritedSignature);
+}
+
 ClassSignature DescribeProgram(const Program& program) {
     ClassSignature signature;
     for (const auto& def : program.vars) {
@@ -147,18 +154,30 @@ void RegisterStarscriptInterface() {
         return content;
     };
 
+    info.createChildActorContent = []() -> IBehaviorContent* {
+        auto* content = new StarscriptContent();
+        content->source = "# New Starscript child actor\n"
+                          "\n"
+                          "event BeginPlay():\n"
+                          "    parent.BeginPlay()\n"
+                          "\n"
+                          "event Tick():\n"
+                          "    parent.Tick()\n";
+        return content;
+    };
+
     info.saveActorContent = SaveSource;
     info.loadActorContent = LoadSource;
 
     info.createActorBehavior = [](IBehaviorContent& base, const std::vector<ComponentDecl>& components) -> ActorBehavior* {
         StarscriptContent& content = static_cast<StarscriptContent&>(base);
-        if (!content.compiled) content.compiled = Compile(content.source, components);
+        if (!content.compiled) content.compiled = CompileContent(content, components);
         return new StarscriptBehavior(content.compiled);
     };
 
     info.describeClass = [](IBehaviorContent& base, const std::vector<ComponentDecl>& components) {
         StarscriptContent& content = static_cast<StarscriptContent&>(base);
-        if (!content.compiled) content.compiled = Compile(content.source, components);
+        if (!content.compiled) content.compiled = CompileContent(content, components);
         if (!content.compiled || !content.compiled->valid) return ClassSignature();
         return DescribeProgram(*content.compiled);
     };
@@ -166,7 +185,7 @@ void RegisterStarscriptInterface() {
     info.listExposedVariables = [](IBehaviorContent& base, const std::vector<ComponentDecl>& components) {
         std::vector<ExposedVariable> out;
         StarscriptContent& content = static_cast<StarscriptContent&>(base);
-        if (!content.compiled) content.compiled = Compile(content.source, components);
+        if (!content.compiled) content.compiled = CompileContent(content, components);
         if (!content.compiled || !content.compiled->valid) return out;
 
         Instance defaults(content.compiled);

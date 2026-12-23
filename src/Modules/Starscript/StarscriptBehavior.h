@@ -10,6 +10,10 @@ public:
 
     void OnBeginPlay(Actor* owner) override;
     void OnTick(Actor* owner, float deltaTime) override;
+    void OnLatentUpdate(Actor* owner, float deltaTime) override;
+    void OnTickEvent(Actor* owner, float deltaTime) override;
+    bool GetActorArray(const std::string& name, std::vector<std::string>& values) override;
+    bool SetActorArray(const std::string& name, const std::vector<std::string>& values) override;
     void OnEndPlay(Actor* owner) override;
     void OnDestroyed(Actor* owner) override;
     void OnCustomEvent(Actor* owner, const std::string& eventName, const std::vector<std::pair<std::string, std::string>>& params) override;
@@ -29,7 +33,7 @@ public:
     bool CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) override;
     bool GetActorVariable(const std::string& name, std::string& value) override;
     bool SetActorVariable(const std::string& name, const std::string& value) override;
-    void SetChain(BehaviorChain* newChain, int level) override { chain = newChain; chainLevel = level; }
+    void SetChain(BehaviorChain* newChain, int level) override { chain = newChain; chainLevel = level; instance.SetChain(newChain, level); }
     BehaviorChain* GetChain() const { return chain; }
     int GetChainLevel() const { return chainLevel; }
 

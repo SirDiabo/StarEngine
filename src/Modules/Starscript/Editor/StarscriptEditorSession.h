@@ -54,6 +54,7 @@ public:
 
 private:
     void Compile();
+    std::shared_ptr<Starscript::Program> CompileActor();
     void RefreshElementList();
     void NotifyDirty();
     void CaptureUndoState(std::string& content, std::string& selection);

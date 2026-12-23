@@ -30,6 +30,8 @@ public:
     bool IsSameOrDerived(const std::string& candidatePath, const std::string& basePath);
 
 private:
+    const ActorAssetData* LoadClass(const std::string& assetPath);
+    void ApplyInheritance(const ActorClassChain& chain);
     void RegisterKindFor(const std::string& assetPath, const ActorAssetData& data);
 
     std::unordered_map<std::string, std::unique_ptr<ActorAssetData>> cache;

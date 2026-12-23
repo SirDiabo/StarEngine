@@ -28,6 +28,8 @@ public:
     void ApplyExposedVariable(const SpawnVariable& value) override;
     bool DefinesEvent(const std::string& eventName) const override;
     bool CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) override;
+    bool GetActorArray(const std::string& name, std::vector<std::string>& values) override;
+    bool SetActorArray(const std::string& name, const std::vector<std::string>& values) override;
     bool GetActorVariable(const std::string& name, std::string& value) override;
     bool SetActorVariable(const std::string& name, const std::string& value) override;
     void SetChain(BehaviorChain* newChain, int level) override { chain = newChain; chainLevel = level; }

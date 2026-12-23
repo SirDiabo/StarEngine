@@ -1,6 +1,7 @@
 #include "ActorClassCache.h"
 #include "Core/ContentPathResolver.h"
 #include "Core/ObjectKindRegistry.h"
+#include "Core/ProgrammingInterfaceRegistry.h"
 
 ActorClassCache& ActorClassCache::Get() {
     static ActorClassCache instance;
@@ -18,6 +19,77 @@ void ActorClassCache::RegisterKindFor(const std::string& assetPath, const ActorA
 }
 
 const ActorAssetData* ActorClassCache::GetOrLoad(const std::string& assetPath) {
+    const ActorAssetData* data = LoadClass(assetPath);
+    if (data && IsClassPath(data->parentClass)) ResolveChain(assetPath);
+    return data;
+}
+
+static void MergeSignature(ClassSignature& merged, const ClassSignature& own, const std::string& path, std::vector<std::string>* errors) {
+    for (const SigVariable& variable : own.variables) {
+        if (merged.FindVariable(variable.name)) {
+            if (errors) errors->push_back("'" + path + "' declares the variable '" + variable.name + "' that a parent class already has");
+            continue;
+        }
+        merged.variables.push_back(variable);
+    }
+    for (const SigFunction& function : own.functions) {
+        bool replaced = false;
+        for (SigFunction& existing : merged.functions) {
+            if (existing.name == function.name) { existing = function; replaced = true; }
+        }
+        if (!replaced) merged.functions.push_back(function);
+    }
+    for (const SigEvent& event : own.events) {
+        bool replaced = false;
+        for (SigEvent& existing : merged.events) {
+            if (existing.name == event.name) { existing = event; replaced = true; }
+        }
+        if (!replaced) merged.events.push_back(event);
+    }
+}
+
+static std::string InheritanceKey(const ClassSignature& signature, const std::vector<ComponentDecl>& components) {
+    std::string key;
+    auto params = [&key](const std::vector<SigParam>& list) {
+        for (const SigParam& p : list) key += p.name + ':' + p.type.ToText() + ',';
+        key += ';';
+    };
+    for (const SigVariable& v : signature.variables) key += "v " + v.name + ':' + v.type.ToText() + '\n';
+    for (const SigFunction& f : signature.functions) { key += "f " + f.name + ' '; params(f.params); params(f.returns); key += '\n'; }
+    for (const SigEvent& e : signature.events) {
+        key += "e " + e.name + ' ' + std::to_string((int)e.replication) + (e.reliable ? "r " : " ");
+        params(e.params);
+        key += '\n';
+    }
+    for (const ComponentDecl& c : components) key += "c " + c.id + ' ' + c.name + ' ' + c.componentType + '\n';
+    return key;
+}
+
+void ActorClassCache::ApplyInheritance(const ActorClassChain& chain) {
+    ClassSignature signature;
+    std::vector<ComponentDecl> components;
+    for (size_t level = 0; level < chain.levels.size(); level++) {
+        const ActorAssetData& data = *chain.levels[level];
+        if (level > 0 && data.behaviorContent) {
+            IBehaviorContent& content = *data.behaviorContent;
+            std::string key = InheritanceKey(signature, components);
+            if (content.inheritedKey != key) {
+                content.inheritedKey = std::move(key);
+                content.inheritedSignature = signature;
+                content.inheritedComponents = components;
+                content.OnInheritedChanged();
+                data.signatureComputed = false;
+                data.signature = ClassSignature();
+                data.exposedComputed = false;
+                data.exposedVariables.clear();
+            }
+        }
+        MergeSignature(signature, ActorAsset::GetSignature(data), chain.paths[level], nullptr);
+        components.insert(components.end(), data.components.begin(), data.components.end());
+    }
+}
+
+const ActorAssetData* ActorClassCache::LoadClass(const std::string& assetPath) {
     if (assetPath.empty()) return nullptr;
     std::string key = CanonicalKey(assetPath);
 
@@ -96,7 +168,7 @@ ActorClassChain ActorClassCache::ResolveChain(const std::string& classPath) {
             chain.error = "the class '" + classPath + "' has more than " + std::to_string(kMaxDepth) + " levels of inheritance";
             break;
         }
-        const ActorAssetData* data = GetOrLoad(current);
+        const ActorAssetData* data = LoadClass(current);
         if (!data) {
             chain.error = walked.empty() ? "the class '" + current + "' could not be loaded"
                                          : "the parent class '" + current + "' of '" + walked.back().first + "' could not be loaded";
@@ -110,6 +182,7 @@ ActorClassChain ActorClassCache::ResolveChain(const std::string& classPath) {
         chain.paths.push_back(it->first);
         chain.levels.push_back(it->second);
     }
+    ApplyInheritance(chain);
     return chain;
 }
 
@@ -123,27 +196,7 @@ const ClassSignature& ActorClassCache::GetSignature(const std::string& classPath
         for (size_t level = 0; level < chain.levels.size(); level++) {
             const ClassSignature& own = ActorAsset::GetSignature(*chain.levels[level]);
             if (level == 0) built.signature.interfaceName = own.interfaceName;
-            for (const SigVariable& variable : own.variables) {
-                if (built.signature.FindVariable(variable.name)) {
-                    built.errors.push_back("'" + chain.paths[level] + "' declares the variable '" + variable.name + "' that a parent class already has");
-                    continue;
-                }
-                built.signature.variables.push_back(variable);
-            }
-            for (const SigFunction& function : own.functions) {
-                bool replaced = false;
-                for (SigFunction& existing : built.signature.functions) {
-                    if (existing.name == function.name) { existing = function; replaced = true; }
-                }
-                if (!replaced) built.signature.functions.push_back(function);
-            }
-            for (const SigEvent& event : own.events) {
-                bool replaced = false;
-                for (SigEvent& existing : built.signature.events) {
-                    if (existing.name == event.name) { existing = event; replaced = true; }
-                }
-                if (!replaced) built.signature.events.push_back(event);
-            }
+            MergeSignature(built.signature, own, chain.paths[level], &built.errors);
         }
         found = signatures.emplace(key, std::move(built)).first;
     }

@@ -28,7 +28,8 @@ enum class ExprKind { Literal, Ident, SelfRef, Unary, Binary, Call, Member, Inde
 
 enum class Resolution {
     None, Local, Global, Component, UserFunction, EventCall, Builtin, Vec3Constructor, RotatorConstructor,
-    Method, Property, VecField, ArrayIndex, StringIndex, ComponentField, Element, ElementField
+    Method, Property, VecField, ArrayIndex, StringIndex, ComponentField, Element, ElementField,
+    Inherited, InheritedFunction, InheritedEvent, ParentFunction, ParentEvent
 };
 
 struct Expr;
@@ -55,6 +56,9 @@ struct Expr {
     const PropertyDef* property = nullptr;
     const FuncDef* function = nullptr;
     const EventDef* eventDef = nullptr;
+    std::vector<std::string> paramNames;
+    ReplicationMode replication = ReplicationMode::Local;
+    bool reliable = false;
 };
 
 enum class StmtKind { VarDecl, Assign, ExprStmt, If, While, For, Return, Break, Continue, Pass, Await };

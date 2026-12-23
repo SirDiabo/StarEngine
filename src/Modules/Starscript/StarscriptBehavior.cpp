@@ -72,6 +72,37 @@ bool StarscriptBehavior::CallActorFunction(Actor* owner, const std::string& name
     return instance.CallFunctionByName(name, args, result);
 }
 
+void StarscriptBehavior::OnLatentUpdate(Actor* owner, float deltaTime) {
+    instance.SetOwner(owner);
+    instance.RunUpdate(deltaTime);
+}
+
+void StarscriptBehavior::OnTickEvent(Actor* owner, float deltaTime) {
+    instance.SetOwner(owner);
+    instance.RunTickEvent(deltaTime);
+}
+
+bool StarscriptBehavior::GetActorArray(const std::string& name, std::vector<std::string>& values) {
+    if (!program || !program->valid) return false;
+    int index = instance.FindVariable(name);
+    if (index < 0 || (size_t)index >= instance.GlobalCount() || program->vars[(size_t)index]->type.kind != Kind::Array) return false;
+    values.clear();
+    const Value& value = instance.GlobalAt(index);
+    if (value.arr) for (const Value& element : *value.arr) values.push_back(Serialize(element));
+    return true;
+}
+
+bool StarscriptBehavior::SetActorArray(const std::string& name, const std::vector<std::string>& values) {
+    if (!program || !program->valid) return false;
+    int index = instance.FindVariable(name);
+    if (index < 0 || (size_t)index >= instance.GlobalCount() || program->vars[(size_t)index]->type.kind != Kind::Array) return false;
+    Value array = Value::Array();
+    const Kind elem = program->vars[(size_t)index]->type.elem;
+    for (const std::string& text : values) array.arr->push_back(Deserialize(MakeType(elem), text));
+    instance.GlobalAt(index) = array;
+    return true;
+}
+
 bool StarscriptBehavior::GetActorVariable(const std::string& name, std::string& value) {
     if (!program || !program->valid) return false;
     int index = instance.FindVariable(name);

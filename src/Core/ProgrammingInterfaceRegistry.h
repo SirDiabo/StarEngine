@@ -1,4 +1,6 @@
 #pragma once
+#include "Core/ClassSignature.h"
+#include "Runtime/ComponentDecl.h"
 #include "Runtime/ComponentDecl.h"
 #include "Core/ClassSignature.h"
 #include "Core/ExposedVariable.h"
@@ -24,6 +26,11 @@ class IBehaviorContent {
 public:
     virtual ~IBehaviorContent() = default;
     virtual void SetParentClass(const std::string& parentClass) {}
+    virtual void OnInheritedChanged() {}
+
+    ClassSignature inheritedSignature;
+    std::vector<ComponentDecl> inheritedComponents;
+    std::string inheritedKey;
 };
 
 struct ProgrammingInterfaceContext {
@@ -62,6 +69,7 @@ struct ProgrammingInterfaceInfo {
     std::function<ProgrammingInterfacePanelSet(const ProgrammingInterfaceContext&)> buildWidgetEditorPanels;
 
     std::function<IBehaviorContent*()> createActorContent;
+    std::function<IBehaviorContent*()> createChildActorContent;
     std::function<void(std::ostream&, const IBehaviorContent&, const std::string& prefix)> saveActorContent;
     std::function<IBehaviorContent*(const std::vector<SectionFileIO::ParsedSection>&, const std::string& prefix)> loadActorContent;
     std::function<ActorBehavior*(IBehaviorContent&, const std::vector<ComponentDecl>& components)> createActorBehavior;

@@ -254,9 +254,18 @@ void StarscriptEditorSession::Tick() {
     if (compiledComponentsRevision != componentsRevision) Compile();
 }
 
+std::shared_ptr<Starscript::Program> StarscriptEditorSession::CompileActor() {
+    const ActorAssetData* data = filePath.empty() ? nullptr : ActorClassCache::Get().GetOrLoad(filePath);
+    const IBehaviorContent* content = data ? data->behaviorContent : nullptr;
+    if (!content || content->inheritedKey.empty()) return Starscript::Compile(code.GetText(), components);
+    std::vector<ComponentDecl> all = content->inheritedComponents;
+    all.insert(all.end(), components.begin(), components.end());
+    return Starscript::Compile(code.GetText(), all, &content->inheritedSignature);
+}
+
 void StarscriptEditorSession::Compile() {
     compileTimer = 0.0f;
-    program = widgetMode ? Starscript::CompileWidget(code.GetText(), elements) : Starscript::Compile(code.GetText(), components);
+    program = widgetMode ? Starscript::CompileWidget(code.GetText(), elements) : CompileActor();
     compiledCodeVersion = code.GetVersion();
     compiledComponentsRevision = componentsRevision;
 

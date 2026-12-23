@@ -10,6 +10,8 @@
 #include "raylib.h"
 #include <cmath>
 
+#include "Runtime/BehaviorChain.h"
+
 namespace Starscript {
 
 namespace {
@@ -441,12 +443,21 @@ void Instance::RunBeginPlay() {
     }
 }
 
-void Instance::RunTick(float deltaTime) {
+void Instance::RunUpdate(float deltaTime) {
     if (!program || !program->valid) return;
     RefreshInput();
     UpdateTimers(deltaTime);
     UpdateCoroutines(deltaTime);
     DispatchInputEvents();
+}
+
+void Instance::RunTick(float deltaTime) {
+    RunUpdate(deltaTime);
+    RunTickEvent(deltaTime);
+}
+
+void Instance::RunTickEvent(float deltaTime) {
+    if (!program || !program->valid) return;
     for (const auto& e : program->events) {
         if (e->kind != EventKind::Tick) continue;
         stepCount = 0;
@@ -603,6 +614,73 @@ void Instance::CallEventFromScript(const EventDef& event, std::vector<Value>& ar
     backend->SendEventCall(call, false);
 }
 
+Value Instance::ReadInherited(const Expr& e) {
+    if (chain && e.type.kind == Kind::Array) {
+        std::vector<std::string> texts;
+        if (chain->GetChainArray(e.name, texts)) {
+            Value array = Value::Array();
+            for (const std::string& text : texts) array.arr->push_back(Deserialize(MakeType(e.type.elem), text));
+            return array;
+        }
+    } else if (chain) {
+        std::string text;
+        if (chain->GetChainVariable(e.name, text)) return Deserialize(e.type, text);
+    }
+    throw ScriptError{ "The inherited variable '" + e.name + "' is not available" };
+}
+
+void Instance::WriteInherited(const Expr& e, const Value& value) {
+    bool written = false;
+    if (chain && e.type.kind == Kind::Array) {
+        std::vector<std::string> texts;
+        if (value.arr) for (const Value& element : *value.arr) texts.push_back(Serialize(element));
+        written = chain->SetChainArray(e.name, texts);
+    } else if (chain) {
+        written = chain->SetChainVariable(e.name, Serialize(Coerce(e.type, value)));
+    }
+    if (!written) throw ScriptError{ "The inherited variable '" + e.name + "' is not available" };
+}
+
+Value Instance::CallInherited(const Expr& e, Frame& frame) {
+    BehaviorCallParams params;
+    for (size_t n = 0; n < e.args.size(); n++) {
+        Value value = Eval(*e.args[n], frame);
+        params.emplace_back(n < e.paramNames.size() ? e.paramNames[n] : std::string(), Serialize(value));
+    }
+    if (!chain) throw ScriptError{ "'" + e.name + "' needs a parent class" };
+    if (callDepth >= 64) throw ScriptError{ "Too many nested calls through the parent class" };
+
+    static int chainDepth = 0;
+    if (chainDepth >= 64) throw ScriptError{ "Too many nested calls through the parent class" };
+    struct DepthScope { DepthScope() { chainDepth++; } ~DepthScope() { chainDepth--; } } scope;
+
+    const int savedSteps = stepCount;
+    std::string result;
+    switch (e.resolution) {
+        case Resolution::InheritedFunction: chain->CallChainFunction(owner, e.name, params, result); break;
+        case Resolution::ParentFunction: chain->CallParentFunction(chainLevel, owner, e.name, params, result); break;
+        case Resolution::ParentEvent: chain->CallParentEvent(chainLevel, owner, e.name, params); break;
+        default: {
+            chain->CallChainEvent(owner, e.name, params);
+            NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
+            if (backend && owner && owner->GetNetId() != 0 && e.replication != ReplicationMode::Local &&
+                (e.replication == ReplicationMode::Replicated || backend->HasAuthority())) {
+                ReplicatedEventCall call;
+                call.netId = owner->GetNetId();
+                call.eventName = e.name;
+                call.reliable = e.reliable;
+                call.params = params;
+                backend->SendEventCall(call, false);
+            }
+            break;
+        }
+    }
+    stepCount = savedSteps;
+    if (e.resolution == Resolution::InheritedFunction || e.resolution == Resolution::ParentFunction)
+        if (e.type.kind != Kind::Void) return Deserialize(e.type, result);
+    return Value::Void();
+}
+
 Instance::Flow Instance::ExecBlock(const Block& block, Frame& frame) {
     for (const StmtPtr& s : block) {
         Flow flow = ExecStmt(*s, frame);
@@ -690,12 +768,14 @@ void Instance::AssignTo(const Expr& target, const Value& value, Frame& frame) {
         case ExprKind::Ident:
             if (target.resolution == Resolution::Local) frame.locals[(size_t)target.slot] = value;
             else if (target.resolution == Resolution::Global) globals[(size_t)target.slot] = value;
+            else if (target.resolution == Resolution::Inherited) WriteInherited(target, value);
             return;
         case ExprKind::Index: {
             Value base = Eval(*target.a, frame);
             long long idx = Eval(*target.b, frame).i;
             if (!base.arr || idx < 0 || idx >= (long long)base.arr->size()) throw ScriptError{ "Array index " + std::to_string(idx) + " is out of range" };
             (*base.arr)[(size_t)idx] = Coerce(MakeType(target.type.kind), value);
+            if (target.a->resolution == Resolution::Inherited) WriteInherited(*target.a, base);
             return;
         }
         case ExprKind::Member: {
@@ -816,6 +896,7 @@ Value Instance::Eval(const Expr& e, Frame& frame) {
         case ExprKind::Ident:
             if (e.resolution == Resolution::Local) return frame.locals[(size_t)e.slot];
             if (e.resolution == Resolution::Global) return globals[(size_t)e.slot];
+            if (e.resolution == Resolution::Inherited) return ReadInherited(e);
             if (e.resolution == Resolution::Component) {
                 Component* c = nullptr;
                 if (owner) {
@@ -915,6 +996,11 @@ Value Instance::EvalCall(const Expr& e, Frame& frame) {
             CallEventFromScript(*e.eventDef, args);
             return Value::Void();
         }
+        case Resolution::InheritedFunction:
+        case Resolution::InheritedEvent:
+        case Resolution::ParentFunction:
+        case Resolution::ParentEvent:
+            return CallInherited(e, frame);
         case Resolution::Builtin: {
             for (const ExprPtr& a : e.args) args.push_back(Eval(*a, frame));
             Runtime rt{ owner, this };
@@ -928,7 +1014,9 @@ Value Instance::EvalCall(const Expr& e, Frame& frame) {
                 Kind elem = e.a->a->type.elem;
                 if (elem == Kind::Float) for (Value& v : args) if (v.kind == Kind::Int) v = Value::Float((double)v.i);
             }
-            return e.method->fn(rt, self, args);
+            Value out = e.method->fn(rt, self, args);
+            if (e.a->a->resolution == Resolution::Inherited && e.a->a->type.kind == Kind::Array) WriteInherited(*e.a->a, self);
+            return out;
         }
         default: throw ScriptError{ "This call could not be resolved" };
     }
