@@ -15,6 +15,7 @@ class ActorClassCache {
 public:
     static ActorClassCache& Get();
 
+    std::vector<std::string> FindClassesByName(const std::string& name) const;
     const ActorAssetData* GetOrLoad(const std::string& assetPath);
     void Invalidate(const std::string& assetPath);
     void Clear();

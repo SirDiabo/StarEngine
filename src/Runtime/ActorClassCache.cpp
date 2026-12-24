@@ -1,3 +1,4 @@
+#include <filesystem>
 #include "ActorClassCache.h"
 #include "Core/ContentPathResolver.h"
 #include "Core/ObjectKindRegistry.h"
@@ -15,13 +16,27 @@ static std::string CanonicalKey(const std::string& assetPath) {
 
 void ActorClassCache::RegisterKindFor(const std::string& assetPath, const ActorAssetData& data) {
     if (assetPath.find('.') == std::string::npos) return;
-    ObjectKindRegistry::Get().RegisterKind(assetPath, IsClassPath(data.parentClass) ? data.parentClass : "Actor");
+    const std::string parentKind = IsClassPath(data.parentClass) ? data.parentClass : "Actor";
+    ObjectKindRegistry::Get().RegisterKind(assetPath, parentKind);
+    const std::string relative = ContentPathResolver::MakeRelative(assetPath);
+    if (relative != assetPath) ObjectKindRegistry::Get().RegisterKind(relative, parentKind);
 }
 
 const ActorAssetData* ActorClassCache::GetOrLoad(const std::string& assetPath) {
     const ActorAssetData* data = LoadClass(assetPath);
     if (data && IsClassPath(data->parentClass)) ResolveChain(assetPath);
     return data;
+}
+
+std::vector<std::string> ActorClassCache::FindClassesByName(const std::string& name) const {
+    std::vector<std::string> found;
+    std::error_code ec;
+    std::filesystem::recursive_directory_iterator it(ContentPathResolver::Resolve("."), std::filesystem::directory_options::skip_permission_denied, ec), end;
+    for (; !ec && it != end; it.increment(ec)) {
+        if (it->path().extension() != ".staractor" || it->path().stem().string() != name) continue;
+        found.push_back(ContentPathResolver::MakeRelative(it->path().lexically_normal().generic_string()));
+    }
+    return found;
 }
 
 static void MergeSignature(ClassSignature& merged, const ClassSignature& own, const std::string& path, std::vector<std::string>* errors) {

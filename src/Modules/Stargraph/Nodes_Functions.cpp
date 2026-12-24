@@ -1,3 +1,4 @@
+#include "ObjectPinRef.h"
 #include "StargraphBehavior.h"
 #include "Runtime/ChainedBehavior.h"
 #include "Nodes_Functions.h"
@@ -79,4 +80,36 @@ void RegisterFunctionNodes() {
         }
     };
     NodeRegistry::Get().RegisterNode(callFunction);
+
+    NodeTemplate external;
+    external.type = "Call_Actor_Function";
+    external.category = "Functions";
+    external.moduleName = "Stargraph";
+    external.hideFromContextMenu = true;
+    external.createPins = [](Node* node) {
+        node->inputs.push_back({ "In", PinType::Exec, true, false });
+        node->inputs.push_back({ "Target", PinType::Object, true, false, 0, "", false, "Actor" });
+        node->inputs.push_back({ "Function Name", PinType::String, true, false, 0, "" });
+        node->outputs.push_back({ "Out", PinType::Exec, false, true });
+    };
+    external.execute = [](Node& node, Stargraph&, ExecutionContext& ctx) {
+        std::string targetRef;
+        std::string functionName;
+        BehaviorCallParams args;
+        for (const Pin& p : node.inputs) {
+            if (p.type == PinType::Exec) continue;
+            if (p.name == "Target") targetRef = p.defaultValue;
+            else if (p.name == "Function Name") functionName = p.defaultValue;
+            else args.emplace_back(p.name, p.defaultValue);
+        }
+        if (targetRef.empty() || functionName.empty()) return;
+        Actor* target = ObjectPinRef::ResolveAs<Actor>(node, targetRef, "Actor", ctx);
+        if (!target || !target->GetBehavior()) return;
+        std::string result;
+        if (!target->GetBehavior()->CallActorFunction(target, functionName, args, result)) return;
+        for (Pin& p : node.outputs) {
+            if (p.type != PinType::Exec) { p.defaultValue = result; break; }
+        }
+    };
+    NodeRegistry::Get().RegisterNode(external);
 }

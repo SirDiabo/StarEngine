@@ -62,6 +62,8 @@ static std::string NodeMenuDisplayLabel(const std::string& rawType) {
         display = "Event " + display.substr(18);
     } else if (display.rfind("Call_Function:", 0) == 0) {
         display = "Function " + display.substr(14);
+    } else if (display.rfind("Call_Actor_Function:", 0) == 0) {
+        display = "Function " + display.substr(20);
     } else if (display.rfind("Input_Mapping:", 0) == 0) {
         display = "Key " + display.substr(14);
     } else if (display.rfind("Get_External_Var:", 0) == 0) {
@@ -2193,6 +2195,9 @@ void StargraphEditorPanel::SpawnNodeFromMenu(const std::string& nodeTypeIdIn, co
     } else if (nodeType.rfind("Call_Function:", 0) == 0) {
         functionName = nodeType.substr(14);
         nodeType = "Call_Function";
+    } else if (nodeType.rfind("Call_Actor_Function:", 0) == 0) {
+        functionName = nodeType.substr(20);
+        nodeType = "Call_Actor_Function";
     } else if (nodeType.rfind("Input_Mapping:", 0) == 0) {
         mappingName = nodeType.substr(14);
         nodeType = "Input_Mapping";
@@ -2228,14 +2233,15 @@ void StargraphEditorPanel::SpawnNodeFromMenu(const std::string& nodeTypeIdIn, co
                 break;
             }
         }
-        Node* targetEvent = graph.FindCustomEventByName(eventName);
-        if (!targetEvent && !sourceKind.empty()) {
+        const bool otherEvent = ActorClassCache::IsClassPath(sourceKind);
+        Node* targetEvent = otherEvent ? nullptr : graph.FindCustomEventByName(eventName);
+        if (!targetEvent && !otherEvent && !sourceKind.empty()) {
             if (const Stargraph* ext = StargraphAssetCache::Get().GetOrLoad(sourceKind)) {
                 targetEvent = const_cast<Stargraph*>(ext)->FindCustomEventByName(eventName);
             }
         }
-        if (!targetEvent && sourceKind.empty()) {
-            const ClassSignature inherited = InheritedSignatureOf(graph.parentClass);
+        if (!targetEvent && (sourceKind.empty() || otherEvent)) {
+            const ClassSignature inherited = InheritedSignatureOf(otherEvent ? sourceKind : graph.parentClass);
             if (const SigEvent* ev = inherited.FindEvent(eventName)) {
                 AddSignaturePins(ActiveGraph(), *node, false, ev->params);
                 node->title = "Event " + eventName;
@@ -2265,9 +2271,10 @@ void StargraphEditorPanel::SpawnNodeFromMenu(const std::string& nodeTypeIdIn, co
                 break;
             }
         }
-        graph.RefreshCallFunctionPins(*node, ActiveGraph());
-        if (!graph.FindFunction(functionName)) {
-            const ClassSignature inherited = InheritedSignatureOf(graph.parentClass);
+        const bool onOther = nodeType == "Call_Actor_Function";
+        if (!onOther) graph.RefreshCallFunctionPins(*node, ActiveGraph());
+        if (onOther || !graph.FindFunction(functionName)) {
+            const ClassSignature inherited = InheritedSignatureOf(onOther ? sourceKind : graph.parentClass);
             if (const SigFunction* fn = inherited.FindFunction(functionName)) {
                 AddSignaturePins(ActiveGraph(), *node, false, fn->params);
                 AddSignaturePins(ActiveGraph(), *node, true, fn->returns);
@@ -2290,8 +2297,8 @@ void StargraphEditorPanel::SpawnNodeFromMenu(const std::string& nodeTypeIdIn, co
                 break;
             }
         }
-        if (sourceKind.empty()) {
-            const ClassSignature inherited = InheritedSignatureOf(graph.parentClass);
+        if (sourceKind.empty() || ActorClassCache::IsClassPath(sourceKind)) {
+            const ClassSignature inherited = InheritedSignatureOf(sourceKind.empty() ? graph.parentClass : sourceKind);
             if (const SigVariable* v = inherited.FindVariable(externalVarName)) {
                 Variable typed;
                 typed.type = PinTypeOf(v->type);
@@ -2313,8 +2320,8 @@ void StargraphEditorPanel::SpawnNodeFromMenu(const std::string& nodeTypeIdIn, co
                 break;
             }
         }
-        if (sourceKind.empty()) {
-            for (const ComponentDecl& comp : InheritedComponentsOf(graph.parentClass))
+        if (sourceKind.empty() || ActorClassCache::IsClassPath(sourceKind)) {
+            for (const ComponentDecl& comp : InheritedComponentsOf(sourceKind.empty() ? graph.parentClass : sourceKind))
                 if (comp.name == externalCompName) node->componentClass = comp.componentType;
         }
         if (node->componentClass.empty()) {
@@ -2497,7 +2504,9 @@ void StargraphEditorPanel::RenderNodeContextMenu() {
         entries.push_back({"Functions", "Call_Function:" + fn.name});
     }
 
-    if (sourceKind.empty() || filterCompatibleWithPin == -1) {
+    const bool otherClass = ActorClassCache::IsClassPath(sourceKind);
+    if (sourceKind.empty() || otherClass || filterCompatibleWithPin == -1) {
+        const std::string memberClass = otherClass ? sourceKind : graph.parentClass;
         auto offer = [&](const char* category, const std::string& id) {
             std::string label = NodeMenuDisplayLabel(id);
             for (char& c : label) c = (char)tolower(c);
@@ -2505,15 +2514,15 @@ void StargraphEditorPanel::RenderNodeContextMenu() {
             for (const auto& e : entries) if (e.second == id) return;
             entries.push_back({category, id});
         };
-        const ClassSignature inherited = InheritedSignatureOf(graph.parentClass);
+        const ClassSignature inherited = InheritedSignatureOf(memberClass);
         for (const SigVariable& v : inherited.variables) {
-            if (v.type.isArray || PinTypeOf(v.type) == PinType::None || graph.FindVariable(v.name)) continue;
+            if (v.type.isArray || PinTypeOf(v.type) == PinType::None || (!otherClass && graph.FindVariable(v.name))) continue;
             offer("Variables", "Get_External_Var:" + v.name);
             offer("Variables", "Set_External_Var:" + v.name);
         }
-        for (const SigFunction& fn : inherited.functions) offer("Functions", "Call_Function:" + fn.name);
+        for (const SigFunction& fn : inherited.functions) offer("Functions", (otherClass ? "Call_Actor_Function:" : "Call_Function:") + fn.name);
         for (const SigEvent& ev : inherited.events) offer("Events", "Call_Custom_Event:" + ev.name);
-        for (const ComponentDecl& comp : InheritedComponentsOf(graph.parentClass)) offer("Components", "Get_External_Component:" + comp.name);
+        for (const ComponentDecl& comp : InheritedComponentsOf(memberClass)) offer("Components", "Get_External_Component:" + comp.name);
     }
 
     if (openFunctionIndex >= 0) {
@@ -2564,7 +2573,7 @@ void StargraphEditorPanel::RenderNodeContextMenu() {
         }
     }
 
-    if (!sourceKind.empty() && sourceKind.find('.') != std::string::npos) {
+    if (!sourceKind.empty() && sourceKind.find('.') != std::string::npos && !ActorClassCache::IsClassPath(sourceKind)) {
         if (const Stargraph* externalGraph = StargraphAssetCache::Get().GetOrLoad(sourceKind)) {
             for (const Node& evNode : externalGraph->GetNodes()) {
                 if (evNode.type != "Custom_Event") continue;

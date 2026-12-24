@@ -648,6 +648,44 @@ bool Instance::CallOverride(const FuncDef& func, const std::vector<Value>& args,
     return true;
 }
 
+Actor* Instance::TargetOf(const Expr& member, Frame& frame) {
+    Actor* target = ResolveActor(Eval(*member.a, frame));
+    if (!target || !target->GetBehavior()) throw ScriptError{ "'" + member.name + "' was used on an empty actor reference" };
+    return target;
+}
+
+Value Instance::ReadExternal(const Expr& e, Frame& frame) {
+    ActorBehavior* behavior = TargetOf(e, frame)->GetBehavior();
+    if (e.type.kind == Kind::Array) {
+        std::vector<std::string> texts;
+        if (behavior->GetActorArray(e.name, texts)) {
+            Value array = Value::Array();
+            for (const std::string& text : texts) array.arr->push_back(Deserialize(MakeType(e.type.elem), text));
+            return array;
+        }
+    } else {
+        std::string text;
+        if (behavior->GetActorVariable(e.name, text)) return Deserialize(e.type, text);
+    }
+    throw ScriptError{ "The actor has no variable '" + e.name + "'" };
+}
+
+void Instance::WriteExternal(const Expr& e, Frame& frame, const Value& value) {
+    ActorBehavior* behavior = TargetOf(e, frame)->GetBehavior();
+    ReplicationMode mode;
+    NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
+    if (backend && behavior->FindReplicatedVariable(e.name, mode) && mode == ReplicationMode::ServerOnly && !backend->HasAuthority()) return;
+    bool written = false;
+    if (e.type.kind == Kind::Array) {
+        std::vector<std::string> texts;
+        if (value.arr) for (const Value& element : *value.arr) texts.push_back(Serialize(element));
+        written = behavior->SetActorArray(e.name, texts);
+    } else {
+        written = behavior->SetActorVariable(e.name, Serialize(Coerce(e.type, value)));
+    }
+    if (!written) throw ScriptError{ "The actor has no variable '" + e.name + "'" };
+}
+
 Value Instance::ReadInherited(const Expr& e) {
     if (chain && e.type.kind == Kind::Array) {
         std::vector<std::string> texts;
@@ -681,7 +719,9 @@ Value Instance::CallInherited(const Expr& e, Frame& frame) {
         Value value = Eval(*e.args[n], frame);
         params.emplace_back(n < e.paramNames.size() ? e.paramNames[n] : std::string(), Serialize(value));
     }
-    if (!chain) throw ScriptError{ "'" + e.name + "' needs a parent class" };
+    const bool external = e.resolution == Resolution::ExternalFunction || e.resolution == Resolution::ExternalEvent;
+    Actor* target = external ? TargetOf(*e.a, frame) : owner;
+    if (!external && !chain) throw ScriptError{ "'" + e.name + "' needs a parent class" };
     if (callDepth >= 64) throw ScriptError{ "Too many nested calls through the parent class" };
 
     static int chainDepth = 0;
@@ -691,16 +731,21 @@ Value Instance::CallInherited(const Expr& e, Frame& frame) {
     const int savedSteps = stepCount;
     std::string result;
     switch (e.resolution) {
+        case Resolution::ExternalFunction:
+            if (!target->GetBehavior()->CallActorFunction(target, e.name, params, result))
+                throw ScriptError{ "The actor has no function '" + e.name + "'" };
+            break;
         case Resolution::InheritedFunction: chain->CallChainFunction(owner, e.name, params, result); break;
         case Resolution::ParentFunction: chain->CallParentFunction(chainLevel, owner, e.name, params, result); break;
         case Resolution::ParentEvent: chain->CallParentEvent(chainLevel, owner, e.name, params); break;
         default: {
-            chain->CallChainEvent(owner, e.name, params);
+            if (external) target->GetBehavior()->OnCustomEvent(target, e.name, params);
+            else chain->CallChainEvent(owner, e.name, params);
             NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-            if (backend && owner && owner->GetNetId() != 0 && e.replication != ReplicationMode::Local &&
+            if (backend && target && target->GetNetId() != 0 && e.replication != ReplicationMode::Local &&
                 (e.replication == ReplicationMode::Replicated || backend->HasAuthority())) {
                 ReplicatedEventCall call;
-                call.netId = owner->GetNetId();
+                call.netId = target->GetNetId();
                 call.eventName = e.name;
                 call.reliable = e.reliable;
                 call.params = params;
@@ -710,7 +755,7 @@ Value Instance::CallInherited(const Expr& e, Frame& frame) {
         }
     }
     stepCount = savedSteps;
-    if (e.resolution == Resolution::InheritedFunction || e.resolution == Resolution::ParentFunction)
+    if (e.resolution == Resolution::InheritedFunction || e.resolution == Resolution::ParentFunction || e.resolution == Resolution::ExternalFunction)
         if (e.type.kind != Kind::Void) return Deserialize(e.type, result);
     return Value::Void();
 }
@@ -810,6 +855,7 @@ void Instance::AssignTo(const Expr& target, const Value& value, Frame& frame) {
             if (!base.arr || idx < 0 || idx >= (long long)base.arr->size()) throw ScriptError{ "Array index " + std::to_string(idx) + " is out of range" };
             (*base.arr)[(size_t)idx] = Coerce(MakeType(target.type.kind), value);
             if (target.a->resolution == Resolution::Inherited) WriteInherited(*target.a, base);
+            else if (target.a->resolution == Resolution::ExternalVar) WriteExternal(*target.a, frame, base);
             return;
         }
         case ExprKind::Member: {
@@ -830,7 +876,9 @@ void Instance::AssignTo(const Expr& target, const Value& value, Frame& frame) {
                 WriteElementField(base, target.fieldKey, value);
                 return;
             }
-            if (target.resolution == Resolution::Property && target.property && target.property->set) {
+            if (target.resolution == Resolution::ExternalVar) {
+                WriteExternal(target, frame, value);
+            } else if (target.resolution == Resolution::Property && target.property && target.property->set) {
                 Value base = Eval(*target.a, frame);
                 Runtime rt{ owner, this };
                 target.property->set(rt, base, value);
@@ -995,6 +1043,7 @@ Value Instance::Eval(const Expr& e, Frame& frame) {
         case ExprKind::Member: {
             Value base = Eval(*e.a, frame);
             if (e.resolution == Resolution::VecField) return Value::Float(e.slot == 0 ? base.x : e.slot == 1 ? base.y : base.z);
+            if (e.resolution == Resolution::ExternalVar) return ReadExternal(e, frame);
             if (e.resolution == Resolution::ComponentField) return ReadComponentField(base, e.fieldKey);
             if (e.resolution == Resolution::ElementField) return ReadElementField(base, e.fieldKey);
             if (e.resolution == Resolution::Property && e.property) {
@@ -1036,6 +1085,8 @@ Value Instance::EvalCall(const Expr& e, Frame& frame) {
         case Resolution::InheritedEvent:
         case Resolution::ParentFunction:
         case Resolution::ParentEvent:
+        case Resolution::ExternalFunction:
+        case Resolution::ExternalEvent:
             return CallInherited(e, frame);
         case Resolution::Builtin: {
             for (const ExprPtr& a : e.args) args.push_back(Eval(*a, frame));
@@ -1052,6 +1103,7 @@ Value Instance::EvalCall(const Expr& e, Frame& frame) {
             }
             Value out = e.method->fn(rt, self, args);
             if (e.a->a->resolution == Resolution::Inherited && e.a->a->type.kind == Kind::Array) WriteInherited(*e.a->a, self);
+            if (e.a->a->resolution == Resolution::ExternalVar && e.a->a->type.kind == Kind::Array) WriteExternal(*e.a->a, frame, self);
             return out;
         }
         default: throw ScriptError{ "This call could not be resolved" };

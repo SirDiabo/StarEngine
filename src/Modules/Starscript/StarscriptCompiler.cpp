@@ -1,3 +1,4 @@
+#include "Runtime/ActorClassCache.h"
 #include "StarscriptCompiler.h"
 #include "StarscriptParser.h"
 #include "StarscriptBuiltins.h"
@@ -58,8 +59,15 @@ public:
         }
     }
 
+    bool declarationsOnly = false;
+
     void Run() {
         ResolveDeclarations();
+        if (declarationsOnly) {
+            program.valid = program.diagnostics.empty();
+            return;
+        }
+        for (const std::string& path : referencedClasses) ActorClassCache::Get().GetOrLoad(path);
         for (auto& f : program.funcs) CheckFunction(*f);
         for (auto& e : program.events) CheckEvent(*e);
         program.valid = program.diagnostics.empty();
@@ -74,6 +82,7 @@ private:
     std::unordered_map<std::string, std::string> allElementIds;
     std::unordered_map<std::string, const EventDef*> customEvents;
     const ClassSignature* parent = nullptr;
+    std::unordered_set<std::string> referencedClasses;
     bool widgetMode = false;
 
     static SType FromSigType(const SigType& type) {
@@ -101,10 +110,11 @@ private:
         return objectKind.empty() ? MakeType(kind) : MakeObjectType(kind, objectKind);
     }
 
-    bool CheckInheritedCall(Expr& e, const std::string& name, bool explicitParent) {
-        if (!parent) return false;
-        const SigFunction* function = parent->FindFunction(name);
-        const SigEvent* event = function ? nullptr : parent->FindEvent(name);
+    bool CheckInheritedCall(Expr& e, const std::string& name, bool explicitParent, const ClassSignature* external = nullptr) {
+        const ClassSignature* source = external ? external : parent;
+        if (!source) return false;
+        const SigFunction* function = source->FindFunction(name);
+        const SigEvent* event = function ? nullptr : source->FindEvent(name);
         const bool lifecycle = explicitParent && (name == "BeginPlay" || name == "Tick" || name == "EndPlay" || name == "Destroyed");
         if (!function && !event && !lifecycle) return false;
 
@@ -123,7 +133,8 @@ private:
             }
         }
         if (event) { e.replication = event->replication; e.reliable = event->reliable; }
-        if (function) e.resolution = explicitParent ? Resolution::ParentFunction : Resolution::InheritedFunction;
+        if (external) e.resolution = function ? Resolution::ExternalFunction : Resolution::ExternalEvent;
+        else if (function) e.resolution = explicitParent ? Resolution::ParentFunction : Resolution::InheritedFunction;
         else e.resolution = explicitParent ? Resolution::ParentEvent : Resolution::InheritedEvent;
         CheckArgs(e, params, name);
         return true;
@@ -168,6 +179,16 @@ private:
         if (ref.name != "WidgetElement" && ObjectKindRegistry::Get().IsCompatible(ref.name, "WidgetElement")) {
             out = MakeObjectType(Kind::Element, ref.name);
             return true;
+        }
+        const std::vector<std::string> classes = ActorClassCache::Get().FindClassesByName(ref.name);
+        if (classes.size() == 1) {
+            referencedClasses.insert(classes[0]);
+            out = MakeObjectType(Kind::Actor, classes[0]);
+            return true;
+        }
+        if (classes.size() > 1) {
+            Error(ref.line, ref.column, "More than one actor class is named '" + ref.name + "'");
+            return false;
         }
         Error(ref.line, ref.column, "Unknown type '" + ref.name + "'");
         return false;
@@ -562,6 +583,7 @@ private:
     }
 
     bool IsLValue(Expr& e) {
+        if (e.resolution == Resolution::ExternalVar) return true;
         switch (e.kind) {
             case ExprKind::Ident: return e.resolution == Resolution::Local || e.resolution == Resolution::Global || e.resolution == Resolution::Inherited;
             case ExprKind::Index: return e.resolution == Resolution::ArrayIndex;
@@ -788,6 +810,13 @@ private:
                 return ElementFieldScriptType(*field);
             }
         }
+        if (base.kind == Kind::Actor && ActorClassCache::IsClassPath(base.objectKind)) {
+            const ClassSignature other = ActorClassCache::Get().GetSignature(base.objectKind);
+            if (const SigVariable* variable = other.FindVariable(e.name)) {
+                e.resolution = Resolution::ExternalVar;
+                return FromSigType(variable->type);
+            }
+        }
         Error(e.line, e.column, base.ToString() + " has no property '" + e.name + "'");
         return MakeType(Kind::Void);
     }
@@ -844,7 +873,14 @@ private:
             if (const BuiltinDef* b = FindBuiltin(name)) {
                 e.resolution = Resolution::Builtin;
                 e.builtin = b;
-                return CheckBuiltin(e, *b);
+                const SType result = CheckBuiltin(e, *b);
+                if (name == "get_actor_of_class" && e.args.size() == 1 && e.args[0]->kind == ExprKind::Literal &&
+                    ActorClassCache::IsClassPath(e.args[0]->literal.s)) {
+                    referencedClasses.insert(e.args[0]->literal.s);
+                    if (!declarationsOnly && !inInitializer) ActorClassCache::Get().GetOrLoad(e.args[0]->literal.s);
+                    return MakeObjectType(Kind::Actor, e.args[0]->literal.s);
+                }
+                return result;
             }
 
             Error(callee.line, callee.column, "Unknown function '" + name + "'");
@@ -868,6 +904,10 @@ private:
                 return recv;
             }
             const MethodDef* m = FindMethod(recv.kind, callee.name, recv.objectKind);
+            if (!m && recv.kind == Kind::Actor && ActorClassCache::IsClassPath(recv.objectKind)) {
+                const ClassSignature other = ActorClassCache::Get().GetSignature(recv.objectKind);
+                if (CheckInheritedCall(e, callee.name, false, &other)) return InheritedReturn(e, &other);
+            }
             if (!m) {
                 Error(callee.line, callee.column, recv.ToString() + " has no method '" + callee.name + "'");
                 for (ExprPtr& a : e.args) CheckExpr(*a, nullptr);
@@ -893,9 +933,10 @@ private:
         return MakeType(Kind::Void);
     }
 
-    SType InheritedReturn(Expr& e) {
-        if (e.resolution != Resolution::InheritedFunction && e.resolution != Resolution::ParentFunction) return MakeType(Kind::Void);
-        const SigFunction* function = parent->FindFunction(e.name);
+    SType InheritedReturn(Expr& e, const ClassSignature* external = nullptr) {
+        if (e.resolution != Resolution::InheritedFunction && e.resolution != Resolution::ParentFunction &&
+            e.resolution != Resolution::ExternalFunction) return MakeType(Kind::Void);
+        const SigFunction* function = (external ? external : parent)->FindFunction(e.name);
         if (!function || function->returns.empty()) return MakeType(Kind::Void);
         if (function->returns[0].type.isArray) {
             Error(e.line, e.column, "'" + e.name + "' returns an array, which an inherited call cannot pass yet");
@@ -970,9 +1011,10 @@ private:
 
 }
 
-static std::shared_ptr<Program> RunCompiler(const std::string& source, const std::vector<ComponentDecl>& components, const std::vector<WidgetElementInfo>* elements, const ClassSignature* parent) {
+static std::shared_ptr<Program> RunCompiler(const std::string& source, const std::vector<ComponentDecl>& components, const std::vector<WidgetElementInfo>* elements, const ClassSignature* parent, bool declarationsOnly = false) {
     std::unique_ptr<Program> program = Parse(source);
     Compiler compiler(*program, components, elements, parent);
+    compiler.declarationsOnly = declarationsOnly;
     compiler.Run();
     std::stable_sort(program->diagnostics.begin(), program->diagnostics.end(),
         [](const Diagnostic& a, const Diagnostic& b) { return a.line < b.line || (a.line == b.line && a.column < b.column); });
@@ -980,8 +1022,8 @@ static std::shared_ptr<Program> RunCompiler(const std::string& source, const std
     return std::shared_ptr<Program>(std::move(program));
 }
 
-std::shared_ptr<Program> Compile(const std::string& source, const std::vector<ComponentDecl>& components, const ClassSignature* parent) {
-    return RunCompiler(source, components, nullptr, parent);
+std::shared_ptr<Program> Compile(const std::string& source, const std::vector<ComponentDecl>& components, const ClassSignature* parent, bool declarationsOnly) {
+    return RunCompiler(source, components, nullptr, parent, declarationsOnly);
 }
 
 std::shared_ptr<Program> CompileWidget(const std::string& source, const std::vector<WidgetElementInfo>& elements) {

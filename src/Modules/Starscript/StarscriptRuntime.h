@@ -120,6 +120,9 @@ private:
     Flow ExecStmt(const Stmt& stmt, Frame& frame);
     Value Eval(const Expr& expr, Frame& frame);
     bool CallOverride(const FuncDef& func, const std::vector<Value>& args, Value& out);
+    Actor* TargetOf(const Expr& expr, Frame& frame);
+    Value ReadExternal(const Expr& expr, Frame& frame);
+    void WriteExternal(const Expr& expr, Frame& frame, const Value& value);
     Value ReadInherited(const Expr& expr);
     void WriteInherited(const Expr& expr, const Value& value);
     Value CallInherited(const Expr& expr, Frame& frame);

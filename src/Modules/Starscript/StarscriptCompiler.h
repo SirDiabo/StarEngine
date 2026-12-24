@@ -11,7 +11,8 @@ struct WidgetElementInfo {
     std::string className;
 };
 
-std::shared_ptr<Program> Compile(const std::string& source, const std::vector<ComponentDecl>& components, const ClassSignature* parent = nullptr);
+std::shared_ptr<Program> Compile(const std::string& source, const std::vector<ComponentDecl>& components, const ClassSignature* parent = nullptr,
+                                 bool declarationsOnly = false);
 std::shared_ptr<Program> CompileWidget(const std::string& source, const std::vector<WidgetElementInfo>& elements);
 
 std::string NormalizeEventName(const std::string& name);

@@ -69,11 +69,12 @@ std::vector<SigParam> ToSigParams(const std::vector<ParamDef>& params) {
     return out;
 }
 
-static std::shared_ptr<Program> CompileContent(const StarscriptContent& content, const std::vector<ComponentDecl>& own) {
-    if (content.inheritedKey.empty()) return Compile(content.source, own);
+static std::shared_ptr<Program> CompileContent(const StarscriptContent& content, const std::vector<ComponentDecl>& own,
+                                               bool declarationsOnly = false) {
+    if (content.inheritedKey.empty()) return Compile(content.source, own, nullptr, declarationsOnly);
     std::vector<ComponentDecl> components = content.inheritedComponents;
     components.insert(components.end(), own.begin(), own.end());
-    return Compile(content.source, components, &content.inheritedSignature);
+    return Compile(content.source, components, &content.inheritedSignature, declarationsOnly);
 }
 
 ClassSignature DescribeProgram(const Program& program) {
@@ -179,10 +180,9 @@ void RegisterStarscriptInterface() {
     };
 
     info.describeClass = [](IBehaviorContent& base, const std::vector<ComponentDecl>& components) {
-        StarscriptContent& content = static_cast<StarscriptContent&>(base);
-        if (!content.compiled) content.compiled = CompileContent(content, components);
-        if (!content.compiled || !content.compiled->valid) return ClassSignature();
-        return DescribeProgram(*content.compiled);
+        const std::shared_ptr<Program> declared = CompileContent(static_cast<StarscriptContent&>(base), components, true);
+        if (!declared || !declared->valid) return ClassSignature();
+        return DescribeProgram(*declared);
     };
 
     info.listExposedVariables = [](IBehaviorContent& base, const std::vector<ComponentDecl>& components) {
