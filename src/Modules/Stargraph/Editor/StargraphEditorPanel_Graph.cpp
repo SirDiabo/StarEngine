@@ -2020,6 +2020,24 @@ if (CheckCollisionPointCircle(mousePos, pinPos, scaledRadius + 4) && CheckCollis
         }
     }
 
+    if (DragDrop::Matches("StargraphInherited")) {
+        const Vector2 mp = GetMousePosition();
+        std::string nodeId = DragDrop::Payload();
+        const bool alt = IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT);
+        const bool variable = nodeId.rfind("Get_External_Var:", 0) == 0;
+        if (variable) DrawText("(Alt=Set)", (int)(mp.x + 18), (int)(mp.y + 18), 12, { 130, 130, 140, 255 });
+        if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+            if (CheckCollisionPointRec(mp, graphArea) && nodeId.rfind("Array:", 0) != 0) {
+                if (variable && alt) nodeId = "Set_External_Var:" + nodeId.substr(17);
+                nodeMenuPos = mp;
+                filterCompatibleWithPin = -1;
+                SpawnNodeFromMenu(nodeId, "");
+                isDirty = true;
+            }
+            DragDrop::Consume();
+        }
+    }
+
     if (DragDrop::Matches("StargraphFunction")) {
         Vector2 mp = GetMousePosition();
         int funcIndex = atoi(DragDrop::Payload().c_str());
@@ -2047,7 +2065,9 @@ if (CheckCollisionPointCircle(mousePos, pinPos, scaledRadius + 4) && CheckCollis
         Vector2 mp = GetMousePosition();
         const std::string& compId = DragDrop::Payload();
         const ComponentDecl* comp = nullptr;
-        for (const ComponentDecl& c : graph.GetComponents()) {
+        std::vector<ComponentDecl> droppable = InheritedComponentsOf(graph.parentClass);
+        droppable.insert(droppable.end(), graph.GetComponents().begin(), graph.GetComponents().end());
+        for (const ComponentDecl& c : droppable) {
             if (c.id == compId) { comp = &c; break; }
         }
         if (comp && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {

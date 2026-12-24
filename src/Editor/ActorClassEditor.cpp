@@ -192,6 +192,16 @@ void ActorClassEditor::BuildOutlinerChrome() {
 
     compRoot->AddChild(compList);
 
+    inheritedList = new TreeListElement();
+    inheritedList->dragKind = "StargraphComponent";
+    inheritedList->allowReorder = false;
+    inheritedList->allowReparent = false;
+    inheritedList->allowExternalDrag = true;
+    inheritedList->allowRename = false;
+    inheritedList->rowHeight = 18.0f;
+    inheritedList->scrollEnabled = true;
+    compRoot->AddChild(inheritedList);
+
     compEmptyText = new TextElement();
     compEmptyText->text = "No components";
     compEmptyText->fontSize = 11.0f;
@@ -267,9 +277,29 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
     compList->dropLineColor = theme.accent;
 
     float listHeight = area.y + area.height - 4 - y;
-    compList->size = { 0.0f, comps.empty() ? 0.0f : listHeight };
+    const std::vector<ComponentDecl> inherited = host.inheritedComponents ? host.inheritedComponents() : std::vector<ComponentDecl>();
+    std::vector<TreeListElement::Entry> inheritedEntries;
+    for (const ComponentDecl& comp : inherited) {
+        TreeListElement::Entry entry;
+        entry.id = comp.id;
+        entry.label = comp.name + " (" + comp.componentType + ")";
+        entry.parentId = comp.parentId;
+        entry.iconColor = Fade(Color{ 90, 150, 210, 255 }, 0.4f);
+        inheritedEntries.push_back(entry);
+    }
+    inheritedList->SetEntries(inheritedEntries);
+    inheritedList->backgroundColor = { 0, 0, 0, 0 };
+    inheritedList->rowColor = Fade(theme.textSecondary, 0.7f);
+    inheritedList->rowAltColor = { 0, 0, 0, 20 };
+    inheritedList->rowHoveredColor = theme.surfaceHover;
+
+    float ownHeight = listHeight;
+    if (!inherited.empty()) ownHeight = std::min((float)comps.size() * 19.0f + 2.0f, listHeight * 0.6f);
+    inheritedList->visible = !inherited.empty();
+    inheritedList->size = { 0.0f, inherited.empty() ? 0.0f : listHeight - (comps.empty() ? 0.0f : ownHeight + compRoot->childSpacing) };
+    compList->size = { 0.0f, comps.empty() ? 0.0f : ownHeight };
     compList->visible = !comps.empty();
-    compEmptyText->visible = comps.empty();
+    compEmptyText->visible = comps.empty() && inherited.empty();
     compEmptyText->color = theme.textSecondary;
 
     compRoot->backgroundColor = { 0, 0, 0, 0 };

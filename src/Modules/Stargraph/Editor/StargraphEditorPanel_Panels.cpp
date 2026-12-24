@@ -1,3 +1,4 @@
+#include "Runtime/ActorClassCache.h"
 #include "StargraphEditorPanel.h"
 #include "Modules/Stargraph/NodeRegistry.h"
 #include "Core/InputKeyNames.h"
@@ -127,6 +128,11 @@ void StargraphEditorPanel::BuildLeftPanelChrome() {
     };
     leftRoot->AddChild(funcList);
 
+    inheritedFuncList = makeList("StargraphInherited", true);
+    inheritedFuncList->allowReorder = false;
+    inheritedFuncList->allowRename = false;
+    leftRoot->AddChild(inheritedFuncList);
+
     leftRoot->AddChild(makeButton("+ Function", [this]() {
         graph.AddFunction("NewFunction");
         int index = (int)graph.GetFunctions().size() - 1;
@@ -175,6 +181,11 @@ void StargraphEditorPanel::BuildLeftPanelChrome() {
         isDirty = true;
     };
     leftRoot->AddChild(varList);
+
+    inheritedVarList = makeList("StargraphInherited", true);
+    inheritedVarList->allowReorder = false;
+    inheritedVarList->allowRename = false;
+    leftRoot->AddChild(inheritedVarList);
 
     leftRoot->AddChild(makeButton("+ Variable", [this]() {
         Variable v;
@@ -324,6 +335,42 @@ void StargraphEditorPanel::RenderLeftPanel(Rectangle panel) {
     }
     styleList(varList, (int)vars.size());
     varList->SetEntries(varEntries);
+
+    {
+        const ClassSignature inherited = ActorClassCache::IsClassPath(graph.parentClass)
+            ? ActorClassCache::Get().GetSignature(graph.parentClass) : ClassSignature();
+        std::vector<TreeListElement::Entry> callables;
+        auto add = [](std::vector<TreeListElement::Entry>& list, const std::string& id, const std::string& label, Color icon) {
+            TreeListElement::Entry entry;
+            entry.id = id;
+            entry.label = label;
+            entry.iconColor = icon;
+            list.push_back(entry);
+        };
+        for (const SigFunction& fn : inherited.functions) {
+            if (!graph.FindFunction(fn.name)) add(callables, "Call_Function:" + fn.name, fn.name + " (inherited)", { 0, 0, 0, 0 });
+        }
+        for (const SigEvent& ev : inherited.events) {
+            if (!graph.FindCustomEventByName(ev.name)) add(callables, "Call_Custom_Event:" + ev.name, ev.name + " (inherited event)", { 0, 0, 0, 0 });
+        }
+        std::vector<TreeListElement::Entry> variables;
+        for (const SigVariable& v : inherited.variables) {
+            const PinType type = v.type.kind == SigKind::Bool ? PinType::Boolean : v.type.kind == SigKind::Int ? PinType::Integer
+                : v.type.kind == SigKind::String ? PinType::String : v.type.kind == SigKind::Vec3 ? PinType::Vec3
+                : v.type.kind == SigKind::Rotator ? PinType::Rotator : v.type.kind == SigKind::Object ? PinType::Object : PinType::Float;
+            add(variables, (v.type.isArray ? "Array:" : "Get_External_Var:") + v.name,
+                v.name + (v.type.isArray ? " [] (inherited)" : " (inherited)"), Fade(GetPinColor(type), 0.4f));
+        }
+        auto showInherited = [&](TreeListElement* list, const std::vector<TreeListElement::Entry>& entries) {
+            styleList(list, (int)entries.size());
+            list->rowColor = Fade(theme.textSecondary, 0.7f);
+            list->visible = !entries.empty();
+            if (entries.empty()) list->size = { 0.0f, 0.0f };
+            list->SetEntries(entries);
+        };
+        showInherited(inheritedFuncList, callables);
+        showInherited(inheritedVarList, variables);
+    }
 
     bool hasOpenFunction = openFunctionIndex >= 0 && openFunctionIndex < (int)graph.GetFunctions().size();
     localVarSection->visible = hasOpenFunction;

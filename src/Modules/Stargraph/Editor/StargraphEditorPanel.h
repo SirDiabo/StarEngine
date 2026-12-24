@@ -134,6 +134,8 @@ private:
     TreeListElement* funcList = nullptr;
     TreeListElement* varList = nullptr;
     TreeListElement* localVarList = nullptr;
+    TreeListElement* inheritedFuncList = nullptr;
+    TreeListElement* inheritedVarList = nullptr;
     VerticalBoxElement* localVarSection = nullptr;
     ChoicePopup leftContextMenu;
     int leftContextKind = -1;

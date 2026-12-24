@@ -1,3 +1,4 @@
+#include "Runtime/ActorClassCache.h"
 #include "StarscriptPanels.h"
 #include "StarscriptEditorSession.h"
 #include "Editor/UITheme.h"
@@ -141,6 +142,14 @@ void StarscriptOutlinePanel::Render() {
             if (v->exposeOnSpawn) tag += (tag.empty() ? "" : ", ") + std::string("exposed");
             rows.push_back({ v->name + ": " + v->type.ToString(), tag, v->line - 1, false, theme.textPrimary });
         }
+        ClassSignature inherited;
+        const std::string path = session->GetFilePath();
+        const ActorAssetData* data = path.empty() ? nullptr : ActorClassCache::Get().GetOrLoad(path);
+        if (data && ActorClassCache::IsClassPath(data->parentClass)) inherited = ActorClassCache::Get().GetSignature(data->parentClass);
+        const Color faded = Fade(theme.textSecondary, 0.7f);
+        for (const SigVariable& v : inherited.variables)
+            rows.push_back({ v.name + ": " + v.type.ToText(), "inherited", -1, false, faded });
+
         rows.push_back({ "Functions", "", -1, true, theme.sectionHeader });
         for (const auto& f : program->funcs) {
             std::string sig = f->name + "(";
@@ -148,6 +157,9 @@ void StarscriptOutlinePanel::Render() {
             sig += ")";
             std::string tag = f->ret.kind == Kind::Void ? "" : "-> " + f->ret.ToString();
             rows.push_back({ sig, tag, f->line - 1, false, theme.textPrimary });
+        }
+        for (const SigFunction& fn : inherited.functions) {
+            if (!program->funcIndex.count(fn.name)) rows.push_back({ fn.name + "()", "inherited", -1, false, faded });
         }
         rows.push_back({ "Events", "", -1, true, theme.sectionHeader });
         for (const auto& e : program->events) {
@@ -161,6 +173,11 @@ void StarscriptOutlinePanel::Render() {
             if (e->replication == ReplicationMode::Replicated) tag = "replicated";
             else if (e->replication == ReplicationMode::ServerOnly) tag = "server only";
             rows.push_back({ label, tag, e->line - 1, false, theme.textPrimary });
+        }
+        for (const SigEvent& ev : inherited.events) {
+            bool own = false;
+            for (const auto& e : program->events) own = own || e->name == ev.name;
+            if (!own) rows.push_back({ ev.name + "()", "inherited", -1, false, faded });
         }
     }
 
@@ -182,8 +199,8 @@ void StarscriptOutlinePanel::Render() {
             continue;
         }
 
-        bool hov = Hover(r) && Hover(list);
-        bool active = row.line == currentLine;
+        bool hov = row.line >= 0 && Hover(r) && Hover(list);
+        bool active = row.line >= 0 && row.line == currentLine;
         if (active) DrawRectangleRec(r, theme.surfaceSelected);
         else if (hov) DrawRectangleRec(r, theme.surfaceHover);
 

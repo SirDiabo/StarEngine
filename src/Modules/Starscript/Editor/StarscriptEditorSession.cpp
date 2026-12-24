@@ -25,6 +25,10 @@ StarscriptEditorSession::StarscriptEditorSession() {
     host.settings = [this]() -> ActorSettings& { return actorSettings; };
     host.markDirty = [this]() { isDirty = true; componentsRevision++; };
     host.onComponentSelected = []() {};
+    host.inheritedComponents = [this]() {
+        const ActorAssetData* data = filePath.empty() ? nullptr : ActorClassCache::Get().GetOrLoad(filePath);
+        return data ? ActorClassCache::Get().InheritedComponents(data->parentClass) : std::vector<ComponentDecl>();
+    };
     actorEditor.SetHost(std::move(host));
 
     code.onTextChanged = [this]() { isDirty = true; compileTimer = 0.35f; NotifyDirty(); };

@@ -38,6 +38,7 @@ void StargraphEditorPanel::Initialize() {
     host.settings = [this]() -> ActorSettings& { return graph.GetActorSettings(); };
     host.markDirty = [this]() { isDirty = true; };
     host.onComponentSelected = [this]() { ClearOtherLeftSelections(3); };
+    host.inheritedComponents = [this]() { return ActorClassCache::Get().InheritedComponents(graph.parentClass); };
     actorEditor.SetHost(std::move(host));
 
     if (undoDocument) return;

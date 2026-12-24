@@ -28,6 +28,14 @@ const ActorAssetData* ActorClassCache::GetOrLoad(const std::string& assetPath) {
     return data;
 }
 
+std::vector<ComponentDecl> ActorClassCache::InheritedComponents(const std::string& parentClass) {
+    std::vector<ComponentDecl> out;
+    if (!IsClassPath(parentClass)) return out;
+    for (const ActorAssetData* level : ResolveChain(parentClass).levels)
+        out.insert(out.end(), level->components.begin(), level->components.end());
+    return out;
+}
+
 std::vector<std::string> ActorClassCache::FindClassesByName(const std::string& name) const {
     std::vector<std::string> found;
     std::error_code ec;

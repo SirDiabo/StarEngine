@@ -40,6 +40,7 @@ struct ActorClassEditorHost {
     std::function<ActorSettings&()> settings;
     std::function<void()> markDirty;
     std::function<void()> onComponentSelected;
+    std::function<std::vector<ComponentDecl>()> inheritedComponents;
 };
 
 class ActorClassEditor {
@@ -103,6 +104,7 @@ private:
     Widget* compChrome = nullptr;
     VerticalBoxElement* compRoot = nullptr;
     TreeListElement* compList = nullptr;
+    TreeListElement* inheritedList = nullptr;
     TextElement* compEmptyText = nullptr;
     SearchableListPopup addComponentMenu;
 
