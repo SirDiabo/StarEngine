@@ -1,4 +1,5 @@
 #pragma once
+#include "Editor/ChoicePopup.h"
 #include "Core/Panel.h"
 #include "raylib.h"
 
@@ -23,4 +24,7 @@ public:
 private:
     StarscriptEditorSession* session = nullptr;
     float scroll = 0.0f;
+    ChoicePopup overrideMenu;
+    std::string overrideName;
+    bool overrideEvent = false;
 };

@@ -1,3 +1,4 @@
+#include "Modules/Starscript/StarscriptInterface.h"
 #include "Runtime/ActorClassCache.h"
 #include "StarscriptPanels.h"
 #include "StarscriptEditorSession.h"
@@ -129,9 +130,10 @@ void StarscriptOutlinePanel::Render() {
 
     Rectangle list = { bounds.x, bounds.y + buttonRowH + 1, bounds.width, bounds.height - buttonRowH - 1 };
 
-    struct Row { std::string text; std::string tag; int line; bool header; Color color; };
+    struct Row { std::string text; std::string tag; int line; bool header; Color color; std::string member = ""; bool event = false; };
     std::vector<Row> rows;
     const Program* program = session->GetProgram();
+    ClassSignature inherited;
     if (program) {
         rows.push_back({ "Variables", "", -1, true, theme.sectionHeader });
         for (const auto& v : program->vars) {
@@ -142,7 +144,6 @@ void StarscriptOutlinePanel::Render() {
             if (v->exposeOnSpawn) tag += (tag.empty() ? "" : ", ") + std::string("exposed");
             rows.push_back({ v->name + ": " + v->type.ToString(), tag, v->line - 1, false, theme.textPrimary });
         }
-        ClassSignature inherited;
         const std::string path = session->GetFilePath();
         const ActorAssetData* data = path.empty() ? nullptr : ActorClassCache::Get().GetOrLoad(path);
         if (data && ActorClassCache::IsClassPath(data->parentClass)) inherited = ActorClassCache::Get().GetSignature(data->parentClass);
@@ -159,7 +160,7 @@ void StarscriptOutlinePanel::Render() {
             rows.push_back({ sig, tag, f->line - 1, false, theme.textPrimary });
         }
         for (const SigFunction& fn : inherited.functions) {
-            if (!program->funcIndex.count(fn.name)) rows.push_back({ fn.name + "()", "inherited", -1, false, faded });
+            if (!program->funcIndex.count(fn.name)) rows.push_back({ fn.name + "()", "inherited", -1, false, faded, fn.name, false });
         }
         rows.push_back({ "Events", "", -1, true, theme.sectionHeader });
         for (const auto& e : program->events) {
@@ -177,7 +178,7 @@ void StarscriptOutlinePanel::Render() {
         for (const SigEvent& ev : inherited.events) {
             bool own = false;
             for (const auto& e : program->events) own = own || e->name == ev.name;
-            if (!own) rows.push_back({ ev.name + "()", "inherited", -1, false, faded });
+            if (!own) rows.push_back({ ev.name + "()", "inherited", -1, false, faded, ev.name, true });
         }
     }
 
@@ -212,6 +213,17 @@ void StarscriptOutlinePanel::Render() {
         if (!row.tag.empty()) DrawTextEx(font, row.tag.c_str(), { r.x + r.width - tagW, r.y + 5 }, 11, 1.1f, theme.textSecondary);
 
         if (hov && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) session->GetCode().GotoLine(row.line, 0);
+        if (!row.member.empty() && Hover(r) && Hover(list) && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+            overrideName = row.member;
+            overrideEvent = row.event;
+            overrideMenu.Open(GetMousePosition(), 110.0f, { { "Override" } });
+        }
     }
     EndScissorMode();
+
+    int choice = -1;
+    if (overrideMenu.Render(choice) && choice == 0) {
+        const std::string block = OverrideSource(inherited, overrideName, overrideEvent);
+        if (!block.empty()) session->AppendBlock(block, 0, 0);
+    }
 }

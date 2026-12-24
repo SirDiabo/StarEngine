@@ -284,3 +284,50 @@ void RegisterStarscriptInterface() {
 
     ProgrammingInterfaceRegistry::Get().RegisterInterface(info);
 }
+
+namespace Starscript {
+std::string OverrideSource(const ClassSignature& parent, const std::string& name, bool isEvent) {
+    auto typeName = [](const SigType& type) {
+        std::string base;
+        switch (type.kind) {
+            case SigKind::Bool: base = "bool"; break;
+            case SigKind::Int: base = "int"; break;
+            case SigKind::String: base = "string"; break;
+            case SigKind::Vec3: base = "Vec3"; break;
+            case SigKind::Rotator: base = "Rotator"; break;
+            case SigKind::Object: {
+                base = type.objectKind.empty() ? std::string("Actor") : type.objectKind;
+                const size_t slash = base.find_last_of('/');
+                const size_t dot = base.rfind(".staractor");
+                if (dot != std::string::npos) base = base.substr(slash == std::string::npos ? 0 : slash + 1, dot - (slash == std::string::npos ? 0 : slash + 1));
+                break;
+            }
+            default: base = "float"; break;
+        }
+        return type.isArray ? "Array[" + base + "]" : base;
+    };
+
+    const SigFunction* function = isEvent ? nullptr : parent.FindFunction(name);
+    const SigEvent* event = isEvent ? parent.FindEvent(name) : nullptr;
+    if (!function && !event) return std::string();
+    const std::vector<SigParam>& params = function ? function->params : event->params;
+
+    std::string declared;
+    std::string passed;
+    for (const SigParam& param : params) {
+        if (!declared.empty()) { declared += ", "; passed += ", "; }
+        declared += param.name + ": " + typeName(param.type);
+        passed += param.name;
+    }
+
+    std::string out;
+    if (event && event->replication == ReplicationMode::Replicated) out += "@replicated\n";
+    if (event && event->replication == ReplicationMode::ServerOnly) out += "@server\n";
+    out += (event ? "event " : "func ") + name + "(" + declared + ")";
+    const bool returns = function && !function->returns.empty();
+    if (returns) out += " -> " + typeName(function->returns[0].type);
+    out += ":\n";
+    if (returns && function->returns[0].type.isArray) return out + "    return []\n";
+    return out + (returns ? "    return parent." : "    parent.") + name + "(" + passed + ")\n";
+}
+}

@@ -136,6 +136,7 @@ private:
     TreeListElement* localVarList = nullptr;
     TreeListElement* inheritedFuncList = nullptr;
     TreeListElement* inheritedVarList = nullptr;
+    std::string overrideTarget;
     VerticalBoxElement* localVarSection = nullptr;
     ChoicePopup leftContextMenu;
     int leftContextKind = -1;

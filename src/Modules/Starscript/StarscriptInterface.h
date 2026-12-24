@@ -1,10 +1,12 @@
 #pragma once
+#include "Core/ClassSignature.h"
 #include "Core/ProgrammingInterfaceRegistry.h"
 #include "StarscriptAst.h"
 #include <memory>
 #include <string>
 
 namespace Starscript {
+std::string OverrideSource(const ClassSignature& parent, const std::string& name, bool isEvent);
 
 struct WidgetCompileCache {
     std::string source;

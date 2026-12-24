@@ -1,3 +1,4 @@
+#include "Modules/Stargraph/Nodes_Inheritance.h"
 #include "Runtime/ActorClassCache.h"
 #include "StargraphEditorPanel.h"
 #include "Modules/Stargraph/NodeRegistry.h"
@@ -131,6 +132,11 @@ void StargraphEditorPanel::BuildLeftPanelChrome() {
     inheritedFuncList = makeList("StargraphInherited", true);
     inheritedFuncList->allowReorder = false;
     inheritedFuncList->allowRename = false;
+    inheritedFuncList->onEntryRightClicked = [this](const std::string& id) {
+        overrideTarget = id;
+        leftContextKind = 3;
+        leftContextMenu.Open(GetMousePosition(), 110.0f, { { "Override" } });
+    };
     leftRoot->AddChild(inheritedFuncList);
 
     leftRoot->AddChild(makeButton("+ Function", [this]() {
@@ -529,7 +535,15 @@ void StargraphEditorPanel::RenderLeftPanelPopups() {
     int choice = -1;
     if (!leftContextMenu.Render(choice)) return;
 
-    if (choice == 0) {
+    if (leftContextKind == 3) {
+        const bool isEvent = overrideTarget.rfind("Call_Custom_Event:", 0) == 0;
+        const std::string name = overrideTarget.substr(overrideTarget.find(':') + 1);
+        if (AddInheritedOverride(graph, name, isEvent)) {
+            isDirty = true;
+            if (isEvent) OpenFunctionGraph(-1);
+            else OpenFunctionGraph((int)graph.GetFunctions().size() - 1);
+        }
+    } else if (choice == 0) {
         std::string id = std::to_string(leftContextIndex);
         if (leftContextKind == 0) funcList->BeginRename(id);
         else if (leftContextKind == 1) varList->BeginRename(id);

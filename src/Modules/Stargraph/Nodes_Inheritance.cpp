@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "Nodes_Inheritance.h"
 #include "ExposedPins.h"
 #include "NodeRegistry.h"
@@ -63,9 +64,12 @@ void NormalizeParentEvent(Stargraph& graph, Node& node) {
     if (node.normalizeKey == key) return;
     node.normalizeKey = key;
     std::vector<ExposedVariable> params;
-    if (!parent.empty()) {
-        if (const SigEvent* event = ActorClassCache::Get().GetSignature(parent).FindEvent(name)) params = ParamsAsExposed(event->params);
+    const SigEvent* event = parent.empty() ? nullptr : ActorClassCache::Get().GetSignature(parent).FindEvent(name);
+    if (!event && name != "BeginPlay" && name != "Tick" && name != "EndPlay" && name != "Destroyed") {
+        node.normalizeKey.clear();
+        return;
     }
+    if (event) params = ParamsAsExposed(event->params);
     ExposedPins::Sync(graph, node, params, EventFixedPins());
 }
 
@@ -77,10 +81,12 @@ void NormalizeParentFunction(Stargraph& graph, Node& node) {
     node.normalizeKey = key;
     std::vector<ExposedVariable> params;
     const SigFunction* function = nullptr;
-    if (!parent.empty()) {
-        function = ActorClassCache::Get().GetSignature(parent).FindFunction(name);
-        if (function) params = ParamsAsExposed(function->params);
+    if (!parent.empty()) function = ActorClassCache::Get().GetSignature(parent).FindFunction(name);
+    if (!function) {
+        node.normalizeKey.clear();
+        return;
     }
+    params = ParamsAsExposed(function->params);
     ExposedPins::Sync(graph, node, params, FunctionFixedPins());
 
     std::vector<std::string> stale;
@@ -184,4 +190,101 @@ void RegisterInheritanceNodes() {
         }
     };
     NodeRegistry::Get().RegisterNode(parentFunction);
+}
+
+bool AddInheritedOverride(Stargraph& graph, const std::string& name, bool isEvent) {
+    if (!ActorClassCache::IsClassPath(graph.parentClass)) return false;
+    const ClassSignature signature = ActorClassCache::Get().GetSignature(graph.parentClass);
+
+    auto pinType = [](const SigType& type) {
+        switch (type.kind) {
+            case SigKind::Bool: return PinType::Boolean;
+            case SigKind::Int: return PinType::Integer;
+            case SigKind::String: return PinType::String;
+            case SigKind::Vec3: return PinType::Vec3;
+            case SigKind::Rotator: return PinType::Rotator;
+            case SigKind::Object: return PinType::Object;
+            default: return PinType::Float;
+        }
+    };
+    auto addPins = [&pinType](Stargraph& owner, Node& node, bool isOutput, const std::vector<SigParam>& params) {
+        int index = 0;
+        for (const SigParam& param : params) {
+            const std::string pinName = param.name.empty() ? "Return Value " + std::to_string(++index) : param.name;
+            Pin* pin = owner.AddDynamicPin(node, isOutput, pinName, param.type.isArray ? PinType::Array : pinType(param.type));
+            if (param.type.isArray) pin->elementType = pinType(param.type);
+            pin->objectKind = param.type.objectKind;
+        }
+    };
+    auto wire = [](Stargraph& owner, int from, int to) {
+        Link link;
+        link.outputPinId = from;
+        link.inputPinId = to;
+        link.id = "override_" + std::to_string(from) + "_" + std::to_string(to);
+        owner.AddLink(link);
+    };
+    auto wireByName = [&wire](Stargraph& owner, const Node& from, const Node& to) {
+        for (const Pin& out : from.outputs) {
+            if (out.type == PinType::Exec) continue;
+            for (const Pin& in : to.inputs) {
+                if (in.type != PinType::Exec && in.name == out.name) wire(owner, out.id, in.id);
+            }
+        }
+    };
+    auto parentCall = [](Stargraph& owner, const char* nodeType, const std::string& target) -> Node* {
+        Node* call = owner.CreateNode(nodeType);
+        if (!call || call->inputs.size() < 2) return nullptr;
+        call->inputs[1].defaultValue = target;
+        const NodeTemplate* tmpl = NodeRegistry::Get().GetTemplate(nodeType);
+        if (tmpl && tmpl->normalizePins) tmpl->normalizePins(owner, *call);
+        return call;
+    };
+
+    if (isEvent) {
+        const SigEvent* event = signature.FindEvent(name);
+        if (!event || graph.FindCustomEventByName(name)) return false;
+        float y = 0.0f;
+        for (const Node& node : graph.GetNodes()) y = std::max(y, node.posY + 200.0f);
+        Node* entry = graph.CreateNode("Custom_Event");
+        if (!entry || entry->outputs.empty()) return false;
+        entry->title = name;
+        entry->eventReplication = event->replication;
+        entry->posX = 0.0f;
+        entry->posY = y;
+        addPins(graph, *entry, true, event->params);
+        Node* call = parentCall(graph, "Call_Parent_Event", name);
+        if (!call) return false;
+        call->posX = 320.0f;
+        call->posY = y;
+        wire(graph, entry->outputs[0].id, call->inputs[0].id);
+        wireByName(graph, *entry, *call);
+        return true;
+    }
+
+    const SigFunction* function = signature.FindFunction(name);
+    if (!function || graph.FindFunction(name)) return false;
+    FunctionDef* created = graph.AddFunction(name);
+    Stargraph& body = created->graph;
+    body.parentClass = graph.parentClass;
+    created->pure = false;
+    Node* entry = body.FindNodeByType("Function_Entry");
+    Node* result = body.FindNodeByType("Return");
+    Node* call = parentCall(body, "Call_Parent_Function", name);
+    if (!entry || !result || !call || entry->outputs.empty() || result->inputs.empty() || call->outputs.empty()) return true;
+    addPins(body, *entry, true, function->params);
+    addPins(body, *result, false, function->returns);
+    call->posX = 300.0f;
+    call->posY = 120.0f;
+    result->posX = 620.0f;
+    wire(body, entry->outputs[0].id, call->inputs[0].id);
+    wire(body, call->outputs[0].id, result->inputs[0].id);
+    wireByName(body, *entry, *call);
+    size_t next = 0;
+    for (const Pin& out : call->outputs) {
+        if (out.type == PinType::Exec) continue;
+        while (next < result->inputs.size() && result->inputs[next].type == PinType::Exec) next++;
+        if (next >= result->inputs.size()) break;
+        wire(body, out.id, result->inputs[next++].id);
+    }
+    return true;
 }
