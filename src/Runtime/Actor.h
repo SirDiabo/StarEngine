@@ -35,6 +35,8 @@ public:
     void BeginPlay();
     void Tick(float deltaTime);
     void EndPlay();
+    bool IsKeptAcrossLevels() const { return keptAcrossLevels; }
+    void KeepAcrossLevels() { keptAcrossLevels = true; }
 
     void SetBehavior(ActorBehavior* behavior);
     ActorBehavior* GetBehavior() const { return behavior; }
@@ -144,6 +146,7 @@ private:
 
     ActorBehavior* behavior = nullptr;
     std::string actorClass;
+    bool keptAcrossLevels = false;
     std::string persistentId;
     Actor* attachParent = nullptr;
     Component* attachSocket = nullptr;

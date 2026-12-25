@@ -1,3 +1,4 @@
+#include "Runtime/World.h"
 #include "Editor.h"
 #include "Core/ProfilerRender.h"
 #include "Core/EnvVar.h"
@@ -59,7 +60,6 @@ void Editor::Initialize() {
         OpenAssetInTab(path, ext);
     };
     tab->Initialize();
-    tab->SetPackageCallback([this]() { OpenPackageTab(); });
     levelTab = tab;
     editorTabs.emplace_back(tab);
 
@@ -72,7 +72,7 @@ void Editor::Initialize() {
         if (menu == "Help")   HandleHelpMenuAction(item);
         if (menu == "Window")  HandleWindowMenuAction(item);
         if (menu == "Edit")    HandleEditMenuAction(item);
-        if (menu == "Package") HandlePackageMenuAction(item);
+        if (menu == "File")    HandlePackageMenuAction(item);
     });
 
     EditorUndo::SetTabRevealer([this](EditorTab* target) {
@@ -418,7 +418,7 @@ void Editor::OpenPackageTab() {
 }
 
 void Editor::HandlePackageMenuAction(const std::string& item) {
-    if (item == "Package Project") OpenPackageTab();
+    if (item == "Package Project" && !World::Get().IsPlaying()) OpenPackageTab();
 }
 
 void Editor::OpenDefaultMapIfSet() {

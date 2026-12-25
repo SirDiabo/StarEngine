@@ -1,5 +1,6 @@
 #include "Stargraph.h"
 #include "Runtime/ActorClassCache.h"
+#include "Runtime/EngineClasses.h"
 #include "Runtime/ComponentIds.h"
 #include "ComponentRefs.h"
 #include "StargraphArray.h"
@@ -766,6 +767,10 @@ static void RegisterActorKindIfAsset(const std::string& kind) {
 Node* Stargraph::FindCustomEventByName(const std::string& eventName) {
     for (Node* node : GetNodesOfType("Custom_Event")) {
         if (node->title == eventName) return node;
+    }
+    if (EngineClasses::IsGameEvent(eventName)) {
+        const std::vector<Node*>& engineEvents = GetNodesOfType("Event_" + eventName);
+        if (!engineEvents.empty()) return engineEvents.front();
     }
     return nullptr;
 }

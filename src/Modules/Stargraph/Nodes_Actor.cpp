@@ -1,3 +1,4 @@
+#include "Core/Project.h"
 #include "Core/RotationMath.h"
 #include "Nodes_Actor.h"
 #include "NodeRegistry.h"
@@ -882,6 +883,22 @@ void RegisterActorNodes() {
         }
     };
     NodeRegistry::Get().RegisterNode(getActorOfClass);
+
+    NodeTemplate getGameActor;
+    getGameActor.type = "Get_Game_Actor";
+    getGameActor.category = "Actor";
+    getGameActor.moduleName = "Stargraph";
+    getGameActor.createPins = [](Node* node) {
+        const std::string& gameClass = Project::Get().GetSettings().gameActorClass;
+        node->outputs.push_back({"Out", PinType::Object, false, true, 0, "", false, gameClass.empty() ? std::string("GameActor") : gameClass});
+    };
+    getGameActor.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        Actor* game = World::Get().GetGameActor();
+        for (Pin& p : node.outputs) {
+            if (p.name == "Out") p.defaultValue = game ? ObjectPinRef::Encode(game->GetObjectKind(), game->GetObjectId()) : "";
+        }
+    };
+    NodeRegistry::Get().RegisterNode(getGameActor);
 
     NodeTemplate forEachActorOfClass;
     forEachActorOfClass.type = "For_Each_Actor_Of_Class";

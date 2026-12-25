@@ -296,6 +296,11 @@ Value Fn_get_actor_of_class(Runtime&, std::vector<Value>& a) {
     return Value::Object(Kind::Actor, 0);
 }
 
+Value Fn_get_game_actor(Runtime&, std::vector<Value>&) {
+    Actor* game = World::Get().GetGameActor();
+    return game ? MakeActorValue(game) : Value::Object(Kind::Actor, 0);
+}
+
 Value Fn_get_actors_of_class(Runtime&, std::vector<Value>& a) {
     Value result = Value::Array();
     for (const auto& actorPtr : World::Get().GetActors()) {
@@ -756,6 +761,7 @@ const std::vector<BuiltinDef>& Builtins() {
         { "random_range", { T(Kind::Float), T(Kind::Float) }, 2, T(Kind::Float), RetRule::Fixed, false, Fn_random_range },
         { "random_int", { T(Kind::Int), T(Kind::Int) }, 2, T(Kind::Int), RetRule::Fixed, false, Fn_random_int },
         { "game_time", {}, 0, T(Kind::Float), RetRule::Fixed, false, Fn_game_time },
+        { "get_game_actor", {}, 0, MakeObjectType(Kind::Actor, "GameActor"), RetRule::Fixed, false, Fn_get_game_actor },
         { "game_version", {}, 0, T(Kind::String), RetRule::Fixed, false, Fn_game_version },
         { "dot", { T(Kind::Vec3), T(Kind::Vec3) }, 2, T(Kind::Float), RetRule::Fixed, false, Fn_dot },
         { "cross", { T(Kind::Vec3), T(Kind::Vec3) }, 2, T(Kind::Vec3), RetRule::Fixed, false, Fn_cross },

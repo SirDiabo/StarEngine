@@ -40,6 +40,7 @@ public:
     static bool IsClassPath(const std::string& parentClass);
     ActorClassChain ResolveChain(const std::string& classPath);
     const ClassSignature& GetSignature(const std::string& classPath, std::vector<std::string>* errors = nullptr);
+    std::string EngineBaseOf(const std::string& classRef);
     bool IsSameOrDerived(const std::string& candidatePath, const std::string& basePath);
 
 private:

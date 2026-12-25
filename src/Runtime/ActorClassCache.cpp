@@ -4,6 +4,7 @@
 #include "Runtime/ActorOverrides.h"
 #include <filesystem>
 #include "ActorClassCache.h"
+#include "EngineClasses.h"
 #include "Core/ContentPathResolver.h"
 #include "Core/ObjectKindRegistry.h"
 #include "Core/ProgrammingInterfaceRegistry.h"
@@ -20,7 +21,7 @@ static std::string CanonicalKey(const std::string& assetPath) {
 
 void ActorClassCache::RegisterKindFor(const std::string& assetPath, const ActorAssetData& data) {
     if (assetPath.find('.') == std::string::npos) return;
-    const std::string parentKind = IsClassPath(data.parentClass) ? data.parentClass : "Actor";
+    const std::string parentKind = IsClassPath(data.parentClass) || EngineClasses::IsName(data.parentClass) ? data.parentClass : EngineClasses::Actor;
     ObjectKindRegistry::Get().RegisterKind(assetPath, parentKind);
     const std::string relative = ContentPathResolver::MakeRelative(assetPath);
     if (relative != assetPath) ObjectKindRegistry::Get().RegisterKind(relative, parentKind);
@@ -297,6 +298,14 @@ const ClassSignature& ActorClassCache::GetSignature(const std::string& classPath
     }
     if (errors) *errors = found->second.errors;
     return found->second.signature;
+}
+
+std::string ActorClassCache::EngineBaseOf(const std::string& classRef) {
+    if (EngineClasses::IsName(classRef)) return classRef;
+    if (!IsClassPath(classRef)) return EngineClasses::Actor;
+    const ActorClassChain chain = ResolveChain(classRef);
+    if (chain.levels.empty() || !EngineClasses::IsName(chain.levels.front()->parentClass)) return EngineClasses::Actor;
+    return chain.levels.front()->parentClass;
 }
 
 bool ActorClassCache::IsSameOrDerived(const std::string& candidatePath, const std::string& basePath) {

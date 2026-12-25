@@ -1,5 +1,7 @@
 #include "Runtime/ActorClassCache.h"
 #include "StarscriptCompiler.h"
+#include "Core/Project.h"
+#include "Runtime/EngineClasses.h"
 #include "StarscriptParser.h"
 #include "StarscriptBuiltins.h"
 #include "StarscriptInput.h"
@@ -115,7 +117,7 @@ private:
         if (!source) return false;
         const SigFunction* function = source->FindFunction(name);
         const SigEvent* event = function ? nullptr : source->FindEvent(name);
-        const bool lifecycle = explicitParent && (name == "BeginPlay" || name == "Tick" || name == "EndPlay" || name == "Destroyed");
+        const bool lifecycle = explicitParent && (name == "BeginPlay" || name == "Tick" || name == "EndPlay" || name == "Destroyed" || EngineClasses::IsGameEvent(name));
         if (!function && !event && !lifecycle) return false;
 
         e.name = name;
@@ -178,6 +180,10 @@ private:
         }
         if (ref.name != "WidgetElement" && ObjectKindRegistry::Get().IsCompatible(ref.name, "WidgetElement")) {
             out = MakeObjectType(Kind::Element, ref.name);
+            return true;
+        }
+        if (ref.name == EngineClasses::GameActor) {
+            out = MakeObjectType(Kind::Actor, EngineClasses::GameActor);
             return true;
         }
         const std::vector<std::string> classes = ActorClassCache::Get().FindClassesByName(ref.name);
@@ -874,6 +880,14 @@ private:
                 e.resolution = Resolution::Builtin;
                 e.builtin = b;
                 const SType result = CheckBuiltin(e, *b);
+                if (name == "get_game_actor") {
+                    const std::string& gameClass = Project::Get().GetSettings().gameActorClass;
+                    if (ActorClassCache::IsClassPath(gameClass)) {
+                        referencedClasses.insert(gameClass);
+                        if (!declarationsOnly && !inInitializer) ActorClassCache::Get().GetOrLoad(gameClass);
+                        return MakeObjectType(Kind::Actor, gameClass);
+                    }
+                }
                 if (name == "get_actor_of_class" && e.args.size() == 1 && e.args[0]->kind == ExprKind::Literal &&
                     ActorClassCache::IsClassPath(e.args[0]->literal.s)) {
                     referencedClasses.insert(e.args[0]->literal.s);

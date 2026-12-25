@@ -5,6 +5,7 @@
 #include "StargraphBehavior.h"
 #include "Runtime/Actor.h"
 #include "Runtime/ActorClassCache.h"
+#include "Runtime/EngineClasses.h"
 #include "Runtime/ChainedBehavior.h"
 #include <set>
 
@@ -65,7 +66,7 @@ void NormalizeParentEvent(Stargraph& graph, Node& node) {
     node.normalizeKey = key;
     std::vector<ExposedVariable> params;
     const SigEvent* event = parent.empty() ? nullptr : ActorClassCache::Get().GetSignature(parent).FindEvent(name);
-    if (!event && name != "BeginPlay" && name != "Tick" && name != "EndPlay" && name != "Destroyed") {
+    if (!event && name != "BeginPlay" && name != "Tick" && name != "EndPlay" && name != "Destroyed" && !EngineClasses::IsGameEvent(name)) {
         node.normalizeKey.clear();
         return;
     }

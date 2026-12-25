@@ -48,6 +48,10 @@ void ObjectKindRegistry::RegisterBuiltInKinds() {
     RegisterKind("Sound", "");
     RegisterKind("Music", "");
     RegisterKind("Texture", "");
+    RegisterKind("MapActor", "Actor");
+    RegisterKind("GameActor", "Actor");
+    RegisterKind("ModeActor", "Actor");
+    RegisterKind("PlayerActor", "Actor");
     RegisterKind("MeshActor", "Actor");
     RegisterKind("PointLightActor", "Actor");
     RegisterKind("SunLightActor", "Actor");

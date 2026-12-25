@@ -468,6 +468,7 @@ PackageResult PackageRunner::Package(const PackageOptions& options,
         bootConfig.defaultMap = RewriteToContentRelative(settings.gameDefaultMapPath, contentRoot);
         bootConfig.renderer = rendererKey;
         bootConfig.gameVersion = settings.gameVersion;
+        bootConfig.gameActorClass = settings.gameActorClass;
 
         const ShadingTechnique* activeTechnique = ShadingTechniqueRegistry::Get().FindAvailable(bootConfig.shadingType);
         if (activeTechnique && activeTechnique->collectPackagedSettings) {
@@ -580,6 +581,7 @@ PackageResult PackageRunner::Package(const PackageOptions& options,
     bootConfig.defaultMap = RewriteToContentRelative(settings.gameDefaultMapPath, contentRoot);
     bootConfig.renderer = rendererKey;
     bootConfig.gameVersion = settings.gameVersion;
+    bootConfig.gameActorClass = settings.gameActorClass;
 
     const ShadingTechnique* activeTechnique = ShadingTechniqueRegistry::Get().FindAvailable(bootConfig.shadingType);
     if (activeTechnique && activeTechnique->collectPackagedSettings) {

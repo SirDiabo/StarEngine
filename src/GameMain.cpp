@@ -23,6 +23,7 @@
 #include "Core/Widgets/WidgetRenderer.h"
 #include "Core/RenderPipeline.h"
 #include "Core/GameSession.h"
+#include "Runtime/EngineClasses.h"
 #include "Core/SaveSlots.h"
 #include "Core/ProfilerRender.h"
 #include "Core/ProfilerRuntime.h"
@@ -244,6 +245,7 @@ int main(int argc, char* argv[]) {
 
     ModuleSettings::Get().ApplyPackaged(config.projectModuleSettings);
     if (GameVersion::IsValid(config.gameVersion)) Project::Get().GetSettings().gameVersion = config.gameVersion;
+    if (EngineClasses::IsProjectClassRef(config.gameActorClass)) Project::Get().GetSettings().gameActorClass = config.gameActorClass;
     RegisterAllModules();
     SavePaths::SetPackagedGameName(config.name);
     if (!ModuleManager::Get().InitializeAll()) return 1;
@@ -326,9 +328,8 @@ int main(int argc, char* argv[]) {
             PROFILE_SCOPE("Level Load");
             StarMap newMap;
             if (newMap.LoadFromFile(requestedLevelPath)) {
-                World::Get().EndPlay();
                 map = newMap;
-                GameSession::BeginSession(map);
+                GameSession::ChangeLevel(map);
             } else {
                 TraceLog(LOG_ERROR, "GameMain: failed to load level '%s'", requestedLevelPath.c_str());
             }

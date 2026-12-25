@@ -246,7 +246,7 @@ void LevelEditorTab::BuildMenus(MenuBar* menuBar) {
     };
 
     menuBar->SetMenus({
-        { "File",   { "New Project", "Open Project", "Save Project" } },
+        { "File",   { "New Project", "Open Project", "Save Project", "Package Project" } },
         { "Edit",   { "Editor Settings", "Project Settings" } },
         { "Window", { "Viewport", "Details", "Outliner", "Content Browser", "Logs", "Modules", "Place Actors", "Profiler", "---", "Reset Layout", "Save Layout As", "Load Layout" }, windowChecked },
         { "Help",   { "Support", "GitHub", "About" } },
@@ -426,9 +426,7 @@ void LevelEditorTab::TogglePanelVisible(const std::string& name) {
     dockArea.SetPanelVisible(name, !current);
 }
 
-void LevelEditorTab::SetPackageCallback(std::function<void()> callback) {
-    if (viewportPanel) viewportPanel->SetPackageCallback(callback);
-}
+
 
 bool LevelEditorTab::HasUnsavedLevelChanges() const {
     return viewportPanel && viewportPanel->IsMapLoaded() && viewportPanel->IsMapDirty();

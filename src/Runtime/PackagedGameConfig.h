@@ -10,6 +10,7 @@ struct PackagedGameConfig {
     std::string defaultMap;
     std::string renderer;
     std::string gameVersion;
+    std::string gameActorClass;
     std::unordered_map<std::string, std::string> moduleSettings;
     std::unordered_map<std::string, std::string> projectModuleSettings;
 

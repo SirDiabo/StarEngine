@@ -42,6 +42,10 @@ Actor* World::SpawnActor(const std::string& className, const std::string& name) 
 
 void World::DestroyActor(Actor* actor) {
     if (!actor) return;
+    if (actor->IsKeptAcrossLevels() && !bulkDestroying) {
+        TraceLog(LOG_WARNING, "World: '%s' lives for the whole game and cannot be destroyed", actor->GetName().c_str());
+        return;
+    }
     for (Actor* pending : pendingDestroy) {
         if (pending == actor) return;
     }
@@ -236,6 +240,21 @@ void World::Tick(float deltaTime) {
 }
 
 void World::EndPlay() {
+    EndActors(false);
+}
+
+void World::EndLevel() {
+    EndActors(true);
+}
+
+Actor* World::GetGameActor() const {
+    for (const auto& actor : actors) {
+        if (actor->IsKeptAcrossLevels()) return actor.get();
+    }
+    return nullptr;
+}
+
+void World::EndActors(bool keepPersistent) {
     SaveFileFormat::FlushAll();
     std::vector<Actor*> current;
     current.reserve(actors.size());
@@ -243,6 +262,7 @@ void World::EndPlay() {
 
     bulkDestroying = true;
     for (Actor* actor : current) {
+        if (keepPersistent && actor->IsKeptAcrossLevels()) continue;
         actor->EndPlay();
         DestroyActor(actor);
     }

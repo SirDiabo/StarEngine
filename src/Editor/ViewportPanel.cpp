@@ -1064,9 +1064,8 @@ void ViewportPanel::RenderToolbar() {
         if (World::Get().ConsumePendingLevelLoad(requestedLevelPath)) {
             StarMap newMap;
             if (newMap.LoadFromFile(requestedLevelPath)) {
-                GameSession::EndSession();
                 playMap = std::move(newMap);
-                GameSession::BeginSession(playMap);
+                GameSession::ChangeLevel(playMap);
             }
         }
 
@@ -1100,18 +1099,6 @@ void ViewportPanel::RenderToolbar() {
                  (int)(saveBtn.y + (saveBtn.height - 11) / 2.0f), 11, theme.textPrimary);
         if (saveHov && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) SaveMap();
         btnRight -= 54;
-
-        if (!playing) {
-            Rectangle packageBtn = {btnRight - 66, btnY, 66, 22};
-            bool packageHov = !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(GetMousePosition(), packageBtn);
-            DrawRectangleRec(packageBtn, packageHov ? theme.buttonHover : theme.buttonBg);
-            DrawRectangleLinesEx(packageBtn, 1, theme.buttonBorder);
-            int packageTextW = MeasureText("Package", 11);
-            DrawText("Package", (int)(packageBtn.x + (packageBtn.width - packageTextW) / 2.0f),
-                     (int)(packageBtn.y + (packageBtn.height - 11) / 2.0f), 11, theme.textPrimary);
-            if (packageHov && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) onPackageRequested();
-            btnRight -= 70;
-        }
     }
 }
 

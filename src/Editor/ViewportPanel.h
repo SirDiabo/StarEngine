@@ -53,7 +53,6 @@ public:
 
     void SetLogPanel(LogPanel* panel) { logPanel = panel; }
     void InvalidateClass(const std::string& classAssetPath);
-    void SetPackageCallback(std::function<void()> callback) { onPackageRequested = callback; }
 
     bool isFullscreen = false;
     std::function<void()> onToggleFullscreen;
@@ -102,7 +101,6 @@ private:
 
     bool playing = false;
     LogPanel* logPanel = nullptr;
-    std::function<void()> onPackageRequested;
 
     bool flying = false;
     bool orbiting = false;

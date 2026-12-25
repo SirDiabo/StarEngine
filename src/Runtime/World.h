@@ -19,6 +19,8 @@ public:
     void BeginPlay();
     void Tick(float deltaTime);
     void EndPlay();
+    void EndLevel();
+    Actor* GetGameActor() const;
 
     bool IsPlaying() const { return playing; }
 
@@ -81,4 +83,5 @@ private:
     std::vector<NamedPreTickHook> preTickHooks;
 
     void FlushDestroyQueue();
+    void EndActors(bool keepPersistent);
 };

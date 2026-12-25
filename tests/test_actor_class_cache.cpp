@@ -1,5 +1,7 @@
 #include "TestHelper.h"
 #include "Runtime/ActorClassCache.h"
+#include "Runtime/EngineClasses.h"
+#include "Core/ObjectKindRegistry.h"
 
 namespace {
 
@@ -53,6 +55,33 @@ TEST(registration_is_checked_and_reversible) {
     CHECK(!cache.IsVirtual("Networking/Session.staractor"));
     CHECK(cache.GetOrLoad("Networking/Session.staractor") == nullptr);
     CHECK(cache.GetVirtualPaths().empty());
+}
+
+TEST(engine_base_follows_the_chain_to_its_root) {
+    Guard guard;
+    ActorClassCache& cache = ActorClassCache::Get();
+    auto game = MakeClass("Game");
+    game->parentClass = EngineClasses::GameActor;
+    REQUIRE(cache.RegisterVirtual("Test/Game.staractor", std::move(game)));
+    auto child = MakeClass("Child");
+    child->parentClass = "Test/Game.staractor";
+    REQUIRE(cache.RegisterVirtual("Test/Child.staractor", std::move(child)));
+    REQUIRE(cache.RegisterVirtual("Test/Plain.staractor", MakeClass("Plain")));
+    CHECK(cache.EngineBaseOf("GameActor") == "GameActor");
+    CHECK(cache.EngineBaseOf("Test/Child.staractor") == "GameActor");
+    CHECK(cache.EngineBaseOf("Test/Plain.staractor") == "Actor");
+    CHECK(cache.EngineBaseOf("Test/Missing.staractor") == "Actor");
+    CHECK(ObjectKindRegistry::Get().IsCompatible("Test/Child.staractor", "GameActor"));
+    CHECK(!ObjectKindRegistry::Get().IsCompatible("Test/Plain.staractor", "GameActor"));
+}
+
+TEST(a_project_class_reference_must_stay_inside_the_content_folder) {
+    CHECK(EngineClasses::IsProjectClassRef("Game/Main.staractor"));
+    CHECK(!EngineClasses::IsProjectClassRef(""));
+    CHECK(!EngineClasses::IsProjectClassRef("GameActor"));
+    CHECK(!EngineClasses::IsProjectClassRef("../Outside.staractor"));
+    CHECK(!EngineClasses::IsProjectClassRef("/etc/Main.staractor"));
+    CHECK(!EngineClasses::IsProjectClassRef("Game\nname=x.staractor"));
 }
 
 TEST_MAIN()

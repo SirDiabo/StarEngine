@@ -215,6 +215,8 @@ star_add_test(test_actor_class_cache
     SOURCES
         TestModuleStub.cpp
         "${STAR_SRC}/Runtime/ActorClassCache.cpp"
+        "${STAR_SRC}/Runtime/EngineClasses.cpp"
+        "${STAR_SRC}/Core/PathSafety.cpp"
         "${STAR_SRC}/Core/ObjectKindRegistry.cpp"
         "${STAR_SRC}/Core/ClassSignature.cpp"
         "${STAR_SRC}/Runtime/ComponentIds.cpp"

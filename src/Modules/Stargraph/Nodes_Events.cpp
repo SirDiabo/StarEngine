@@ -1,5 +1,6 @@
 #include "Runtime/ChainedBehavior.h"
 #include "Nodes_Events.h"
+#include "Runtime/EngineClasses.h"
 #include "NodeRegistry.h"
 #include "Core/InputKeyNames.h"
 #include "Runtime/Actor.h"
@@ -49,6 +50,21 @@ void RegisterEventNodes() {
         node->outputs.push_back({"Out", PinType::Exec, false, true});
     };
     NodeRegistry::Get().RegisterNode(destroyed);
+
+    for (const std::string& name : EngineClasses::GameEvents()) {
+        NodeTemplate gameEvent;
+        gameEvent.type = "Event_" + name;
+        gameEvent.category = "Events";
+        gameEvent.moduleName = "Stargraph";
+        gameEvent.isEvent = true;
+        gameEvent.engineBase = EngineClasses::GameActor;
+        const bool hasLevel = name == "LevelLoading" || name == "LevelLoaded";
+        gameEvent.createPins = [hasLevel](Node* node) {
+            node->outputs.push_back({"Out", PinType::Exec, false, true});
+            if (hasLevel) node->outputs.push_back({"Level", PinType::String, false, true});
+        };
+        NodeRegistry::Get().RegisterNode(gameEvent);
+    }
 
     NodeTemplate inputKey;
     inputKey.type = "Input_Key";

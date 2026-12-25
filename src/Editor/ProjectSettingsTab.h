@@ -91,6 +91,12 @@ private:
     AssetPickerPopup mapPicker;
     AssetPickerPopup gameMapPicker;
     DropdownFieldElement* mapField = nullptr;
+    ChoicePopup gameActorPopup;
+    DropdownFieldElement* gameActorField = nullptr;
+    std::vector<std::string> gameActorClasses;
+    std::vector<std::string> gameActorInterfaces;
+    void OpenGameActorChoices();
+    void ApplyGameActorChoice(int choice);
     DropdownFieldElement* gameMapField = nullptr;
 
     ChoicePopup rendererPopup;

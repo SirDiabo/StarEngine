@@ -1,4 +1,9 @@
 #include "ProjectSettingsTab.h"
+#include "Editor/ActorAssetSupport.h"
+#include "Core/ContentPathResolver.h"
+#include "Core/ProgrammingInterfaceRegistry.h"
+#include "Runtime/ActorClassCache.h"
+#include "Runtime/EngineClasses.h"
 #include "MenuBar.h"
 #include "Core/Project.h"
 #include "Core/NamedListRegistry.h"
@@ -94,6 +99,7 @@ void ProjectSettingsTab::RefreshFromProject() {
     gameMapPicker.Close();
     rendererPopup.Close();
     shadingTypePopup.Close();
+    gameActorPopup.Close();
     moduleChoicePopup.Close();
     effectPopup.Close();
     effectPopupMode = EffectPopupMode::None;
@@ -144,6 +150,7 @@ void ProjectSettingsTab::BuildPage(int category, VerticalBoxElement* content) {
     iconResetButton = nullptr;
     iconErrorText = nullptr;
     mapField = nullptr;
+    gameActorField = nullptr;
     gameMapField = nullptr;
     rendererField = nullptr;
     shadingField = nullptr;
@@ -205,6 +212,9 @@ void ProjectSettingsTab::PollPopups() {
     std::string pickedGameMap;
     if (gameMapPicker.Render(pickedGameMap)) settings.gameDefaultMapPath = pickedGameMap;
 
+    int gameActorChoice = 0;
+    if (gameActorPopup.Render(gameActorChoice)) ApplyGameActorChoice(gameActorChoice);
+
     int rendererChoice = 0;
     if (rendererPopup.Render(rendererChoice)) {
         settings.renderer = rendererChoice == 1 ? GameRenderer::Software : GameRenderer::Hardware;
@@ -263,6 +273,10 @@ void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
         Project::Get().Save();
     };
     SettingsUI::AddFormRow(page, "Game Version", gameVersionField);
+
+    gameActorField = SettingsUI::MakeDropdown([this]() { OpenGameActorChoices(); });
+    SettingsUI::AddFormRow(page, "Game Actor", gameActorField);
+    SettingsUI::Description(page, "One per game. It stays alive across level changes.", false, SettingsUI::kFormIndent);
     SettingsUI::Description(page, "Players on different game versions cannot join each other's sessions.", false, SettingsUI::kFormIndent);
     gameVersionErrorText = SettingsUI::Description(page, "", false, SettingsUI::kFormIndent);
     gameVersionErrorText->color = theme.danger;
@@ -319,6 +333,10 @@ void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
 void ProjectSettingsTab::UpdateGeneralPage() {
     ProjectSettings& settings = Project::Get().GetSettings();
     if (projectNameField) projectNameField->text = settings.name;
+    if (gameActorField) {
+        gameActorField->text = settings.gameActorClass.empty() ? std::string("None")
+            : std::filesystem::path(settings.gameActorClass).stem().string();
+    }
     if (gameVersionField && !gameVersionField->isEditing) gameVersionField->text = settings.gameVersion;
     if (gameVersionErrorText) gameVersionErrorText->text = gameVersionError;
 
@@ -338,6 +356,53 @@ void ProjectSettingsTab::UpdateGeneralPage() {
     if (iconPathField) iconPathField->text = hasCustomIcon ? settings.iconPath : std::string("Default (StarEngine logo)");
     if (iconResetButton) iconResetButton->visible = hasCustomIcon;
     if (iconErrorText) iconErrorText->text = iconError;
+}
+
+void ProjectSettingsTab::OpenGameActorChoices() {
+    if (gameActorPopup.IsOpen() || !gameActorField) return;
+    ActorClassCache& classes = ActorClassCache::Get();
+    std::vector<ChoiceOption> choices{ { "None" } };
+    gameActorClasses.clear();
+    for (const std::string& path : classes.AllClasses()) {
+        if (!classes.GetOrLoad(path) || classes.EngineBaseOf(path) != EngineClasses::GameActor) continue;
+        gameActorClasses.push_back(path);
+        choices.push_back({ path });
+    }
+    gameActorInterfaces.clear();
+    for (const ProgrammingInterfaceInfo* info : ProgrammingInterfaceRegistry::Get().GetAvailableForActors()) {
+        if (!info->createActorEditorTab) continue;
+        gameActorInterfaces.push_back(info->name);
+        choices.push_back({ "New... (" + info->name + ")" });
+    }
+    Rectangle r = gameActorField->lastResolvedRect;
+    gameActorPopup.Open({ r.x, r.y + r.height }, r.width, choices);
+}
+
+void ProjectSettingsTab::ApplyGameActorChoice(int choice) {
+    ProjectSettings& settings = Project::Get().GetSettings();
+    if (choice == 0) {
+        settings.gameActorClass.clear();
+        return;
+    }
+    size_t index = (size_t)(choice - 1);
+    if (index < gameActorClasses.size()) {
+        settings.gameActorClass = gameActorClasses[index];
+        return;
+    }
+    index -= gameActorClasses.size();
+    if (choice < 0 || index >= gameActorInterfaces.size()) return;
+
+    std::string name = "GameActor";
+    std::error_code ec;
+    for (int n = 1; std::filesystem::exists(ContentPathResolver::Resolve(name + ".staractor"), ec); n++) {
+        name = "GameActor_" + std::to_string(n);
+    }
+    const std::string fullPath = ContentPathResolver::Resolve(name + ".staractor");
+    if (!CreateGameActorAsset(fullPath, name, gameActorInterfaces[index])) {
+        TraceLog(LOG_WARNING, "ProjectSettings: could not create the Game Actor '%s'", fullPath.c_str());
+        return;
+    }
+    settings.gameActorClass = ContentPathResolver::MakeRelative(fullPath);
 }
 
 void ProjectSettingsTab::BuildMapsPage(SettingsUI::Page& page) {

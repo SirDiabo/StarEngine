@@ -2448,6 +2448,7 @@ void StargraphEditorPanel::RenderNodeContextMenu() {
         if (t.type == "Return") continue;
         if (t.latent && ActiveGraphIsPure()) continue;
         if (!t.boundElementClass.empty()) continue;
+        if (!t.engineBase.empty() && t.engineBase != ActorClassCache::Get().EngineBaseOf(graph.parentClass)) continue;
         if (t.type == "Get_Parent_Actor_From_Widget" && !listWidgetElements) continue;
         if (!t.boundComponentType.empty()) {
             bool graphHasComponent = false;

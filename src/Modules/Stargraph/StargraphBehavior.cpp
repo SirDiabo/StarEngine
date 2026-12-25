@@ -1,4 +1,5 @@
 #include "StargraphBehavior.h"
+#include "Runtime/EngineClasses.h"
 #include "GraphExecutor.h"
 #include "NodeRegistry.h"
 #include "ObjectEvents.h"
@@ -155,7 +156,8 @@ bool StargraphBehavior::DefinesEvent(const std::string& eventName) const {
     for (const Node& node : graph.GetNodes()) {
         if (lifecycle) {
             if (node.type == lifecycle) return true;
-        } else if (node.type == "Custom_Event" && node.title == eventName) {
+        } else if ((node.type == "Custom_Event" && node.title == eventName)
+                   || (EngineClasses::IsGameEvent(eventName) && node.type == "Event_" + eventName)) {
             return true;
         }
     }
