@@ -1,4 +1,5 @@
 #pragma once
+#include "Runtime/ActorAsset.h"
 #include "CodeEditor.h"
 #include "Editor/ActorClassEditor.h"
 #include "../StarscriptAst.h"
@@ -54,6 +55,10 @@ public:
 
 private:
     void Compile();
+    std::vector<ComponentDecl> VisibleComponents() const;
+    ClassSignature ParentSignature() const;
+    void LoadClassOverrides(const ActorAssetData& data);
+    void StoreClassOverrides(ActorAssetData& data) const;
     std::shared_ptr<Starscript::Program> CompileActor();
     void RefreshElementList();
     void NotifyDirty();
@@ -69,6 +74,7 @@ private:
     std::string parentClass = "Actor";
     std::vector<ComponentDecl> components;
     ActorSettings actorSettings;
+    ClassOverrides overrides;
     CodeEditor code;
     ActorClassEditor actorEditor;
 

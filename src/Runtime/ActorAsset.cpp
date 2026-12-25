@@ -233,14 +233,133 @@ void ReadComponents(const std::vector<ParsedSection>& sections, std::vector<Comp
     }
 }
 
+static const std::pair<const char*, float ActorSettings::*> kFloatSettings[] = {
+    { "MovementSpeed", &ActorSettings::movementSpeed }, { "Acceleration", &ActorSettings::acceleration },
+    { "BrakingDeceleration", &ActorSettings::brakingDeceleration }, { "Mass", &ActorSettings::mass },
+    { "TickRate", &ActorSettings::tickRate }, { "MaxTickDistance", &ActorSettings::maxTickDistance },
+    { "FarTickRate", &ActorSettings::farTickRate }, { "MaxDrawDistance", &ActorSettings::maxDrawDistance } };
+static const std::pair<const char*, bool ActorSettings::*> kBoolSettings[] = {
+    { "ShowMouseCursor", &ActorSettings::showMouseCursor }, { "UseControlYaw", &ActorSettings::useControlYaw },
+    { "UseControlPitch", &ActorSettings::useControlPitch }, { "UseControlRoll", &ActorSettings::useControlRoll } };
+
+static std::string Escape(const std::string& text) {
+    std::string out;
+    for (char c : text) {
+        if (c == '\\') out += "\\\\";
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else out += c;
+    }
+    return out;
+}
+
+static std::string Unescape(const std::string& text) {
+    std::string out;
+    for (size_t i = 0; i < text.size(); i++) {
+        if (text[i] != '\\' || i + 1 >= text.size()) { out += text[i]; continue; }
+        const char next = text[++i];
+        out += next == 'n' ? '\n' : next == 'r' ? '\r' : next;
+    }
+    return out;
+}
+
+void ApplySettingOverrides(ActorSettings& settings, const std::map<std::string, std::string>& values) {
+    for (const auto& field : kFloatSettings) {
+        auto it = values.find(field.first);
+        if (it != values.end()) settings.*field.second = SafeParse::ToFloat(it->second);
+    }
+    for (const auto& field : kBoolSettings) {
+        auto it = values.find(field.first);
+        if (it != values.end()) settings.*field.second = it->second == "true";
+    }
+}
+
+std::map<std::string, std::string> DiffSettings(const ActorSettings& parent, const ActorSettings& child) {
+    std::map<std::string, std::string> out;
+    for (const auto& field : kFloatSettings) {
+        if (parent.*field.second == child.*field.second) continue;
+        std::ostringstream text;
+        text << child.*field.second;
+        out[field.first] = text.str();
+    }
+    for (const auto& field : kBoolSettings) {
+        if (parent.*field.second != child.*field.second) out[field.first] = child.*field.second ? "true" : "false";
+    }
+    return out;
+}
+
+void WriteOverrides(std::ostream& out, const ClassOverrides& overrides) {
+    if (!overrides.settings.empty()) {
+        out << "[OverrideSettings]\n";
+        for (const auto& entry : overrides.settings) out << entry.first << "=" << Escape(entry.second) << "\n";
+        out << "\n";
+    }
+    int index = 0;
+    for (const ComponentOverride& component : overrides.values.overrides) {
+        out << "[OverrideComponent" << index++ << "]\n";
+        out << "Id=" << component.componentId << "\n";
+        out << "Name=" << Escape(component.componentName) << "\n";
+        for (const auto& field : component.fields) out << "Field." << field.first << "=" << Escape(field.second) << "\n";
+        for (const auto& array : component.arrayFields) {
+            out << "Array=" << array.first << "\n";
+            for (const std::string& item : array.second) out << "Item=" << Escape(item) << "\n";
+        }
+        out << "\n";
+    }
+    index = 0;
+    for (const VariableOverride& variable : overrides.values.variableOverrides) {
+        out << "[OverrideVariable" << index++ << "]\n";
+        out << "Name=" << variable.name << "\n";
+        if (variable.isArray) {
+            out << "IsArray=true\n";
+            for (const std::string& item : variable.arrayValues) out << "Item=" << Escape(item) << "\n";
+        } else {
+            out << "Value=" << Escape(variable.value) << "\n";
+        }
+        out << "\n";
+    }
+}
+
+ClassOverrides ReadOverrides(const std::vector<SectionFileIO::ParsedSection>& sections) {
+    ClassOverrides result;
+    for (const auto& section : sections) {
+        if (section.name == "OverrideSettings" || section.name == "ActorSettings") {
+            for (const auto& entry : section.entries) result.settings[entry.first] = Unescape(entry.second);
+        } else if (section.name.rfind("OverrideComponent", 0) == 0) {
+            ComponentOverride component;
+            std::string array;
+            for (const auto& entry : section.entries) {
+                if (entry.first == "Id") component.componentId = entry.second;
+                else if (entry.first == "Name") component.componentName = Unescape(entry.second);
+                else if (entry.first == "Array") { array = entry.second; component.arrayFields[array].clear(); }
+                else if (entry.first == "Item" && !array.empty()) component.arrayFields[array].push_back(Unescape(entry.second));
+                else if (entry.first.rfind("Field.", 0) == 0) component.fields[entry.first.substr(6)] = Unescape(entry.second);
+            }
+            result.values.overrides.push_back(std::move(component));
+        } else if (section.name.rfind("OverrideVariable", 0) == 0) {
+            VariableOverride variable;
+            for (const auto& entry : section.entries) {
+                if (entry.first == "Name") variable.name = entry.second;
+                else if (entry.first == "IsArray") variable.isArray = entry.second == "true";
+                else if (entry.first == "Value") variable.value = Unescape(entry.second);
+                else if (entry.first == "Item") variable.arrayValues.push_back(Unescape(entry.second));
+            }
+            result.values.variableOverrides.push_back(std::move(variable));
+        }
+    }
+    return result;
+}
+
 bool Write(std::ostream& out, const ActorAssetData& data) {
     ActorAssetHeader header;
     header.assetName = data.assetName;
     header.parentClass = data.parentClass;
     header.programmingInterface = data.programmingInterface;
     WriteHeader(out, header);
-    WriteSettings(out, data.settings);
+    const bool child = data.parentClass.size() > 10 && data.parentClass.compare(data.parentClass.size() - 10, 10, ".staractor") == 0;
+    if (!child) WriteSettings(out, data.settings);
     WriteComponents(out, data.components);
+    if (child) WriteOverrides(out, data.overrides);
 
     if (!data.programmingInterface.empty() && data.behaviorContent) {
         const ProgrammingInterfaceInfo* provider = ProgrammingInterfaceRegistry::Get().Find(data.programmingInterface);
@@ -269,6 +388,7 @@ bool Read(std::istream& in, ActorAssetData& outData, bool loadBehavior) {
     outData.programmingInterface = header.programmingInterface;
     outData.settings = ReadSettings(sections);
     ReadComponents(sections, outData.components);
+    outData.overrides = ReadOverrides(sections);
 
     delete outData.behaviorContent;
     outData.behaviorContent = nullptr;

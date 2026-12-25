@@ -1,4 +1,5 @@
 #pragma once
+#include "Runtime/ActorAsset.h"
 #include "raylib.h"
 #include "Runtime/ActorSettings.h"
 #include "Runtime/ComponentDecl.h"
@@ -41,6 +42,10 @@ struct ActorClassEditorHost {
     std::function<void()> markDirty;
     std::function<void()> onComponentSelected;
     std::function<std::vector<ComponentDecl>()> inheritedComponents;
+    std::function<ClassOverrides&()> overrides;
+    std::function<std::string()> parentClass;
+    std::function<void(const std::string&)> setParentClass;
+    std::function<std::string()> classPath;
 };
 
 class ActorClassEditor {
@@ -64,6 +69,7 @@ public:
     void RenderOutliner(Rectangle area, Rectangle screenBounds);
 
     bool HasDetailsSelection();
+    void SelectInheritedVariable(const std::string& name);
     std::string DetailsSelectionKey();
     void BuildDetailsRows(std::vector<PropertyRow>& rows);
     bool OnAssetPicked(const std::string& rowId, const std::string& pickedPath);
@@ -99,12 +105,18 @@ private:
 
     bool selfSelected = false;
     int selectedComponentIndex = -1;
+    std::string inheritedSelection;
+    SearchableListPopup parentPicker;
+    std::vector<ComponentDecl> Inherited();
+    std::vector<ComponentDecl> SceneComponents();
+    std::string ParentClassPath();
+    void BuildInheritedRows(std::vector<PropertyRow>& rows);
+    void BuildInheritedVariableRows(std::vector<PropertyRow>& rows, const std::string& name);
     int lastValidComponentIndex = -1;
 
     Widget* compChrome = nullptr;
     VerticalBoxElement* compRoot = nullptr;
     TreeListElement* compList = nullptr;
-    TreeListElement* inheritedList = nullptr;
     TextElement* compEmptyText = nullptr;
     SearchableListPopup addComponentMenu;
 

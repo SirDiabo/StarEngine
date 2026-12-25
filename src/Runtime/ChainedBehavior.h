@@ -37,6 +37,10 @@ public:
     bool IsOverridden(int level, const std::string& name, bool isEvent) const override;
     bool GetActorArray(const std::string& name, std::vector<std::string>& values) override { return GetChainArray(name, values); }
     bool SetActorArray(const std::string& name, const std::vector<std::string>& values) override { return SetChainArray(name, values); }
+    bool CallActorFunctionMulti(Actor* owner, const std::string& name, const BehaviorCallParams& args,
+                                std::vector<std::pair<std::string, std::string>>& results) override;
+    bool CallParentFunctionMulti(int level, Actor* owner, const std::string& name, const BehaviorCallParams& args,
+                                 std::vector<std::pair<std::string, std::string>>& results);
     bool CallChainEvent(Actor* owner, const std::string& eventName, const BehaviorCallParams& params) override;
     bool GetChainArray(const std::string& name, std::vector<std::string>& values) override;
     bool SetChainArray(const std::string& name, const std::vector<std::string>& values) override;

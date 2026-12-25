@@ -16,3 +16,7 @@ std::vector<PropertyRow> BuildActorPropertyRows(
     const std::function<void()>& onPromoteToClass);
 
 bool ApplyDetailsAssetPick(ActorInstance& inst, const std::string& rowId, const std::string& pickedPath);
+
+void BuildComponentOverrideRows(ActorInstance& inst, const std::vector<ComponentDecl>& comps, const std::string& activeId,
+                                std::vector<PropertyRow>& rows, const std::function<ActorInstance*()>& currentInstance,
+                                const std::function<void()>& onEdited);

@@ -1,4 +1,5 @@
 #pragma once
+#include "Runtime/ActorAsset.h"
 #include <string>
 #include <vector>
 #include <deque>
@@ -195,6 +196,7 @@ struct FunctionDef;
 
 class Stargraph {
 public:
+    ClassOverrides classOverrides;
     const std::deque<Node>& GetNodes() const { return nodes; }
     const std::vector<Link>& GetLinks() const { return links; }
     const std::vector<Variable>& GetVariables() const { return variables; }

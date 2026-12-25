@@ -21,6 +21,7 @@ public:
         std::string parentId;
         Color iconColor{ 0, 0, 0, 0 };
         bool isCurrent = false;
+        bool dimmed = false;
     };
 
     TreeListElement();

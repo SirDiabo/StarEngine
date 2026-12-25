@@ -1,3 +1,6 @@
+#include "Editor/ActorDetailsBuilder.h"
+#include "Runtime/ActorOverrides.h"
+#include "Runtime/ActorClassCache.h"
 #include "Editor/EffectListRows.h"
 #include "ActorClassEditor.h"
 #include "Runtime/ComponentIds.h"
@@ -54,12 +57,14 @@ void ActorClassEditor::NotifyComponentSelected() {
 }
 
 void ActorClassEditor::SelectComponent(int index) {
+    inheritedSelection.clear();
     selfSelected = false;
     selectedComponentIndex = index;
     lastValidComponentIndex = index;
 }
 
 void ActorClassEditor::SelectSelf() {
+    inheritedSelection.clear();
     selfSelected = true;
     selectedComponentIndex = -1;
     lastValidComponentIndex = -1;
@@ -67,6 +72,7 @@ void ActorClassEditor::SelectSelf() {
 }
 
 void ActorClassEditor::ClearSelection() {
+    inheritedSelection.clear();
     selfSelected = false;
     selectedComponentIndex = -1;
     lastValidComponentIndex = -1;
@@ -79,6 +85,7 @@ void ActorClassEditor::ClampSelection() {
 }
 
 void ActorClassEditor::OnDocumentReplaced() {
+    inheritedSelection.clear();
     liveComponents.Clear();
     ClampSelection();
     ResetPickers();
@@ -86,13 +93,14 @@ void ActorClassEditor::OnDocumentReplaced() {
 
 std::string ActorClassEditor::DetailsSelectionKey() {
     if (selfSelected) return "self";
+    if (!inheritedSelection.empty()) return "i:" + inheritedSelection;
     if (lastValidComponentIndex >= 0 && lastValidComponentIndex < (int)Components().size())
         return "c" + std::to_string(lastValidComponentIndex);
     return std::string();
 }
 
 bool ActorClassEditor::HasDetailsSelection() {
-    if (selfSelected) return true;
+    if (selfSelected || !inheritedSelection.empty()) return true;
     return lastValidComponentIndex >= 0 && lastValidComponentIndex < (int)Components().size();
 }
 
@@ -100,6 +108,10 @@ void ActorClassEditor::BuildDetailsRows(std::vector<PropertyRow>& rows) {
     if (!HasDetailsSelection()) return;
     if (selfSelected) {
         BuildSelfRows(rows);
+        return;
+    }
+    if (!inheritedSelection.empty()) {
+        BuildInheritedRows(rows);
         return;
     }
     BuildComponentRows(rows, lastValidComponentIndex);
@@ -136,6 +148,13 @@ void ActorClassEditor::BuildOutlinerChrome() {
 
     compList->onEntrySelected = [this](const std::string& id) {
         std::vector<ComponentDecl>& comps = Components();
+        inheritedSelection.clear();
+        if (ComponentIds::FindById(Inherited(), id)) {
+            selfSelected = false;
+            selectedComponentIndex = -1;
+            lastValidComponentIndex = -1;
+            inheritedSelection = id;
+        }
         for (size_t i = 0; i < comps.size(); i++) {
             if (comps[i].id == id) {
                 selfSelected = false;
@@ -169,6 +188,14 @@ void ActorClassEditor::BuildOutlinerChrome() {
             if (comps[i].id == draggedId) fromIndex = (int)i;
             if (comps[i].id == targetId) toIndex = (int)i;
         }
+        if (fromIndex >= 0 && toIndex < 0) {
+            const std::vector<ComponentDecl> parents = Inherited();
+            const ComponentDecl* target = ComponentIds::FindById(parents, targetId);
+            if (!target) return;
+            comps[fromIndex].parentId = pos == TreeDropPosition::Into ? targetId : target->parentId;
+            MarkDirty();
+            return;
+        }
         if (fromIndex < 0 || toIndex < 0) return;
 
         std::string checkId = targetId;
@@ -192,15 +219,6 @@ void ActorClassEditor::BuildOutlinerChrome() {
 
     compRoot->AddChild(compList);
 
-    inheritedList = new TreeListElement();
-    inheritedList->dragKind = "StargraphComponent";
-    inheritedList->allowReorder = false;
-    inheritedList->allowReparent = false;
-    inheritedList->allowExternalDrag = true;
-    inheritedList->allowRename = false;
-    inheritedList->rowHeight = 18.0f;
-    inheritedList->scrollEnabled = true;
-    compRoot->AddChild(inheritedList);
 
     compEmptyText = new TextElement();
     compEmptyText->text = "No components";
@@ -256,7 +274,17 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
     std::vector<ComponentDecl>& comps = Components();
 
     std::vector<TreeListElement::Entry> entries;
-    entries.reserve(comps.size());
+    const std::vector<ComponentDecl> inherited = Inherited();
+    for (const ComponentDecl& comp : inherited) {
+        TreeListElement::Entry entry;
+        entry.id = comp.id;
+        entry.label = comp.name + " (" + comp.componentType + ")";
+        entry.parentId = comp.parentId;
+        entry.iconColor = Fade(Color{ 90, 150, 210, 255 }, 0.4f);
+        entry.isCurrent = inheritedSelection == comp.id;
+        entry.dimmed = true;
+        entries.push_back(entry);
+    }
     for (size_t i = 0; i < comps.size(); i++) {
         TreeListElement::Entry entry;
         entry.id = comps[i].id;
@@ -277,28 +305,8 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
     compList->dropLineColor = theme.accent;
 
     float listHeight = area.y + area.height - 4 - y;
-    const std::vector<ComponentDecl> inherited = host.inheritedComponents ? host.inheritedComponents() : std::vector<ComponentDecl>();
-    std::vector<TreeListElement::Entry> inheritedEntries;
-    for (const ComponentDecl& comp : inherited) {
-        TreeListElement::Entry entry;
-        entry.id = comp.id;
-        entry.label = comp.name + " (" + comp.componentType + ")";
-        entry.parentId = comp.parentId;
-        entry.iconColor = Fade(Color{ 90, 150, 210, 255 }, 0.4f);
-        inheritedEntries.push_back(entry);
-    }
-    inheritedList->SetEntries(inheritedEntries);
-    inheritedList->backgroundColor = { 0, 0, 0, 0 };
-    inheritedList->rowColor = Fade(theme.textSecondary, 0.7f);
-    inheritedList->rowAltColor = { 0, 0, 0, 20 };
-    inheritedList->rowHoveredColor = theme.surfaceHover;
-
-    float ownHeight = listHeight;
-    if (!inherited.empty()) ownHeight = std::min((float)comps.size() * 19.0f + 2.0f, listHeight * 0.6f);
-    inheritedList->visible = !inherited.empty();
-    inheritedList->size = { 0.0f, inherited.empty() ? 0.0f : listHeight - (comps.empty() ? 0.0f : ownHeight + compRoot->childSpacing) };
-    compList->size = { 0.0f, comps.empty() ? 0.0f : ownHeight };
-    compList->visible = !comps.empty();
+    compList->size = { 0.0f, comps.empty() && inherited.empty() ? 0.0f : listHeight };
+    compList->visible = !comps.empty() || !inherited.empty();
     compEmptyText->visible = comps.empty() && inherited.empty();
     compEmptyText->color = theme.textSecondary;
 
@@ -310,6 +318,22 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
     compChrome->Tick(dt, inner, 1.0f);
     WidgetInput::ProcessInput(compChrome, "Editor", dt, GetMousePosition(), 1.0f);
     compChrome->Draw(inner, 1.0f);
+
+    if (parentPicker.IsOpen()) {
+        std::vector<SearchableListPopup::Entry> classes;
+        classes.push_back({ "Classes", "Actor", "Actor" });
+        const std::string self = host.classPath ? host.classPath() : std::string();
+        for (const std::string& path : ActorClassCache::Get().AllClasses()) {
+            if (path == self || ActorClassCache::Get().IsSameOrDerived(path, self)) continue;
+            classes.push_back({ "Classes", path, path });
+        }
+        const std::string picked = parentPicker.Render(classes, screenBounds);
+        if (!picked.empty() && host.setParentClass) {
+            host.setParentClass(picked);
+            inheritedSelection.clear();
+            MarkDirty();
+        }
+    }
 
     if (addComponentMenu.IsOpen()) {
         std::vector<SearchableListPopup::Entry> menuEntries;
@@ -324,6 +348,8 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
             comp.componentType = picked;
             comp.name          = picked;
             comp.id            = ComponentIds::Generate();
+            comp.parentId      = ComponentIds::FindById(Inherited(), inheritedSelection) ? inheritedSelection : std::string();
+            inheritedSelection.clear();
             Components().push_back(comp);
             selfSelected = false;
             selectedComponentIndex = (int)Components().size() - 1;
@@ -374,6 +400,13 @@ ComponentDecl* ActorClassEditor::DetailComponent(int index) {
 
 void ActorClassEditor::BuildSelfRows(std::vector<PropertyRow>& rows) {
     ActorSettings& s = Settings();
+    if (host.setParentClass) {
+        const std::string parent = ParentClassPath();
+        rows.push_back(CellsRow("self.parent", {
+            LabelCell("Parent Class", 90.0f),
+            ButtonCell(parent.empty() ? "Actor" : parent, 0.0f, [this](Rectangle) { parentPicker.Open(GetMousePosition()); })
+        }));
+    }
 
     auto clampValue = [](float v) { return std::isfinite(v) ? std::min(std::max(v, 0.0f), 1.0e9f) : 0.0f; };
 
@@ -435,13 +468,15 @@ void ActorClassEditor::BuildComponentRows(std::vector<PropertyRow>& rows, int id
     }));
 
     std::string parentLabel = "None (Root)";
-    if (const ComponentDecl* parentComp = ComponentIds::FindById(Components(), comp.parentId)) parentLabel = parentComp->name;
+    const std::vector<ComponentDecl> scene = SceneComponents();
+    if (const ComponentDecl* parentComp = ComponentIds::FindById(scene, comp.parentId)) parentLabel = parentComp->name;
     rows.push_back(CellsRow("comp.parent", {
         LabelCell("Parent", 90.0f),
         ButtonCell(parentLabel, 0.0f, [this, idx](Rectangle) {
             ComponentDecl* c = DetailComponent(idx);
             if (!c) return;
-            std::vector<std::string> options = GetValidParentOptions(Components(), (size_t)idx);
+            const std::vector<ComponentDecl> all = SceneComponents();
+            std::vector<std::string> options = GetValidParentOptions(all, all.size() - Components().size() + (size_t)idx);
             if (options.empty()) return;
             auto it = std::find(options.begin(), options.end(), c->parentId);
             size_t next = (it != options.end()) ? (size_t)(it - options.begin()) : 0;
@@ -874,6 +909,13 @@ void ActorClassEditor::SetComponentField(int index, const std::string& fieldKey,
 }
 
 bool ActorClassEditor::OnAssetPicked(const std::string& rowId, const std::string& pickedPath) {
+    if (!inheritedSelection.empty() && host.overrides) {
+        ActorInstance& values = host.overrides().values;
+        values.classAssetPath = ParentClassPath();
+        if (!ApplyDetailsAssetPick(values, rowId, pickedPath)) return false;
+        MarkDirty();
+        return true;
+    }
     if (rowId.rfind("f:", 0) == 0) {
         if (ComponentDecl* c = DetailComponent(lastValidComponentIndex)) {
             ComponentEditing::WriteField(liveComponents, c->id, *c, rowId.substr(2), pickedPath);
@@ -894,4 +936,113 @@ bool ActorClassEditor::OnAssetPicked(const std::string& rowId, const std::string
         return true;
     }
     return false;
+}
+
+std::string ActorClassEditor::ParentClassPath() {
+    const std::string parent = host.parentClass ? host.parentClass() : std::string();
+    return ActorClassCache::IsClassPath(parent) ? parent : std::string();
+}
+
+std::vector<ComponentDecl> ActorClassEditor::Inherited() {
+    std::vector<ComponentDecl> parents = host.inheritedComponents ? host.inheritedComponents() : std::vector<ComponentDecl>();
+    if (host.overrides && !parents.empty()) parents = ActorOverrides::ResolveAll(parents, host.overrides().values);
+    return parents;
+}
+
+std::vector<ComponentDecl> ActorClassEditor::SceneComponents() {
+    std::vector<ComponentDecl> scene = Inherited();
+    const std::vector<ComponentDecl>& own = Components();
+    scene.insert(scene.end(), own.begin(), own.end());
+    return scene;
+}
+
+void ActorClassEditor::SelectInheritedVariable(const std::string& name) {
+    selfSelected = false;
+    selectedComponentIndex = -1;
+    lastValidComponentIndex = -1;
+    inheritedSelection = "var:" + name;
+    NotifyComponentSelected();
+}
+
+void ActorClassEditor::BuildInheritedRows(std::vector<PropertyRow>& rows) {
+    if (!host.overrides || ParentClassPath().empty()) return;
+    if (inheritedSelection.rfind("var:", 0) == 0) {
+        BuildInheritedVariableRows(rows, inheritedSelection.substr(4));
+        return;
+    }
+    ActorInstance& values = host.overrides().values;
+    values.classAssetPath = ParentClassPath();
+    const std::vector<ComponentDecl> parents = ActorClassCache::Get().Merged(values.classAssetPath).components;
+    BuildComponentOverrideRows(values, parents, inheritedSelection, rows,
+                               [this]() { return &host.overrides().values; }, [this]() { MarkDirty(); });
+}
+
+void ActorClassEditor::BuildInheritedVariableRows(std::vector<PropertyRow>& rows, const std::string& name) {
+    const std::string parent = ParentClassPath();
+    const ClassSignature signature = ActorClassCache::Get().GetSignature(parent);
+    const SigVariable* variable = signature.FindVariable(name);
+    if (!variable) return;
+
+    const bool isArray = variable->type.isArray;
+    const bool isBool = variable->type.kind == SigKind::Bool;
+    std::string value;
+    std::vector<std::string> items;
+    bool overridden = false;
+    for (const VariableOverride& existing : host.overrides().values.variableOverrides) {
+        if (existing.name != name) continue;
+        value = existing.value;
+        items = existing.arrayValues;
+        overridden = true;
+    }
+    if (!overridden) ActorClassCache::Get().DefaultValue(parent, name, isArray, value, items);
+
+    auto store = [this, name, isArray](const std::string& newValue, const std::vector<std::string>& newItems) {
+        std::vector<VariableOverride>& list = host.overrides().values.variableOverrides;
+        auto it = std::find_if(list.begin(), list.end(), [&](const VariableOverride& v) { return v.name == name; });
+        if (it == list.end()) it = list.insert(list.end(), VariableOverride{});
+        it->name = name;
+        it->isArray = isArray;
+        it->value = newValue;
+        it->arrayValues = newItems;
+        MarkDirty();
+    };
+
+    rows.push_back(HeaderRow("var.header", name + " (inherited " + variable->type.ToText() + ")"));
+    if (isArray) {
+        for (size_t i = 0; i < items.size(); i++) {
+            rows.push_back(StringRow("var.item" + std::to_string(i), std::to_string(i), items[i], [store, items, i](const std::string& text) {
+                std::vector<std::string> next = items;
+                next[i] = text;
+                store(std::string(), next);
+            }));
+        }
+        rows.push_back(CellsRow("var.size", {
+            ButtonCell("Add", 0.0f, [store, items](Rectangle) {
+                std::vector<std::string> next = items;
+                next.emplace_back();
+                store(std::string(), next);
+            }),
+            ButtonCell("Remove Last", 0.0f, [store, items](Rectangle) {
+                std::vector<std::string> next = items;
+                if (!next.empty()) next.pop_back();
+                store(std::string(), next);
+            })
+        }));
+    } else if (isBool) {
+        rows.push_back(CellsRow("var.value", {
+            LabelCell("Default", 90.0f),
+            ButtonCell(value == "true" ? "true" : "false", 0.0f, [store, value](Rectangle) {
+                store(value == "true" ? "false" : "true", {});
+            })
+        }));
+    } else {
+        rows.push_back(StringRow("var.value", "Default", value, [store](const std::string& text) { store(text, {}); }));
+    }
+    if (overridden) {
+        rows.push_back(CellsRow("var.reset", { ButtonCell("Reset to Parent", 0.0f, [this, name](Rectangle) {
+            std::vector<VariableOverride>& list = host.overrides().values.variableOverrides;
+            list.erase(std::remove_if(list.begin(), list.end(), [&](const VariableOverride& v) { return v.name == name; }), list.end());
+            MarkDirty();
+        }) }));
+    }
 }

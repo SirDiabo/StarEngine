@@ -14,6 +14,20 @@
 
 namespace Starscript {
 
+static Value DeserializeResult(const SType& type, const std::string& text) {
+    if (type.kind != Kind::Array) return Deserialize(type, text);
+    Value array = Value::Array();
+    size_t start = 0;
+    while (start < text.size()) {
+        const size_t end = text.find('\x1f', start);
+        if (end == std::string::npos) break;
+        array.arr->push_back(Deserialize(MakeType(type.elem), text.substr(start, end - start)));
+        start = end + 1;
+    }
+    return array;
+}
+
+
 namespace {
 
 constexpr int kStepLimit = 5000000;
@@ -577,7 +591,12 @@ bool Instance::CallFunctionByName(const std::string& name, const EventParams& pa
     Value ret;
     bool ok = false;
     Guarded([&]() { ret = CallFunction(func, args); ok = true; });
-    result = ok ? Serialize(ret) : std::string();
+    result = std::string();
+    if (ok && ret.arr) {
+        for (const Value& element : *ret.arr) result += Serialize(element) + '\x1f';
+    } else if (ok) {
+        result = Serialize(ret);
+    }
     return true;
 }
 
@@ -631,8 +650,7 @@ void Instance::CallEventFromScript(const EventDef& event, std::vector<Value>& ar
 
 bool Instance::CallOverride(const FuncDef& func, const std::vector<Value>& args, Value& out) {
     if (!chain || !chain->IsOverridden(chainLevel, func.name, false)) return false;
-    if (func.ret.kind == Kind::Array) throw ScriptError{ "'" + func.name + "' returns an array, which an override cannot pass back yet" };
-
+    
     static int dispatchDepth = 0;
     if (dispatchDepth >= 64) throw ScriptError{ "Too many nested calls through the child class" };
     struct DepthScope { DepthScope() { dispatchDepth++; } ~DepthScope() { dispatchDepth--; } } scope;
@@ -644,7 +662,7 @@ bool Instance::CallOverride(const FuncDef& func, const std::vector<Value>& args,
     std::string result;
     chain->CallChainFunction(owner, func.name, params, result);
     stepCount = savedSteps;
-    out = func.ret.kind == Kind::Void ? Value::Void() : Deserialize(func.ret, result);
+    out = func.ret.kind == Kind::Void ? Value::Void() : DeserializeResult(func.ret, result);
     return true;
 }
 
@@ -756,7 +774,7 @@ Value Instance::CallInherited(const Expr& e, Frame& frame) {
     }
     stepCount = savedSteps;
     if (e.resolution == Resolution::InheritedFunction || e.resolution == Resolution::ParentFunction || e.resolution == Resolution::ExternalFunction)
-        if (e.type.kind != Kind::Void) return Deserialize(e.type, result);
+        if (e.type.kind != Kind::Void) return DeserializeResult(e.type, result);
     return Value::Void();
 }
 

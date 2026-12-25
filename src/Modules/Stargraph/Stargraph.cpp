@@ -962,8 +962,14 @@ bool Stargraph::SaveToStream(std::ostream& out) const {
     header.parentClass = parentClass;
     header.programmingInterface = kStargraphInterfaceName;
     ActorAsset::WriteHeader(out, header);
-    ActorAsset::WriteSettings(out, actorSettings);
+    const bool child = ActorClassCache::IsClassPath(parentClass);
+    if (!child) ActorAsset::WriteSettings(out, actorSettings);
     ActorAsset::WriteComponents(out, components);
+    if (child) {
+        ClassOverrides stored = classOverrides;
+        stored.settings = ActorAsset::DiffSettings(ActorClassCache::Get().Merged(parentClass).settings, actorSettings);
+        ActorAsset::WriteOverrides(out, stored);
+    }
     SaveContent(out, ActorAsset::ContentPrefix);
     return true;
 }
@@ -1158,6 +1164,11 @@ bool Stargraph::LoadFromStream(std::istream& in) {
 
     actorSettings = ActorAsset::ReadSettings(sections);
     ActorAsset::ReadComponents(sections, components);
+    classOverrides = ActorAsset::ReadOverrides(sections);
+    if (ActorClassCache::IsClassPath(parentClass)) {
+        actorSettings = ActorClassCache::Get().Merged(parentClass).settings;
+        ActorAsset::ApplySettingOverrides(actorSettings, classOverrides.settings);
+    }
     return LoadContent(sections, header.found && !header.isLegacy ? std::string(ActorAsset::ContentPrefix) : std::string());
 }
 

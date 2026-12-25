@@ -43,6 +43,13 @@ public:
     virtual bool FindReplicatedVariable(const std::string& name, ReplicationMode& outMode) { return false; }
     virtual void SetReplicatedVariable(const std::string& name, const std::string& value) {}
     virtual bool FindEventReplication(const std::string& eventName, ReplicationMode& outMode) { return false; }
+    virtual bool CallActorFunctionMulti(Actor* owner, const std::string& name, const BehaviorCallParams& args,
+                                        std::vector<std::pair<std::string, std::string>>& results) {
+        std::string result;
+        if (!CallActorFunction(owner, name, args, result)) return false;
+        results.assign(1, { std::string(), result });
+        return true;
+    }
     virtual bool DefinesFunction(const std::string& name) const { return false; }
     virtual bool DefinesEvent(const std::string& eventName) const { return true; }
     virtual bool CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) { return false; }

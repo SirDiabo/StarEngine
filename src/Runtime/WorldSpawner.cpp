@@ -71,8 +71,8 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
         const ActorClassChain chain = ActorClassCache::Get().ResolveChain(inst.classAssetPath);
         if (!chain.error.empty()) TraceLog(LOG_WARNING, "WorldSpawner: %s", chain.error.c_str());
         if (!chain.levels.empty()) {
-            const ActorAssetData* classData = chain.levels.back();
-            actor->ApplySettings(classData->settings);
+            const ActorClassCache::MergedClass& merged = ActorClassCache::Get().Merged(inst.classAssetPath);
+            actor->ApplySettings(merged.settings);
 
             std::vector<std::unique_ptr<ActorBehavior>> built;
             for (size_t level = 0; level < chain.levels.size(); level++) {
@@ -92,6 +92,10 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
                 behavior = composite;
             }
             if (behavior) {
+                for (const VariableOverride& variable : merged.variables) {
+                    if (variable.isArray) behavior->SetActorArray(variable.name, variable.arrayValues);
+                    else behavior->SetActorVariable(variable.name, variable.value);
+                }
                 for (const VariableOverride& variable : inst.variableOverrides) {
                     SavableVariable value;
                     value.name = variable.name;
@@ -103,19 +107,7 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
                 actor->SetBehavior(behavior);
             }
 
-            std::vector<ComponentDecl> merged;
-            std::unordered_set<std::string> seenIds;
-            for (size_t level = 0; level < chain.levels.size(); level++) {
-                for (const ComponentDecl& decl : chain.levels[level]->components) {
-                    if (!decl.id.empty() && !seenIds.insert(decl.id).second) {
-                        TraceLog(LOG_WARNING, "WorldSpawner: '%s' redeclares the component '%s' of a parent class, it is skipped",
-                                 chain.paths[level].c_str(), decl.name.c_str());
-                        continue;
-                    }
-                    merged.push_back(decl);
-                }
-            }
-            AttachComponents(actor, ActorOverrides::ResolveAll(merged, inst));
+            AttachComponents(actor, ActorOverrides::ResolveAll(merged.components, inst));
         }
     } else {
         if (!inst.actorKind.empty()) actor->SetActorClass(inst.actorKind);

@@ -143,6 +143,20 @@ BehaviorCallParams CollectCallParams(const Node& node, const std::set<std::strin
 
 }
 
+static void SetResultPins(Node& node, const std::vector<std::pair<std::string, std::string>>& results) {
+    size_t next = 0;
+    for (Pin& pin : node.outputs) {
+        if (pin.type == PinType::Exec) continue;
+        const std::pair<std::string, std::string>* match = nullptr;
+        for (const auto& result : results) {
+            if (result.first == pin.name) match = &result;
+        }
+        if (!match && next < results.size()) match = &results[next];
+        next++;
+        if (match) pin.defaultValue = match->second;
+    }
+}
+
 void RegisterInheritanceNodes() {
     NodeTemplate parentEvent;
     parentEvent.type = "Call_Parent_Event";
@@ -180,14 +194,9 @@ void RegisterInheritanceNodes() {
         if (!chain) return;
         const int level = OwnLevel(*chain, ctx, graph);
         if (level < 0) return;
-        std::string result;
-        if (!chain->CallParentFunction(level, ctx.actor, PinText(node, "Function_Name"), CollectCallParams(node, FunctionFixedPins()), result)) return;
-        for (Pin& pin : node.outputs) {
-            if (pin.type != PinType::Exec) {
-                pin.defaultValue = result;
-                break;
-            }
-        }
+        std::vector<std::pair<std::string, std::string>> results;
+        if (!chain->CallParentFunctionMulti(level, ctx.actor, PinText(node, "Function_Name"), CollectCallParams(node, FunctionFixedPins()), results)) return;
+        SetResultPins(node, results);
     };
     NodeRegistry::Get().RegisterNode(parentFunction);
 }

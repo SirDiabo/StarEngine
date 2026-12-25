@@ -143,3 +143,16 @@ bool ChainedBehavior::IsOverridden(int level, const std::string& name, bool isEv
     }
     return false;
 }
+
+bool ChainedBehavior::CallActorFunctionMulti(Actor* owner, const std::string& name, const BehaviorCallParams& args,
+                                             std::vector<std::pair<std::string, std::string>>& results) {
+    return CallParentFunctionMulti((int)levels.size(), owner, name, args, results);
+}
+
+bool ChainedBehavior::CallParentFunctionMulti(int level, Actor* owner, const std::string& name, const BehaviorCallParams& args,
+                                              std::vector<std::pair<std::string, std::string>>& results) {
+    for (int i = level - 1; i >= 0; i--) {
+        if (levels[(size_t)i]->CallActorFunctionMulti(owner, name, args, results)) return true;
+    }
+    return false;
+}

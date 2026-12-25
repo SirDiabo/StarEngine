@@ -358,7 +358,7 @@ static std::vector<std::string> EffectiveVariableArray(const ActorInstance& inst
 static void AddExposedVariableRows(ActorInstance& inst, const ActorAssetData& classData, std::vector<PropertyRow>& rows,
                                    const std::function<ActorInstance*()>& currentInstance,
                                    const std::function<void()>& onEdited) {
-    const std::vector<ExposedVariable>& variables = ActorAsset::GetExposedVariables(classData);
+    const std::vector<ExposedVariable> variables = ActorClassCache::Get().ExposedVariables(inst.classAssetPath);
     if (variables.empty()) return;
 
     rows.push_back(PropertyRows::HeaderRow("vars.header", "Variables"));
@@ -428,69 +428,16 @@ static void AddExposedVariableRows(ActorInstance& inst, const ActorAssetData& cl
     }
 }
 
-static void BuildClassComponentsRows(ActorInstance& inst, std::vector<PropertyRow>& rows,
-                                      const std::function<ActorInstance*()>& currentInstance,
-                                      const std::function<void()>& onEdited,
-                                      const std::function<void(const std::string&, const std::string&)>& onOpenAsset,
-                                      const std::string& selectedComponentId,
-                                      const std::function<void(const std::string&)>& onSelectComponent) {
-    const ActorAssetData* classData = ActorClassCache::Get().GetOrLoad(inst.classAssetPath);
-
-    PropertyRow classRow;
-    classRow.kind = PropertyRowKind::ReadOnlyText;
-    classRow.label = "Class";
-    classRow.stringValue = AssetDisplayName(inst.classAssetPath);
-    rows.push_back(classRow);
-
-    PropertyRow editBtn;
-    editBtn.kind = PropertyRowKind::Button;
-    editBtn.label = "Edit Class";
-    std::string graphPath = inst.classAssetPath;
-    editBtn.onButtonPressed = [onOpenAsset, graphPath]() {
-        if (onOpenAsset) onOpenAsset(graphPath, fs::path(graphPath).extension().string());
-    };
-    rows.push_back(editBtn);
-
-    if (!classData) {
-        PropertyRow msg;
-        msg.kind = PropertyRowKind::ReadOnlyText;
-        msg.label = "";
-        msg.stringValue = "Could not load class asset.";
-        rows.push_back(msg);
-        return;
-    }
-
-    AddExposedVariableRows(inst, *classData, rows, currentInstance, onEdited);
-
-    const auto& comps = classData->components;
-    if (comps.empty()) {
-        PropertyRow msg;
-        msg.kind = PropertyRowKind::ReadOnlyText;
-        msg.label = "";
-        msg.stringValue = "No components on this class.";
-        rows.push_back(msg);
-        return;
-    }
-
-    std::vector<ComponentListEntry> entries;
-    for (const ComponentTree::Entry& flat : ComponentTree::Flatten(comps)) {
-        const ComponentDecl& comp = comps[flat.index];
-        entries.push_back({ comp.id, comp.name, comp.componentType, flat.depth, ActorOverrides::HasAny(inst, comp) });
-    }
-
-    std::string activeId = entries.front().id;
-    for (const ComponentListEntry& entry : entries) {
-        if (entry.id == selectedComponentId) activeId = entry.id;
-    }
-    AddComponentListRows(rows, entries, activeId, onSelectComponent);
-
+void BuildComponentOverrideRows(ActorInstance& inst, const std::vector<ComponentDecl>& comps, const std::string& activeId,
+                                std::vector<PropertyRow>& rows, const std::function<ActorInstance*()>& currentInstance,
+                                const std::function<void()>& onEdited) {
     const ComponentDecl* base = ComponentIds::FindById(comps, activeId);
     if (!base) return;
 
     const std::string classPath = inst.classAssetPath;
     auto currentBase = [classPath, activeId]() -> const ComponentDecl* {
         const ActorAssetData* data = ActorClassCache::Get().GetOrLoad(classPath);
-        return data ? ComponentIds::FindById(data->components, activeId) : nullptr;
+        return data ? ComponentIds::FindById(ActorClassCache::Get().Merged(classPath).components, activeId) : nullptr;
     };
 
     PropertyRow header;
@@ -599,6 +546,65 @@ static void BuildClassComponentsRows(ActorInstance& inst, std::vector<PropertyRo
     };
 
     AddComponentFieldRows(resolved, ctx, rows);
+}
+
+static void BuildClassComponentsRows(ActorInstance& inst, std::vector<PropertyRow>& rows,
+                                      const std::function<ActorInstance*()>& currentInstance,
+                                      const std::function<void()>& onEdited,
+                                      const std::function<void(const std::string&, const std::string&)>& onOpenAsset,
+                                      const std::string& selectedComponentId,
+                                      const std::function<void(const std::string&)>& onSelectComponent) {
+    const ActorAssetData* classData = ActorClassCache::Get().GetOrLoad(inst.classAssetPath);
+
+    PropertyRow classRow;
+    classRow.kind = PropertyRowKind::ReadOnlyText;
+    classRow.label = "Class";
+    classRow.stringValue = AssetDisplayName(inst.classAssetPath);
+    rows.push_back(classRow);
+
+    PropertyRow editBtn;
+    editBtn.kind = PropertyRowKind::Button;
+    editBtn.label = "Edit Class";
+    std::string graphPath = inst.classAssetPath;
+    editBtn.onButtonPressed = [onOpenAsset, graphPath]() {
+        if (onOpenAsset) onOpenAsset(graphPath, fs::path(graphPath).extension().string());
+    };
+    rows.push_back(editBtn);
+
+    if (!classData) {
+        PropertyRow msg;
+        msg.kind = PropertyRowKind::ReadOnlyText;
+        msg.label = "";
+        msg.stringValue = "Could not load class asset.";
+        rows.push_back(msg);
+        return;
+    }
+
+    AddExposedVariableRows(inst, *classData, rows, currentInstance, onEdited);
+
+    const std::vector<ComponentDecl> comps = ActorClassCache::Get().Merged(inst.classAssetPath).components;
+    if (comps.empty()) {
+        PropertyRow msg;
+        msg.kind = PropertyRowKind::ReadOnlyText;
+        msg.label = "";
+        msg.stringValue = "No components on this class.";
+        rows.push_back(msg);
+        return;
+    }
+
+    std::vector<ComponentListEntry> entries;
+    for (const ComponentTree::Entry& flat : ComponentTree::Flatten(comps)) {
+        const ComponentDecl& comp = comps[flat.index];
+        entries.push_back({ comp.id, comp.name, comp.componentType, flat.depth, ActorOverrides::HasAny(inst, comp) });
+    }
+
+    std::string activeId = entries.front().id;
+    for (const ComponentListEntry& entry : entries) {
+        if (entry.id == selectedComponentId) activeId = entry.id;
+    }
+    AddComponentListRows(rows, entries, activeId, onSelectComponent);
+
+    BuildComponentOverrideRows(inst, comps, activeId, rows, currentInstance, onEdited);
 }
 
 static void BuildInlineComponentsRows(ActorInstance& inst, std::vector<PropertyRow>& rows,
@@ -762,7 +768,7 @@ bool ApplyDetailsAssetPick(ActorInstance& inst, const std::string& rowId, const 
     const std::string componentId = rowId.substr(2, dot - 2);
     const ActorAssetData* classData = ActorClassCache::Get().GetOrLoad(inst.classAssetPath);
     if (!classData) return false;
-    const ComponentDecl* basePtr = ComponentIds::FindById(classData->components, componentId);
+    const ComponentDecl* basePtr = ComponentIds::FindById(ActorClassCache::Get().Merged(inst.classAssetPath).components, componentId);
     if (!basePtr) return false;
 
     const ComponentDecl& base = *basePtr;

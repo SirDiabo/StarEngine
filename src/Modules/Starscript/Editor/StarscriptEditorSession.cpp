@@ -1,3 +1,4 @@
+#include "Core/ContentPathResolver.h"
 #include "StarscriptEditorSession.h"
 #include "../StarscriptBuiltins.h"
 #include "../StarscriptCompiler.h"
@@ -25,10 +26,15 @@ StarscriptEditorSession::StarscriptEditorSession() {
     host.settings = [this]() -> ActorSettings& { return actorSettings; };
     host.markDirty = [this]() { isDirty = true; componentsRevision++; };
     host.onComponentSelected = []() {};
-    host.inheritedComponents = [this]() {
-        const ActorAssetData* data = filePath.empty() ? nullptr : ActorClassCache::Get().GetOrLoad(filePath);
-        return data ? ActorClassCache::Get().InheritedComponents(data->parentClass) : std::vector<ComponentDecl>();
+    host.overrides = [this]() -> ClassOverrides& { return overrides; };
+    host.parentClass = [this]() { return parentClass; };
+    host.setParentClass = [this](const std::string& picked) {
+        parentClass = picked;
+        overrides = ClassOverrides();
+        componentsRevision++;
     };
+    host.classPath = [this]() { return ContentPathResolver::MakeRelative(filePath); };
+    host.inheritedComponents = [this]() { return ActorClassCache::Get().InheritedComponents(parentClass); };
     actorEditor.SetHost(std::move(host));
 
     code.onTextChanged = [this]() { isDirty = true; compileTimer = 0.35f; NotifyDirty(); };
@@ -79,7 +85,7 @@ bool StarscriptEditorSession::Open(const std::string& path) {
     assetName = data.assetName;
     parentClass = data.parentClass;
     components = data.components;
-    actorSettings = data.settings;
+    LoadClassOverrides(data);
 
     std::string source;
     if (auto* content = dynamic_cast<StarscriptContent*>(data.behaviorContent)) source = content->source;
@@ -171,7 +177,7 @@ std::string StarscriptEditorSession::SerializeDocument() {
     data.assetName = assetName;
     data.parentClass = parentClass;
     data.programmingInterface = kInterfaceName;
-    data.settings = actorSettings;
+    StoreClassOverrides(data);
     data.components = components;
     auto* content = new StarscriptContent();
     content->source = code.GetText();
@@ -191,7 +197,7 @@ bool StarscriptEditorSession::Save() {
     data.assetName = assetName;
     data.parentClass = parentClass;
     data.programmingInterface = kInterfaceName;
-    data.settings = actorSettings;
+    StoreClassOverrides(data);
     data.components = components;
     auto* content = new StarscriptContent();
     content->source = code.GetText();
@@ -230,7 +236,7 @@ void StarscriptEditorSession::RestoreUndoState(const std::string& content, const
     if (!ActorAsset::Read(in, data)) return;
 
     components = data.components;
-    actorSettings = data.settings;
+    LoadClassOverrides(data);
     std::string source;
     if (auto* c = dynamic_cast<StarscriptContent*>(data.behaviorContent)) source = c->source;
     code.SetText(source);
@@ -265,6 +271,21 @@ std::shared_ptr<Starscript::Program> StarscriptEditorSession::CompileActor() {
     std::vector<ComponentDecl> all = content->inheritedComponents;
     all.insert(all.end(), components.begin(), components.end());
     return Starscript::Compile(code.GetText(), all, &content->inheritedSignature);
+}
+
+void StarscriptEditorSession::LoadClassOverrides(const ActorAssetData& data) {
+    overrides = data.overrides;
+    actorSettings = data.settings;
+    if (!ActorClassCache::IsClassPath(data.parentClass)) return;
+    actorSettings = ActorClassCache::Get().Merged(data.parentClass).settings;
+    ActorAsset::ApplySettingOverrides(actorSettings, overrides.settings);
+}
+
+void StarscriptEditorSession::StoreClassOverrides(ActorAssetData& data) const {
+    data.settings = actorSettings;
+    data.overrides = overrides;
+    if (ActorClassCache::IsClassPath(parentClass))
+        data.overrides.settings = ActorAsset::DiffSettings(ActorClassCache::Get().Merged(parentClass).settings, actorSettings);
 }
 
 void StarscriptEditorSession::Compile() {
@@ -325,6 +346,29 @@ TokenClass StarscriptEditorSession::Classify(const std::string& name, bool after
     return TokenClass::Variable;
 }
 
+std::vector<ComponentDecl> StarscriptEditorSession::VisibleComponents() const {
+    std::vector<ComponentDecl> all = ActorClassCache::Get().InheritedComponents(parentClass);
+    all.insert(all.end(), components.begin(), components.end());
+    return all;
+}
+
+ClassSignature StarscriptEditorSession::ParentSignature() const {
+    return ActorClassCache::IsClassPath(parentClass) ? ActorClassCache::Get().GetSignature(parentClass) : ClassSignature();
+}
+
+static void SigKindToReceiver(const SigType& type, Starscript::Kind& kind, std::string& objectKind) {
+    Starscript::Kind result = Starscript::Kind::Void;
+    objectKind.clear();
+    if (type.kind == SigKind::Vec3) result = Starscript::Kind::Vec3;
+    else if (type.kind == SigKind::Rotator) result = Starscript::Kind::Rotator;
+    else if (type.kind == SigKind::Object) {
+        objectKind = type.objectKind.empty() ? "Actor" : type.objectKind;
+        const bool component = objectKind.size() >= 9 && objectKind.compare(objectKind.size() - 9, 9, "Component") == 0;
+        result = component ? Starscript::Kind::Component : Starscript::Kind::Actor;
+    }
+    kind = result;
+}
+
 bool StarscriptEditorSession::ResolveReceiverKind(const std::string& receiver, int& outKind, std::string& outObjectKind) const {
     if (receiver.empty()) return false;
     std::vector<std::string> parts;
@@ -338,7 +382,7 @@ bool StarscriptEditorSession::ResolveReceiverKind(const std::string& receiver, i
     if (parts[0] == "self") { kind = Kind::Actor; objectKind = "Actor"; }
     else {
         bool found = false;
-        for (const ComponentDecl& c : components) if (c.name == parts[0]) { kind = Kind::Component; objectKind = c.componentType; found = true; break; }
+        for (const ComponentDecl& c : VisibleComponents()) if (c.name == parts[0]) { kind = Kind::Component; objectKind = c.componentType; found = true; break; }
         if (!found && widgetMode) {
             for (const WidgetElementInfo& el : elements) {
                 if (el.id == parts[0]) { kind = Kind::Element; objectKind = el.className; found = true; break; }
@@ -350,6 +394,13 @@ bool StarscriptEditorSession::ResolveReceiverKind(const std::string& receiver, i
                 kind = program->vars[(size_t)it->second]->type.kind;
                 objectKind = program->vars[(size_t)it->second]->type.objectKind;
                 found = kind != Kind::Void;
+            }
+        }
+        if (!found) {
+            const ClassSignature inherited = ParentSignature();
+            if (const SigVariable* v = inherited.FindVariable(parts[0])) {
+                SigKindToReceiver(v->type, kind, objectKind);
+                found = true;
             }
         }
         if (!found) return false;
@@ -384,10 +435,27 @@ void StarscriptEditorSession::BuildCompletions(const CompletionRequest& request,
     };
 
     if (request.afterDot) {
+        auto addCall = [&](const std::string& name, bool hasParams, const char* detail, CompletionKind completion) {
+            add(name, name + (hasParams ? "(|)" : "()"), detail, completion);
+        };
+        auto addMembers = [&](const ClassSignature& members, bool variables) {
+            if (variables) for (const SigVariable& v : members.variables) add(v.name, v.name, v.type.ToText(), CompletionKind::Variable);
+            for (const SigFunction& fn : members.functions) addCall(fn.name, !fn.params.empty(), "function", CompletionKind::Method);
+            for (const SigEvent& ev : members.events) addCall(ev.name, !ev.params.empty(), "event", CompletionKind::Event);
+        };
+        if (request.receiver == "parent") {
+            const ClassSignature inherited = ParentSignature();
+            if (!ActorClassCache::IsClassPath(parentClass)) return;
+            for (const char* lifecycle : { "BeginPlay", "Tick", "EndPlay", "Destroyed" }) addCall(lifecycle, false, "parent event", CompletionKind::Event);
+            addMembers(inherited, false);
+            return;
+        }
         int kindInt = 0;
         std::string objectKind;
         bool known = ResolveReceiverKind(request.receiver, kindInt, objectKind);
         Kind kind = (Kind)kindInt;
+        if (known && kind == Kind::Actor && ActorClassCache::IsClassPath(objectKind))
+            addMembers(ActorClassCache::Get().GetSignature(objectKind), true);
         auto typeMatches = [&](const char* required) {
             if (!required || !*required || !known || objectKind.empty()) return true;
             return objectKind == required || ObjectKindRegistry::Get().IsCompatible(objectKind, required);
@@ -513,7 +581,17 @@ void StarscriptEditorSession::BuildCompletions(const CompletionRequest& request,
         add("Destroyed", "Destroyed():", "event", CompletionKind::Event);
     }
 
-    for (const ComponentDecl& c : components) add(c.name, c.name, c.componentType, CompletionKind::Component);
+    const std::ptrdiff_t projectStart = (std::ptrdiff_t)out.size();
+    for (const ComponentDecl& c : VisibleComponents()) add(c.name, c.name, c.componentType, CompletionKind::Component);
+    if (ActorClassCache::IsClassPath(parentClass)) {
+        const ClassSignature inherited = ParentSignature();
+        for (const SigVariable& v : inherited.variables) add(v.name, v.name, v.type.ToText() + " (inherited)", CompletionKind::Variable);
+        for (const SigFunction& fn : inherited.functions)
+            add(fn.name, fn.name + (fn.params.empty() ? "()" : "(|)"), "inherited function", CompletionKind::Function);
+        for (const SigEvent& ev : inherited.events)
+            add(ev.name, ev.name + (ev.params.empty() ? "()" : "(|)"), "inherited event", CompletionKind::Event);
+        add("parent", "parent", "parent class", CompletionKind::Keyword);
+    }
     if (widgetMode) {
         for (const WidgetElementInfo& el : elements) {
             bool plain = !el.id.empty() && !isdigit((unsigned char)el.id[0]);
@@ -536,6 +614,7 @@ void StarscriptEditorSession::BuildCompletions(const CompletionRequest& request,
             add(e->name, e->name + (e->params.empty() ? "()" : "(|)"), "event", CompletionKind::Event);
         }
     }
+    std::rotate(out.begin(), out.begin() + projectStart, out.end());
 }
 
 void StarscriptEditorSession::RenderToolbar(Rectangle area) {

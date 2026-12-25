@@ -327,7 +327,6 @@ std::string OverrideSource(const ClassSignature& parent, const std::string& name
     const bool returns = function && !function->returns.empty();
     if (returns) out += " -> " + typeName(function->returns[0].type);
     out += ":\n";
-    if (returns && function->returns[0].type.isArray) return out + "    return []\n";
     return out + (returns ? "    return parent." : "    parent.") + name + "(" + passed + ")\n";
 }
 }

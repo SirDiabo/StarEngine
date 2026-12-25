@@ -191,6 +191,9 @@ void StargraphEditorPanel::BuildLeftPanelChrome() {
     inheritedVarList = makeList("StargraphInherited", true);
     inheritedVarList->allowReorder = false;
     inheritedVarList->allowRename = false;
+    inheritedVarList->onEntrySelected = [this](const std::string& id) {
+        actorEditor.SelectInheritedVariable(id.substr(id.find(':') + 1));
+    };
     leftRoot->AddChild(inheritedVarList);
 
     leftRoot->AddChild(makeButton("+ Variable", [this]() {

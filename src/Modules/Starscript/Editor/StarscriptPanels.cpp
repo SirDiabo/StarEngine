@@ -149,7 +149,7 @@ void StarscriptOutlinePanel::Render() {
         if (data && ActorClassCache::IsClassPath(data->parentClass)) inherited = ActorClassCache::Get().GetSignature(data->parentClass);
         const Color faded = Fade(theme.textSecondary, 0.7f);
         for (const SigVariable& v : inherited.variables)
-            rows.push_back({ v.name + ": " + v.type.ToText(), "inherited", -1, false, faded });
+            rows.push_back({ v.name + ": " + v.type.ToText(), "inherited", -1, false, faded, "var:" + v.name, false });
 
         rows.push_back({ "Functions", "", -1, true, theme.sectionHeader });
         for (const auto& f : program->funcs) {
@@ -213,7 +213,10 @@ void StarscriptOutlinePanel::Render() {
         if (!row.tag.empty()) DrawTextEx(font, row.tag.c_str(), { r.x + r.width - tagW, r.y + 5 }, 11, 1.1f, theme.textSecondary);
 
         if (hov && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) session->GetCode().GotoLine(row.line, 0);
-        if (!row.member.empty() && Hover(r) && Hover(list) && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+        const bool variable = row.member.rfind("var:", 0) == 0;
+        if (variable && Hover(r) && Hover(list) && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+            session->GetActorEditor().SelectInheritedVariable(row.member.substr(4));
+        if (!variable && !row.member.empty() && Hover(r) && Hover(list) && IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
             overrideName = row.member;
             overrideEvent = row.event;
             overrideMenu.Open(GetMousePosition(), 110.0f, { { "Override" } });

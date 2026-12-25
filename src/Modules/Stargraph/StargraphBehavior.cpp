@@ -163,6 +163,14 @@ bool StargraphBehavior::DefinesEvent(const std::string& eventName) const {
 }
 
 bool StargraphBehavior::CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) {
+    std::vector<std::pair<std::string, std::string>> results;
+    if (!CallActorFunctionMulti(owner, name, args, results)) return false;
+    result = results.empty() ? std::string() : results[0].second;
+    return true;
+}
+
+bool StargraphBehavior::CallActorFunctionMulti(Actor* owner, const std::string& name, const BehaviorCallParams& args,
+                                               std::vector<std::pair<std::string, std::string>>& results) {
     static int depth = 0;
     if (depth >= 64) return false;
     struct DepthScope { DepthScope() { depth++; } ~DepthScope() { depth--; } } scope;
@@ -174,10 +182,7 @@ bool StargraphBehavior::CallActorFunction(Actor* owner, const std::string& name,
     ctx.actor = owner;
     ctx.deltaTime = 0.0f;
     ctx.rootGraph = &graph;
-    std::vector<std::pair<std::string, std::string>> results;
-    if (!GraphExecutor::RunFunction(graph, name, ctx, MapPositionalParams(args, entry->outputs), results)) return false;
-    result = results.empty() ? std::string() : results[0].second;
-    return true;
+    return GraphExecutor::RunFunction(graph, name, ctx, MapPositionalParams(args, entry->outputs), results);
 }
 
 bool StargraphBehavior::DefinesFunction(const std::string& name) const {

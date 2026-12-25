@@ -1,3 +1,7 @@
+#include <memory>
+#include "Runtime/ActorBehavior.h"
+#include "Runtime/ComponentIds.h"
+#include "Runtime/ActorOverrides.h"
 #include <filesystem>
 #include "ActorClassCache.h"
 #include "Core/ContentPathResolver.h"
@@ -28,21 +32,87 @@ const ActorAssetData* ActorClassCache::GetOrLoad(const std::string& assetPath) {
     return data;
 }
 
-std::vector<ComponentDecl> ActorClassCache::InheritedComponents(const std::string& parentClass) {
-    std::vector<ComponentDecl> out;
-    if (!IsClassPath(parentClass)) return out;
-    for (const ActorAssetData* level : ResolveChain(parentClass).levels)
-        out.insert(out.end(), level->components.begin(), level->components.end());
+const ActorClassCache::MergedClass& ActorClassCache::Merged(const std::string& classPath) {
+    auto found = merged.find(classPath);
+    if (found != merged.end()) return found->second;
+
+    MergedClass out;
+    const ActorClassChain chain = ResolveChain(classPath);
+    for (size_t level = 0; level < chain.levels.size(); level++) {
+        const ActorAssetData& data = *chain.levels[level];
+        if (level == 0) {
+            out.settings = data.settings;
+        } else {
+            ActorAsset::ApplySettingOverrides(out.settings, data.overrides.settings);
+            out.components = ActorOverrides::ResolveAll(out.components, data.overrides.values);
+            for (const VariableOverride& variable : data.overrides.values.variableOverrides) {
+                bool replaced = false;
+                for (VariableOverride& existing : out.variables) {
+                    if (existing.name == variable.name) { existing = variable; replaced = true; }
+                }
+                if (!replaced) out.variables.push_back(variable);
+            }
+        }
+        for (const ComponentDecl& decl : data.components) {
+            if (!decl.id.empty() && ComponentIds::FindById(out.components, decl.id)) continue;
+            out.components.push_back(decl);
+        }
+    }
+    return merged.emplace(classPath, std::move(out)).first->second;
+}
+
+std::vector<ExposedVariable> ActorClassCache::ExposedVariables(const std::string& classPath) {
+    std::vector<ExposedVariable> out;
+    for (const ActorAssetData* level : ResolveChain(classPath).levels) {
+        const std::vector<ExposedVariable>& own = ActorAsset::GetExposedVariables(*level);
+        out.insert(out.end(), own.begin(), own.end());
+    }
+    for (const VariableOverride& variable : Merged(classPath).variables) {
+        for (ExposedVariable& exposed : out) {
+            if (exposed.name != variable.name) continue;
+            exposed.defaultValue = variable.value;
+            exposed.arrayDefaults = variable.arrayValues;
+        }
+    }
     return out;
 }
 
-std::vector<std::string> ActorClassCache::FindClassesByName(const std::string& name) const {
+bool ActorClassCache::DefaultValue(const std::string& classPath, const std::string& name, bool isArray, std::string& value,
+                                   std::vector<std::string>& items) {
+    for (const VariableOverride& variable : Merged(classPath).variables) {
+        if (variable.name != name) continue;
+        value = variable.value;
+        items = variable.arrayValues;
+        return true;
+    }
+    for (const ActorAssetData* level : ResolveChain(classPath).levels) {
+        std::unique_ptr<ActorBehavior> behavior(ActorAsset::CreateBehavior(*level));
+        if (!behavior) continue;
+        if (isArray ? behavior->GetActorArray(name, items) : behavior->GetActorVariable(name, value)) return true;
+    }
+    return false;
+}
+
+std::vector<ComponentDecl> ActorClassCache::InheritedComponents(const std::string& parentClass) {
+    if (!IsClassPath(parentClass)) return {};
+    return Merged(parentClass).components;
+}
+
+std::vector<std::string> ActorClassCache::AllClasses() const {
     std::vector<std::string> found;
     std::error_code ec;
     std::filesystem::recursive_directory_iterator it(ContentPathResolver::Resolve("."), std::filesystem::directory_options::skip_permission_denied, ec), end;
     for (; !ec && it != end; it.increment(ec)) {
-        if (it->path().extension() != ".staractor" || it->path().stem().string() != name) continue;
-        found.push_back(ContentPathResolver::MakeRelative(it->path().lexically_normal().generic_string()));
+        if (it->path().extension() == ".staractor")
+            found.push_back(ContentPathResolver::MakeRelative(it->path().lexically_normal().generic_string()));
+    }
+    return found;
+}
+
+std::vector<std::string> ActorClassCache::FindClassesByName(const std::string& name) const {
+    std::vector<std::string> found;
+    for (const std::string& path : AllClasses()) {
+        if (std::filesystem::path(path).stem().string() == name) found.push_back(path);
     }
     return found;
 }
@@ -132,11 +202,13 @@ const ActorAssetData* ActorClassCache::LoadClass(const std::string& assetPath) {
 }
 
 void ActorClassCache::Invalidate(const std::string& assetPath) {
+    merged.clear();
     signatures.clear();
     cache.erase(CanonicalKey(assetPath));
 }
 
 void ActorClassCache::Clear() {
+    merged.clear();
     signatures.clear();
     cache.clear();
 }

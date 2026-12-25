@@ -909,7 +909,10 @@ private:
                 if (CheckInheritedCall(e, callee.name, false, &other)) return InheritedReturn(e, &other);
             }
             if (!m) {
-                Error(callee.line, callee.column, recv.ToString() + " has no method '" + callee.name + "'");
+                if (FindProperty(recv.kind, callee.name, recv.objectKind))
+                    Error(callee.line, callee.column, "'" + callee.name + "' is a property of " + recv.ToString() + ", use it without ()");
+                else
+                    Error(callee.line, callee.column, recv.ToString() + " has no method '" + callee.name + "'");
                 for (ExprPtr& a : e.args) CheckExpr(*a, nullptr);
                 return MakeType(Kind::Void);
             }
@@ -938,10 +941,6 @@ private:
             e.resolution != Resolution::ExternalFunction) return MakeType(Kind::Void);
         const SigFunction* function = (external ? external : parent)->FindFunction(e.name);
         if (!function || function->returns.empty()) return MakeType(Kind::Void);
-        if (function->returns[0].type.isArray) {
-            Error(e.line, e.column, "'" + e.name + "' returns an array, which an inherited call cannot pass yet");
-            return MakeType(Kind::Void);
-        }
         e.type = FromSigType(function->returns[0].type);
         return e.type;
     }

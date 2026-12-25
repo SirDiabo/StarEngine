@@ -1,4 +1,6 @@
 #pragma once
+#include <map>
+#include "Runtime/StarMap.h"
 #include "Core/ClassSignature.h"
 #include "ActorSettings.h"
 #include "ComponentDecl.h"
@@ -12,7 +14,13 @@
 class IBehaviorContent;
 class ActorBehavior;
 
+struct ClassOverrides {
+    ActorInstance values;
+    std::map<std::string, std::string> settings;
+};
+
 struct ActorAssetData {
+    ClassOverrides overrides;
     std::string assetName;
     std::string parentClass = "Actor";
     std::string programmingInterface;
@@ -46,6 +54,10 @@ constexpr const char* ContentPrefix = "Actor.";
 
 bool Load(const std::string& path, ActorAssetData& outData, bool loadBehavior = true);
 bool Read(std::istream& in, ActorAssetData& outData, bool loadBehavior = true);
+void WriteOverrides(std::ostream& out, const ClassOverrides& overrides);
+ClassOverrides ReadOverrides(const std::vector<SectionFileIO::ParsedSection>& sections);
+void ApplySettingOverrides(ActorSettings& settings, const std::map<std::string, std::string>& values);
+std::map<std::string, std::string> DiffSettings(const ActorSettings& parent, const ActorSettings& child);
 bool Save(const std::string& path, const ActorAssetData& data);
 bool Write(std::ostream& out, const ActorAssetData& data);
 

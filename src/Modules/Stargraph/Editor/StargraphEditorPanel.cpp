@@ -1,3 +1,4 @@
+#include "Core/ContentPathResolver.h"
 #include "StargraphEditorPanel.h"
 #include "Runtime/ActorClassCache.h"
 #include "Modules/Stargraph/StargraphAssetCache.h"
@@ -38,6 +39,14 @@ void StargraphEditorPanel::Initialize() {
     host.settings = [this]() -> ActorSettings& { return graph.GetActorSettings(); };
     host.markDirty = [this]() { isDirty = true; };
     host.onComponentSelected = [this]() { ClearOtherLeftSelections(3); };
+    host.overrides = [this]() -> ClassOverrides& { return graph.classOverrides; };
+    host.parentClass = [this]() { return graph.parentClass; };
+    host.setParentClass = [this](const std::string& picked) {
+        graph.parentClass = picked;
+        for (FunctionDef& function : graph.GetFunctions()) function.graph.parentClass = picked;
+        graph.classOverrides = ClassOverrides();
+    };
+    host.classPath = [this]() { return ContentPathResolver::MakeRelative(filePath); };
     host.inheritedComponents = [this]() { return ActorClassCache::Get().InheritedComponents(graph.parentClass); };
     actorEditor.SetHost(std::move(host));
 

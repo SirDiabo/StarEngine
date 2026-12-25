@@ -165,7 +165,8 @@ void ActorClassEditor::UpdatePreviewCamera(Rectangle client) {
 
     if (WidgetInput::ScopeHasKeyboard() && KeyLayout::Pressed('f') && selectedComponentIndex >= 0 && selectedComponentIndex < (int)Components().size()) {
         Vector3 wp, wr, ws;
-        PreviewComputeDeclWorldTransform(Components(), Components()[selectedComponentIndex], wp, wr, ws);
+        const std::vector<ComponentDecl> all = SceneComponents();
+        PreviewComputeDeclWorldTransform(all, Components()[selectedComponentIndex], wp, wr, ws);
         previewCameraTarget = wp;
     }
 
@@ -179,14 +180,15 @@ void ActorClassEditor::RenderPreviewScene() {
 
     DrawGrid(20, 50.0f);
 
-    std::vector<ComponentDecl>& comps = Components();
+    std::vector<ComponentDecl> comps = SceneComponents();
+    const int firstOwn = (int)(comps.size() - Components().size());
     Vector3 selectedPos{0, 0, 0};
     Vector3 selectedRot{0, 0, 0};
     bool haveSelected = false;
 
     for (size_t i = 0; i < comps.size(); i++) {
         const ComponentDecl& comp = comps[i];
-        bool selected = (selectedComponentIndex == (int)i);
+        bool selected = (selectedComponentIndex >= 0 && firstOwn + selectedComponentIndex == (int)i);
         Vector3 pos, rot, scl;
         PreviewComputeDeclWorldTransform(comps, comp, pos, rot, scl);
 
@@ -279,7 +281,7 @@ void ActorClassEditor::HandlePreviewInteraction(Rectangle client) {
         int hit = -1;
         for (size_t i = 0; i < comps.size(); i++) {
             Vector3 pos, rot, scl;
-            PreviewComputeDeclWorldTransform(comps, comps[i], pos, rot, scl);
+            PreviewComputeDeclWorldTransform(SceneComponents(), comps[i], pos, rot, scl);
             Vector2 screen = GizmoRenderer::WorldToScreenPoint(previewCamera, previewRenderTargetWidth, previewRenderTargetHeight, pos);
             if (CheckCollisionPointCircle(localMp, screen, 20.0f)) { hit = (int)i; break; }
         }

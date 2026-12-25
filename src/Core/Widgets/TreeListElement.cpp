@@ -118,7 +118,7 @@ void TreeListElement::AddRowRecursive(int entryIndex, int depth, int& visualInde
 
     auto* label_ = new TextElement();
     label_->text = entry.label;
-    label_->color = entry.isCurrent ? rowCurrentTextColor : rowColor;
+    label_->color = entry.isCurrent ? rowCurrentTextColor : entry.dimmed ? Fade(rowColor, 0.45f) : rowColor;
     label_->fontSize = 11.0f;
     label_->anchor = { 0.0f, 0.5f };
     label_->pivot = { 0.0f, 0.5f };

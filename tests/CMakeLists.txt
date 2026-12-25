@@ -219,6 +219,7 @@ star_add_test(test_actor_class_cache
         "${STAR_SRC}/Core/ClassSignature.cpp"
         "${STAR_SRC}/Runtime/ComponentIds.cpp"
         "${STAR_SRC}/Runtime/ComponentTree.cpp"
+        "${STAR_SRC}/Runtime/ActorOverrides.cpp"
         "${STAR_SRC}/Runtime/ActorAsset.cpp"
         "${STAR_SRC}/Runtime/ComponentRegistry.cpp"
         "${STAR_SRC}/Runtime/Object.cpp"

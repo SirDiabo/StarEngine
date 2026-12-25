@@ -618,7 +618,7 @@ const std::vector<ComponentDecl>* ViewportPanel::InstanceComponents(const ActorI
     if (inst.classAssetPath.empty()) return &inst.components;
     const ActorAssetData* classData = GetOrLoadClass(inst.classAssetPath);
     if (!classData) return nullptr;
-    return &ResolvedComponents(classData->components, inst, storage);
+    return &ResolvedComponents(ActorClassCache::Get().Merged(inst.classAssetPath).components, inst, storage);
 }
 
 void ViewportPanel::BuildSceneSnapshot(SceneSnapshot& out) {

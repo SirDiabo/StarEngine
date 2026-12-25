@@ -40,7 +40,6 @@ bool CreateChildActorAsset(const std::string& parentPath, const std::string& ful
     data.assetName = assetName;
     data.parentClass = parentClass;
     data.programmingInterface = info->name;
-    data.settings = chain.levels.back()->settings;
     if (info->createChildActorContent) data.behaviorContent = info->createChildActorContent();
     else if (info->createActorContent) data.behaviorContent = info->createActorContent();
     return ActorAsset::Save(fullPath, data);

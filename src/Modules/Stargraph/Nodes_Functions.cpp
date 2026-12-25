@@ -59,10 +59,11 @@ void RegisterFunctionNodes() {
                 if (auto* stargraph = dynamic_cast<StargraphBehavior*>(level)) {
                     target = &stargraph->GetGraph();
                 } else {
-                    std::string result;
-                    if (!level->CallActorFunction(ctx.actor, functionName, args, result)) return;
+                    std::vector<std::pair<std::string, std::string>> levelResults;
+                    if (!level->CallActorFunctionMulti(ctx.actor, functionName, args, levelResults)) return;
+                    size_t next = 0;
                     for (Pin& p : node.outputs) {
-                        if (p.type != PinType::Exec) { p.defaultValue = result; break; }
+                        if (p.type != PinType::Exec && next < levelResults.size()) p.defaultValue = levelResults[next++].second;
                     }
                     return;
                 }
@@ -105,10 +106,11 @@ void RegisterFunctionNodes() {
         if (targetRef.empty() || functionName.empty()) return;
         Actor* target = ObjectPinRef::ResolveAs<Actor>(node, targetRef, "Actor", ctx);
         if (!target || !target->GetBehavior()) return;
-        std::string result;
-        if (!target->GetBehavior()->CallActorFunction(target, functionName, args, result)) return;
+        std::vector<std::pair<std::string, std::string>> results;
+        if (!target->GetBehavior()->CallActorFunctionMulti(target, functionName, args, results)) return;
+        size_t next = 0;
         for (Pin& p : node.outputs) {
-            if (p.type != PinType::Exec) { p.defaultValue = result; break; }
+            if (p.type != PinType::Exec && next < results.size()) p.defaultValue = results[next++].second;
         }
     };
     NodeRegistry::Get().RegisterNode(external);
