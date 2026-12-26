@@ -1,4 +1,5 @@
 #include "Core/Project.h"
+#include <filesystem>
 #include "Runtime/LevelReferences.h"
 #include "Runtime/EngineClasses.h"
 #include "Core/RotationMath.h"
@@ -430,19 +431,18 @@ void RegisterActorNodes() {
     getShowMouseCursor.category = "Actor";
     getShowMouseCursor.moduleName = "Stargraph";
     getShowMouseCursor.createPins = [](Node* node) {
-        node->inputs.push_back({"Target", PinType::Object, true, false, 0, "", false, "Actor"});
+        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "Player"});
         node->outputs.push_back({"Show", PinType::Boolean, false, true});
     };
     getShowMouseCursor.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
-        if (!ctx.actor) return;
-        Actor* target = ctx.actor;
+        Actor* target = ctx.actor && ctx.actor->GetPlayerInfo() ? ctx.actor : World::Get().GetPlayer(0);
         for (const Pin& p : node.inputs) {
-            if (p.name == "Target" && !p.defaultValue.empty()) {
-                target = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
+            if (p.name == "Player" && !p.defaultValue.empty()) {
+                target = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Player", ctx);
                 break;
             }
         }
-        if (!target) return;
+        if (!target || !target->GetPlayerInfo()) return;
         for (Pin& p : node.outputs) if (p.name == "Show") {
             p.defaultValue = target->showMouseCursor ? "1" : "0";
             break;
@@ -456,20 +456,19 @@ void RegisterActorNodes() {
     setShowMouseCursor.moduleName = "Stargraph";
     setShowMouseCursor.createPins = [](Node* node) {
         node->inputs.push_back({"In", PinType::Exec, true, false});
-        node->inputs.push_back({"Target", PinType::Object, true, false, 0, "", false, "Actor"});
+        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "Player"});
         node->inputs.push_back({"Show", PinType::Boolean, true, false, 0, "1"});
         node->outputs.push_back({"Out", PinType::Exec, false, true});
     };
     setShowMouseCursor.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
-        if (!ctx.actor) return;
-        Actor* target = ctx.actor;
+        Actor* target = ctx.actor && ctx.actor->GetPlayerInfo() ? ctx.actor : World::Get().GetPlayer(0);
         for (const Pin& p : node.inputs) {
-            if (p.name == "Target" && !p.defaultValue.empty()) {
-                target = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
+            if (p.name == "Player" && !p.defaultValue.empty()) {
+                target = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Player", ctx);
                 break;
             }
         }
-        if (!target) return;
+        if (!target || !target->GetPlayerInfo()) return;
         for (const Pin& p : node.inputs) {
             if (p.name == "Show") {
                 target->showMouseCursor = (p.defaultValue == "1" || p.defaultValue == "true");
@@ -878,6 +877,7 @@ void RegisterActorNodes() {
 
         Actor* found = nullptr;
         for (const auto& actorPtr : World::Get().GetActors()) {
+            if (actorPtr->IsEngineObject()) continue;
             if (ObjectKindRegistry::Get().IsCompatible(actorPtr->GetObjectKind(), className)) { found = actorPtr.get(); break; }
         }
         for (Pin& p : node.outputs) {
@@ -889,10 +889,11 @@ void RegisterActorNodes() {
     NodeTemplate getGameActor;
     getGameActor.type = "Get_Game_Actor";
     getGameActor.category = "Actor";
+    getGameActor.menuLabel = "Get Game";
     getGameActor.moduleName = "Stargraph";
     getGameActor.createPins = [](Node* node) {
         const std::string& gameClass = Project::Get().GetSettings().gameActorClass;
-        node->outputs.push_back({"Out", PinType::Object, false, true, 0, "", false, gameClass.empty() ? std::string("GameActor") : gameClass});
+        node->outputs.push_back({"Out", PinType::Object, false, true, 0, "", false, gameClass.empty() ? std::string("Game") : gameClass});
     };
     getGameActor.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
         Actor* game = World::Get().GetEngineActor(EngineClasses::GameActor);
@@ -902,11 +903,44 @@ void RegisterActorNodes() {
     };
     NodeRegistry::Get().RegisterNode(getGameActor);
 
+    for (const char* base : { "Mode", "Player" }) {
+        NodeTemplate getObject;
+        getObject.type = std::string("Get_") + base;
+        getObject.category = "Actor";
+        getObject.moduleName = "Stargraph";
+        const bool isPlayer = std::string(base) == "Player";
+        getObject.createPins = [base = std::string(base), isPlayer](Node* node) {
+            if (isPlayer) node->inputs.push_back({"Index", PinType::Integer, true, false, 0, "0"});
+            const ProjectSettings& project = Project::Get().GetSettings();
+            const std::string& configured = isPlayer ? project.playerActorClass : project.modeActorClass;
+            node->outputs.push_back({"Out", PinType::Object, false, true, 0, "", false, configured.empty() ? base : configured});
+        };
+        getObject.execute = [isPlayer](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+            int index = 0;
+            for (const Pin& p : node.inputs) if (p.name == "Index") index = atoi(p.defaultValue.c_str());
+            Actor* found = isPlayer ? World::Get().GetPlayer(index) : World::Get().GetEngineActor(EngineClasses::ModeActor);
+            for (Pin& p : node.outputs) {
+                if (p.name == "Out") p.defaultValue = found ? ObjectPinRef::Encode(found->GetObjectKind(), found->GetObjectId()) : "";
+            }
+        };
+        NodeRegistry::Get().RegisterNode(getObject);
+    }
+
+    NodeTemplate getMapName;
+    getMapName.type = "Get_Map_Name";
+    getMapName.category = "Actor";
+    getMapName.moduleName = "Stargraph";
+    getMapName.createPins = [](Node* node) { node->outputs.push_back({"Name", PinType::String, false, true}); };
+    getMapName.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        for (Pin& p : node.outputs) p.defaultValue = std::filesystem::path(World::Get().GetCurrentLevelPath()).stem().string();
+    };
+    NodeRegistry::Get().RegisterNode(getMapName);
+
     NodeTemplate getLevelActor;
     getLevelActor.type = "Get_Level_Actor";
     getLevelActor.category = "Actor";
     getLevelActor.moduleName = "Stargraph";
-    getLevelActor.engineBase = "MapActor";
+    getLevelActor.engineBase = "Map";
     getLevelActor.createPins = [](Node* node) {
         node->inputs.push_back({"Actor", PinType::String, true, false, 0, ""});
         node->outputs.push_back({"Out", PinType::Object, false, true, 0, "", false, "Actor"});
@@ -926,7 +960,7 @@ void RegisterActorNodes() {
     getPlayerInfo.category = "Actor";
     getPlayerInfo.moduleName = "Stargraph";
     getPlayerInfo.createPins = [](Node* node) {
-        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "PlayerActor"});
+        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "Player"});
         node->outputs.push_back({"Id", PinType::Integer, false, true});
         node->outputs.push_back({"Name", PinType::String, false, true});
         node->outputs.push_back({"Ping", PinType::Integer, false, true});
@@ -936,7 +970,7 @@ void RegisterActorNodes() {
     getPlayerInfo.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
         std::string ref;
         for (const Pin& p : node.inputs) if (p.name == "Player") ref = p.defaultValue;
-        Actor* player = ObjectPinRef::ResolveAs<Actor>(node, ref, "PlayerActor", ctx);
+        Actor* player = ObjectPinRef::ResolveAs<Actor>(node, ref, "Player", ctx);
         const PlayerInfo* info = player ? player->GetPlayerInfo() : nullptr;
         if (!info) return;
         for (Pin& p : node.outputs) {
@@ -966,6 +1000,7 @@ void RegisterActorNodes() {
 
         std::vector<Actor*> matches;
         for (const auto& actorPtr : World::Get().GetActors()) {
+            if (actorPtr->IsEngineObject()) continue;
             if (ObjectKindRegistry::Get().IsCompatible(actorPtr->GetObjectKind(), className)) matches.push_back(actorPtr.get());
         }
         for (Actor* actor : matches) {

@@ -112,7 +112,7 @@ bool CreateMapActor(StarMap& map, const std::string& interfaceName) {
     const std::string working = WorkingPath(map.sourcePath);
     std::error_code ec;
     fs::remove(working, ec);
-    if (!Create(working, "MapActor", EngineClasses::MapActor, interfaceName)) return false;
+    if (!Create(working, "Map", EngineClasses::MapActor, interfaceName)) return false;
     std::ifstream in(working);
     std::stringstream text;
     text << in.rdbuf();
@@ -134,10 +134,10 @@ bool RemoveMapActor(StarMap& map) {
 }
 
 std::string CreateShared(const std::string& base, const std::string& interfaceName) {
-    std::string name = base;
+    std::string name = "New" + std::string(base);
     std::error_code ec;
     for (int n = 1; fs::exists(ContentPathResolver::Resolve(name + ".staractor"), ec); n++) {
-        name = base + "_" + std::to_string(n);
+        name = "New" + std::string(base) + "_" + std::to_string(n);
     }
     const std::string fullPath = ContentPathResolver::Resolve(name + ".staractor");
     if (!Create(fullPath, name, base, interfaceName)) return std::string();

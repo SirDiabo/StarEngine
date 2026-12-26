@@ -267,10 +267,10 @@ void StarscriptEditorSession::Tick() {
 std::shared_ptr<Starscript::Program> StarscriptEditorSession::CompileActor() {
     const ActorAssetData* data = filePath.empty() ? nullptr : ActorClassCache::Get().GetOrLoad(filePath);
     const IBehaviorContent* content = data ? data->behaviorContent : nullptr;
-    if (!content || content->inheritedKey.empty()) return Starscript::Compile(code.GetText(), components);
+    if (!content || content->inheritedKey.empty()) return Starscript::Compile(code.GetText(), components, nullptr, false, ActorClassCache::Get().EngineBaseOf(parentClass));
     std::vector<ComponentDecl> all = content->inheritedComponents;
     all.insert(all.end(), components.begin(), components.end());
-    return Starscript::Compile(code.GetText(), all, &content->inheritedSignature);
+    return Starscript::Compile(code.GetText(), all, &content->inheritedSignature, false, ActorClassCache::Get().EngineBaseOf(parentClass));
 }
 
 void StarscriptEditorSession::LoadClassOverrides(const ActorAssetData& data) {

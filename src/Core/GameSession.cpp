@@ -92,7 +92,9 @@ static void OpenLevel(const StarMap& map) {
     SpawnMapActor(map);
     World::Get().BeginPlay();
     FireGameEvent("LevelLoaded", LevelParams(map));
-    if (authority) Players::Join(PlayerInfo{});
+    PlayerInfo local;
+    local.isHost = authority;
+    Players::Join(local);
 }
 
 static std::string announcedLevel;

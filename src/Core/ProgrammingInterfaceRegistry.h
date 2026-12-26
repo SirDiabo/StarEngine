@@ -31,6 +31,7 @@ public:
     ClassSignature inheritedSignature;
     std::vector<ComponentDecl> inheritedComponents;
     std::string inheritedKey;
+    std::string scriptParent;
 };
 
 struct ProgrammingInterfaceContext {

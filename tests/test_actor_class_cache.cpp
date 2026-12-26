@@ -67,12 +67,14 @@ TEST(engine_base_follows_the_chain_to_its_root) {
     child->parentClass = "Test/Game.staractor";
     REQUIRE(cache.RegisterVirtual("Test/Child.staractor", std::move(child)));
     REQUIRE(cache.RegisterVirtual("Test/Plain.staractor", MakeClass("Plain")));
-    CHECK(cache.EngineBaseOf("GameActor") == "GameActor");
-    CHECK(cache.EngineBaseOf("Test/Child.staractor") == "GameActor");
+    CHECK(cache.EngineBaseOf("GameActor") == "Game");
+    CHECK(cache.EngineBaseOf("Game") == "Game");
+    CHECK(cache.EngineBaseOf("Test/Child.staractor") == "Game");
     CHECK(cache.EngineBaseOf("Test/Plain.staractor") == "Actor");
     CHECK(cache.EngineBaseOf("Test/Missing.staractor") == "Actor");
-    CHECK(ObjectKindRegistry::Get().IsCompatible("Test/Child.staractor", "GameActor"));
-    CHECK(!ObjectKindRegistry::Get().IsCompatible("Test/Plain.staractor", "GameActor"));
+    CHECK(ObjectKindRegistry::Get().IsCompatible("Test/Child.staractor", "Game"));
+    CHECK(!ObjectKindRegistry::Get().IsCompatible("Test/Child.staractor", "Actor"));
+    CHECK(!ObjectKindRegistry::Get().IsCompatible("Test/Plain.staractor", "Game"));
 }
 
 TEST(a_project_class_reference_must_stay_inside_the_content_folder) {

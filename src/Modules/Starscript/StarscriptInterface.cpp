@@ -1,4 +1,5 @@
 #include "StarscriptInterface.h"
+#include "Runtime/ActorClassCache.h"
 #include "StarscriptBehavior.h"
 #include "StarscriptWidgetBehavior.h"
 #include "StarscriptCompiler.h"
@@ -71,10 +72,11 @@ std::vector<SigParam> ToSigParams(const std::vector<ParamDef>& params) {
 
 static std::shared_ptr<Program> CompileContent(const StarscriptContent& content, const std::vector<ComponentDecl>& own,
                                                bool declarationsOnly = false) {
-    if (content.inheritedKey.empty()) return Compile(content.source, own, nullptr, declarationsOnly);
+    const std::string selfKind = ActorClassCache::Get().EngineBaseOf(content.scriptParent);
+    if (content.inheritedKey.empty()) return Compile(content.source, own, nullptr, declarationsOnly, selfKind);
     std::vector<ComponentDecl> components = content.inheritedComponents;
     components.insert(components.end(), own.begin(), own.end());
-    return Compile(content.source, components, &content.inheritedSignature, declarationsOnly);
+    return Compile(content.source, components, &content.inheritedSignature, declarationsOnly, selfKind);
 }
 
 ClassSignature DescribeProgram(const Program& program) {

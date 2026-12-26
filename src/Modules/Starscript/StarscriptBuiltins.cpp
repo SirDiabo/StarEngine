@@ -1,4 +1,5 @@
 #include "Core/AudioEffectRegistry.h"
+#include <filesystem>
 #include "Runtime/LevelReferences.h"
 #include "Runtime/EngineClasses.h"
 #include "StarscriptBuiltins.h"
@@ -293,14 +294,22 @@ Value Fn_quit_game(Runtime&, std::vector<Value>&) { World::Get().RequestQuit(); 
 
 Value Fn_get_actor_of_class(Runtime&, std::vector<Value>& a) {
     for (const auto& actorPtr : World::Get().GetActors()) {
+        if (actorPtr->IsEngineObject()) continue;
         if (ObjectKindRegistry::Get().IsCompatible(actorPtr->GetObjectKind(), a[0].s)) return MakeActorValue(actorPtr.get());
     }
     return Value::Object(Kind::Actor, 0);
 }
 
-Value Fn_get_game_actor(Runtime&, std::vector<Value>&) {
-    Actor* game = World::Get().GetEngineActor(EngineClasses::GameActor);
-    return game ? MakeActorValue(game) : Value::Object(Kind::Actor, 0);
+static Value ObjectOrNone(Actor* found) {
+    return found ? MakeActorValue(found) : Value::Object(Kind::Actor, 0);
+}
+
+Value Fn_get_game(Runtime&, std::vector<Value>&) { return ObjectOrNone(World::Get().GetEngineActor(EngineClasses::GameActor)); }
+Value Fn_get_mode(Runtime&, std::vector<Value>&) { return ObjectOrNone(World::Get().GetEngineActor(EngineClasses::ModeActor)); }
+Value Fn_get_player(Runtime&, std::vector<Value>& a) { return ObjectOrNone(World::Get().GetPlayer(a.empty() ? 0 : (int)a[0].i)); }
+Value Fn_get_players(Runtime&, std::vector<Value>&);
+Value Fn_get_map_name(Runtime&, std::vector<Value>&) {
+    return Value::String(std::filesystem::path(World::Get().GetCurrentLevelPath()).stem().string());
 }
 
 Value Fn_get_level_actor(Runtime&, std::vector<Value>& a) {
@@ -311,6 +320,7 @@ Value Fn_get_level_actor(Runtime&, std::vector<Value>& a) {
 Value Fn_get_actors_of_class(Runtime&, std::vector<Value>& a) {
     Value result = Value::Array();
     for (const auto& actorPtr : World::Get().GetActors()) {
+        if (actorPtr->IsEngineObject()) continue;
         if (ObjectKindRegistry::Get().IsCompatible(actorPtr->GetObjectKind(), a[0].s)) result.arr->push_back(MakeActorValue(actorPtr.get()));
     }
     return result;
@@ -318,7 +328,13 @@ Value Fn_get_actors_of_class(Runtime&, std::vector<Value>& a) {
 
 Value Fn_get_all_actors(Runtime&, std::vector<Value>&) {
     Value result = Value::Array();
-    for (const auto& actorPtr : World::Get().GetActors()) result.arr->push_back(MakeActorValue(actorPtr.get()));
+    for (const auto& actorPtr : World::Get().GetActors()) if (!actorPtr->IsEngineObject()) result.arr->push_back(MakeActorValue(actorPtr.get()));
+    return result;
+}
+
+Value Fn_get_players(Runtime&, std::vector<Value>&) {
+    Value result = Value::Array();
+    for (Actor* player : World::Get().GetPlayers()) result.arr->push_back(MakeActorValue(player));
     return result;
 }
 
@@ -682,6 +698,14 @@ Value P_player_id(Runtime&, const Value& s) { return Value::Int(RequirePlayer(s,
 Value P_player_ping(Runtime&, const Value& s) { return Value::Int(RequirePlayer(s, "ping")->GetPlayerInfo()->ping); }
 Value P_player_is_local(Runtime&, const Value& s) { return Value::Bool(RequirePlayer(s, "is_local")->GetPlayerInfo()->isLocal); }
 Value P_player_is_host(Runtime&, const Value& s) { return Value::Bool(RequirePlayer(s, "is_host")->GetPlayerInfo()->isHost); }
+Value P_player_get_view(Runtime&, const Value& s) {
+    RequirePlayer(s, "view_target");
+    Actor* target = World::Get().GetViewTarget();
+    return target ? MakeActorValue(target) : Value::Object(Kind::Actor, 0);
+}
+void P_player_set_view(Runtime&, const Value& s, const Value& v) {
+    if (RequirePlayer(s, "view_target")->GetPlayerInfo()->isLocal) World::Get().SetViewTarget(ResolveActor(v));
+}
 Value P_actor_get_owner(Runtime&, const Value& s) {
     Actor* owner = RequireActor(s, "owner")->GetOwnerPlayer();
     return owner ? MakeActorValue(owner) : Value::Object(Kind::Actor, 0);
@@ -784,7 +808,10 @@ const std::vector<BuiltinDef>& Builtins() {
         { "random_int", { T(Kind::Int), T(Kind::Int) }, 2, T(Kind::Int), RetRule::Fixed, false, Fn_random_int },
         { "game_time", {}, 0, T(Kind::Float), RetRule::Fixed, false, Fn_game_time },
         { "get_level_actor", { T(Kind::String) }, 1, ActorT(), RetRule::Fixed, false, Fn_get_level_actor },
-        { "get_game_actor", {}, 0, MakeObjectType(Kind::Actor, "GameActor"), RetRule::Fixed, false, Fn_get_game_actor },
+        { "get_game", {}, 0, MakeObjectType(Kind::Actor, "Game"), RetRule::Fixed, false, Fn_get_game },
+        { "get_mode", {}, 0, MakeObjectType(Kind::Actor, "Mode"), RetRule::Fixed, false, Fn_get_mode },
+        { "get_player", { T(Kind::Int) }, 0, MakeObjectType(Kind::Actor, "Player"), RetRule::Fixed, false, Fn_get_player },
+        { "get_map_name", {}, 0, T(Kind::String), RetRule::Fixed, false, Fn_get_map_name },
         { "game_version", {}, 0, T(Kind::String), RetRule::Fixed, false, Fn_game_version },
         { "dot", { T(Kind::Vec3), T(Kind::Vec3) }, 2, T(Kind::Float), RetRule::Fixed, false, Fn_dot },
         { "cross", { T(Kind::Vec3), T(Kind::Vec3) }, 2, T(Kind::Vec3), RetRule::Fixed, false, Fn_cross },
@@ -813,6 +840,7 @@ const std::vector<BuiltinDef>& Builtins() {
         { "get_actor_of_class", { T(Kind::String) }, 1, ActorT(), RetRule::Fixed, false, Fn_get_actor_of_class },
         { "get_actors_of_class", { T(Kind::String) }, 1, MakeArrayType(Kind::Actor), RetRule::Fixed, false, Fn_get_actors_of_class },
         { "get_all_actors", {}, 0, MakeArrayType(Kind::Actor), RetRule::Fixed, false, Fn_get_all_actors },
+        { "get_players", {}, 0, MakeArrayType(Kind::Actor), RetRule::Fixed, false, Fn_get_players },
         { "quit_game", {}, 0, T(Kind::Void), RetRule::Fixed, false, Fn_quit_game },
         { "line_trace", { T(Kind::Vec3), T(Kind::Vec3), T(Kind::Bool), T(Kind::String), T(Kind::Bool), T(Kind::Bool) }, 2, T(Kind::Hit), RetRule::Fixed, false, Fn_line_trace },
     };
@@ -896,15 +924,16 @@ const std::vector<PropertyDef>& Properties() {
         { Kind::Actor, "rotation", T(Kind::Rotator), P_actor_get_rotation, P_actor_set_rotation },
         { Kind::Actor, "scale", T(Kind::Vec3), P_actor_get_scale, P_actor_set_scale },
         { Kind::Actor, "name", T(Kind::String), P_actor_get_name, nullptr },
-        { Kind::Actor, "owner", MakeObjectType(Kind::Actor, "PlayerActor"), P_actor_get_owner, nullptr },
-        { Kind::Actor, "id", T(Kind::Int), P_player_id, nullptr, "PlayerActor" },
-        { Kind::Actor, "ping", T(Kind::Int), P_player_ping, nullptr, "PlayerActor" },
-        { Kind::Actor, "is_local", T(Kind::Bool), P_player_is_local, nullptr, "PlayerActor" },
-        { Kind::Actor, "is_host", T(Kind::Bool), P_player_is_host, nullptr, "PlayerActor" },
+        { Kind::Actor, "owner", MakeObjectType(Kind::Actor, "Player"), P_actor_get_owner, nullptr },
+        { Kind::Actor, "id", T(Kind::Int), P_player_id, nullptr, "Player" },
+        { Kind::Actor, "ping", T(Kind::Int), P_player_ping, nullptr, "Player" },
+        { Kind::Actor, "is_local", T(Kind::Bool), P_player_is_local, nullptr, "Player" },
+        { Kind::Actor, "is_host", T(Kind::Bool), P_player_is_host, nullptr, "Player" },
         { Kind::Actor, "forward", T(Kind::Vec3), P_actor_get_forward, nullptr },
         { Kind::Actor, "right", T(Kind::Vec3), P_actor_get_right, nullptr },
         { Kind::Actor, "up", T(Kind::Vec3), P_actor_get_up, nullptr },
-        { Kind::Actor, "show_mouse_cursor", T(Kind::Bool), P_actor_get_show_cursor, P_actor_set_show_cursor },
+        { Kind::Actor, "show_mouse_cursor", T(Kind::Bool), P_actor_get_show_cursor, P_actor_set_show_cursor, "Player" },
+        { Kind::Actor, "view_target", ActorT(), P_player_get_view, P_player_set_view, "Player" },
         { Kind::Actor, "control_rotation", T(Kind::Rotator), P_actor_get_control_rotation, P_actor_set_control_rotation },
         { Kind::Actor, "movement_speed", T(Kind::Float), P_actor_get_movement_speed, P_actor_set_movement_speed },
         { Kind::Actor, "acceleration", T(Kind::Float), P_actor_get_acceleration, P_actor_set_acceleration },

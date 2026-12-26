@@ -33,9 +33,7 @@ void Fire(const char* eventName, Actor* player) {
 Actor* Join(const PlayerInfo& info) {
     if (FindPlayer(info.id)) return FindPlayer(info.id);
     Actor* mode = World::Get().GetEngineActor(EngineClasses::ModeActor);
-    if (!mode) return nullptr;
-
-    std::string classPath = mode->GetPlayerClass();
+    std::string classPath = mode ? mode->GetPlayerClass() : std::string();
     if (classPath.empty()) classPath = Project::Get().GetSettings().playerActorClass;
     ActorClassCache& classes = ActorClassCache::Get();
     if (!EngineClasses::IsProjectClassRef(classPath) || !classes.GetOrLoad(classPath)

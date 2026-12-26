@@ -434,10 +434,10 @@ void ProjectSettingsTab::ApplySlotChoice(int choice) {
     if (choice < 0 || index >= slotInterfaces.size()) return;
 
     const std::string base = slots[openSlot].base;
-    std::string name = base;
+    std::string name = "New" + std::string(base);
     std::error_code ec;
     for (int n = 1; std::filesystem::exists(ContentPathResolver::Resolve(name + ".staractor"), ec); n++) {
-        name = base + "_" + std::to_string(n);
+        name = "New" + std::string(base) + "_" + std::to_string(n);
     }
     const std::string fullPath = ContentPathResolver::Resolve(name + ".staractor");
     if (!EngineActorAssets::Create(fullPath, name, base, slotInterfaces[index])) {

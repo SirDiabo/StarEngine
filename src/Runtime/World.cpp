@@ -216,7 +216,7 @@ void World::Tick(float deltaTime) {
         PROFILE_SCOPE("Mouse Cursor");
         bool shouldLockMouse = false;
         for (const auto& actor : actors) {
-            if (!actor->showMouseCursor) {
+            if (actor->GetPlayerInfo() && actor->GetPlayerInfo()->isLocal && !actor->showMouseCursor) {
                 shouldLockMouse = true;
                 break;
             }
@@ -249,6 +249,21 @@ void World::EndLevel() {
 Actor* World::GetEngineActor(const std::string& role) const {
     for (const auto& actor : actors) {
         if (actor->GetEngineRole() == role) return actor.get();
+    }
+    return nullptr;
+}
+
+std::vector<Actor*> World::GetPlayers() const {
+    std::vector<Actor*> players;
+    for (const auto& actor : actors) {
+        if (actor->GetPlayerInfo()) players.push_back(actor.get());
+    }
+    return players;
+}
+
+Actor* World::GetPlayer(int index) const {
+    for (Actor* player : GetPlayers()) {
+        if (index == 0 ? player->GetPlayerInfo()->isLocal : player->GetPlayerInfo()->id == index) return player;
     }
     return nullptr;
 }

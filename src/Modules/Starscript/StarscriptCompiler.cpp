@@ -63,6 +63,7 @@ public:
     }
 
     bool declarationsOnly = false;
+    std::string selfKind = "Actor";
 
     void Run() {
         ResolveDeclarations();
@@ -683,7 +684,7 @@ private:
                     return MakeType(Kind::Void);
                 }
                 if (inInitializer) Error(e.line, e.column, "'self' is not available in a variable initializer");
-                return MakeObjectType(Kind::Actor, "Actor");
+                return MakeObjectType(Kind::Actor, selfKind);
             case ExprKind::Ident: return CheckIdent(e);
             case ExprKind::Unary: {
                 SType t = CheckExpr(*e.a, nullptr);
@@ -798,6 +799,11 @@ private:
                 return MakeType(Kind::Float);
             }
         }
+        if (base.kind == Kind::Actor && EngineClasses::IsObjectKind(base.objectKind) && !EngineClasses::AllowsMember(e.name)
+            && FindProperty(base.kind, e.name, base.objectKind)) {
+            Error(e.line, e.column, base.ToString() + " is not an actor and has no '" + e.name + "'");
+            return MakeType(Kind::Void);
+        }
         if (const PropertyDef* prop = FindProperty(base.kind, e.name, base.objectKind)) {
             e.resolution = Resolution::Property;
             e.property = prop;
@@ -889,8 +895,10 @@ private:
                         return MakeObjectType(Kind::Actor, placed->classPath);
                     }
                 }
-                if (name == "get_game_actor") {
-                    const std::string& gameClass = Project::Get().GetSettings().gameActorClass;
+                if (name == "get_game" || name == "get_mode" || name == "get_player") {
+                    const ProjectSettings& project = Project::Get().GetSettings();
+                    const std::string& gameClass = name == "get_game" ? project.gameActorClass
+                        : name == "get_mode" ? project.modeActorClass : project.playerActorClass;
                     if (ActorClassCache::IsClassPath(gameClass)) {
                         referencedClasses.insert(gameClass);
                         if (!declarationsOnly && !inInitializer) ActorClassCache::Get().GetOrLoad(gameClass);
@@ -931,6 +939,8 @@ private:
                 const ClassSignature other = ActorClassCache::Get().GetSignature(recv.objectKind);
                 if (CheckInheritedCall(e, callee.name, false, &other)) return InheritedReturn(e, &other);
             }
+            if (m && recv.kind == Kind::Actor && EngineClasses::IsObjectKind(recv.objectKind) && !EngineClasses::AllowsMember(callee.name))
+                m = nullptr;
             if (!m) {
                 if (FindProperty(recv.kind, callee.name, recv.objectKind))
                     Error(callee.line, callee.column, "'" + callee.name + "' is a property of " + recv.ToString() + ", use it without ()");
@@ -1033,10 +1043,11 @@ private:
 
 }
 
-static std::shared_ptr<Program> RunCompiler(const std::string& source, const std::vector<ComponentDecl>& components, const std::vector<WidgetElementInfo>* elements, const ClassSignature* parent, bool declarationsOnly = false) {
+static std::shared_ptr<Program> RunCompiler(const std::string& source, const std::vector<ComponentDecl>& components, const std::vector<WidgetElementInfo>* elements, const ClassSignature* parent, bool declarationsOnly = false, const std::string& selfKind = "Actor") {
     std::unique_ptr<Program> program = Parse(source);
     Compiler compiler(*program, components, elements, parent);
     compiler.declarationsOnly = declarationsOnly;
+    compiler.selfKind = selfKind;
     compiler.Run();
     std::stable_sort(program->diagnostics.begin(), program->diagnostics.end(),
         [](const Diagnostic& a, const Diagnostic& b) { return a.line < b.line || (a.line == b.line && a.column < b.column); });
@@ -1044,8 +1055,8 @@ static std::shared_ptr<Program> RunCompiler(const std::string& source, const std
     return std::shared_ptr<Program>(std::move(program));
 }
 
-std::shared_ptr<Program> Compile(const std::string& source, const std::vector<ComponentDecl>& components, const ClassSignature* parent, bool declarationsOnly) {
-    return RunCompiler(source, components, nullptr, parent, declarationsOnly);
+std::shared_ptr<Program> Compile(const std::string& source, const std::vector<ComponentDecl>& components, const ClassSignature* parent, bool declarationsOnly, const std::string& selfKind) {
+    return RunCompiler(source, components, nullptr, parent, declarationsOnly, selfKind);
 }
 
 std::shared_ptr<Program> CompileWidget(const std::string& source, const std::vector<WidgetElementInfo>& elements) {

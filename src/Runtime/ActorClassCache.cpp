@@ -313,7 +313,7 @@ void ActorClassCache::SetEngineComponents(const std::string& base, std::vector<C
 }
 
 std::string ActorClassCache::EngineBaseOf(const std::string& classRef) {
-    if (EngineClasses::IsName(classRef)) return classRef;
+    if (EngineClasses::IsName(EngineClasses::Canonical(classRef))) return EngineClasses::Canonical(classRef);
     if (!IsClassPath(classRef)) return EngineClasses::Actor;
     const ActorClassChain chain = ResolveChain(classRef);
     if (chain.levels.empty() || !EngineClasses::IsName(chain.levels.front()->parentClass)) return EngineClasses::Actor;

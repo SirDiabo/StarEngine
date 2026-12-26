@@ -493,7 +493,6 @@ void ActorClassEditor::BuildSelfRows(std::vector<PropertyRow>& rows) {
     rows.push_back(BoolRow("self.yaw", "Use Control Yaw", s.useControlYaw, [this](bool v) { Settings().useControlYaw = v; MarkDirty(); }));
     rows.push_back(BoolRow("self.pitch", "Use Control Pitch", s.useControlPitch, [this](bool v) { Settings().useControlPitch = v; MarkDirty(); }));
     rows.push_back(BoolRow("self.roll", "Use Control Roll", s.useControlRoll, [this](bool v) { Settings().useControlRoll = v; MarkDirty(); }));
-    rows.push_back(BoolRow("self.cursor", "Show Mouse Cursor", s.showMouseCursor, [this](bool v) { Settings().showMouseCursor = v; MarkDirty(); }));
 
     rows.push_back(HeaderRow("self.culling", "Culling And Update"));
     rows.push_back(FloatRow("self.drawdist", "Max Draw Distance (0 = no limit)", s.maxDrawDistance, false, [this, clampValue](float v) {

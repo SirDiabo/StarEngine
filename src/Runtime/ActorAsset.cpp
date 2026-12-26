@@ -1,4 +1,5 @@
 #include "ActorAsset.h"
+#include "EngineClasses.h"
 #include "ActorBehavior.h"
 #include "ComponentRegistry.h"
 #include "ComponentIds.h"
@@ -390,6 +391,7 @@ bool Read(std::istream& in, ActorAssetData& outData, bool loadBehavior) {
 
     outData.assetName = header.assetName;
     outData.parentClass = header.parentClass;
+    outData.parentClass = EngineClasses::Canonical(outData.parentClass);
     outData.programmingInterface = header.programmingInterface;
     outData.settings = ReadSettings(sections);
     ReadComponents(sections, outData.components);
@@ -401,7 +403,10 @@ bool Read(std::istream& in, ActorAssetData& outData, bool loadBehavior) {
         const ProgrammingInterfaceInfo* provider = ProgrammingInterfaceRegistry::Get().Find(header.programmingInterface);
         if (provider && provider->loadActorContent) {
             outData.behaviorContent = provider->loadActorContent(sections, header.isLegacy ? std::string() : std::string(ContentPrefix));
-            if (outData.behaviorContent) outData.behaviorContent->SetParentClass(outData.parentClass);
+            if (outData.behaviorContent) {
+                outData.behaviorContent->scriptParent = outData.parentClass;
+                outData.behaviorContent->SetParentClass(outData.parentClass);
+            }
         }
     }
     return true;

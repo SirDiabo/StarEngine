@@ -70,7 +70,7 @@ void Actor::GetProperties(PropertyList& outProperties) {
     outProperties.AddVector3("Position", &position.x);
     outProperties.AddVector3("Rotation", &rotation.x);
     outProperties.AddVector3("Scale", &scale.x);
-    outProperties.AddBool("Show Mouse Cursor", &showMouseCursor);
+    if (player) outProperties.AddBool("Show Mouse Cursor", &showMouseCursor);
     outProperties.AddBool("Use Control Yaw", &useControlYaw);
     outProperties.AddBool("Use Control Pitch", &useControlPitch);
     outProperties.AddBool("Use Control Roll", &useControlRoll);

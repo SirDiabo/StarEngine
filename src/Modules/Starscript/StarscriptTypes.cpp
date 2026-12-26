@@ -1,4 +1,5 @@
 #include "StarscriptTypes.h"
+#include "Runtime/EngineClasses.h"
 #include "Core/ObjectKindRegistry.h"
 #include <cstdio>
 #include <cstdlib>
@@ -84,6 +85,7 @@ bool IsAssignable(const SType& to, const SType& from) {
     if (to.kind != from.kind) return false;
     if (to.kind == Kind::Array) return to.elem == from.elem || to.elem == Kind::Void || from.elem == Kind::Void;
     if (to.kind == Kind::Actor || to.kind == Kind::Component || to.kind == Kind::Element) {
+        if (to.kind == Kind::Actor && EngineClasses::IsObjectKind(from.objectKind) && to.objectKind.empty()) return false;
         if (to.objectKind.empty() || from.objectKind.empty() || to.objectKind == from.objectKind) return true;
         return ObjectKindRegistry::Get().IsCompatible(from.objectKind, to.objectKind);
     }

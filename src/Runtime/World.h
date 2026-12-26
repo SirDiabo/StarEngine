@@ -21,6 +21,8 @@ public:
     void EndPlay();
     void EndLevel();
     Actor* GetEngineActor(const std::string& role) const;
+    std::vector<Actor*> GetPlayers() const;
+    Actor* GetPlayer(int index) const;
 
     bool IsPlaying() const { return playing; }
 

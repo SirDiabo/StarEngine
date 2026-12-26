@@ -77,6 +77,16 @@ static std::string NodeMenuDisplayLabel(const std::string& rawType) {
     return display;
 }
 
+static bool IsActorOnlyNode(const NodeTemplate& t) {
+    if (t.category == "Physics" || t.category == "Collision" || t.category == "Mesh") return true;
+    if (t.category != "Actor") return false;
+    for (const char* word : { "Position", "Location", "Rotation", "Scale", "Velocity", "Movement", "Impulse", "Attach", "Detach",
+                              "Forward", "Right_Vector", "Up_Vector", "Control", "Mass", "Acceleration", "Braking", "Destroy" }) {
+        if (t.type.find(word) != std::string::npos) return true;
+    }
+    return false;
+}
+
 static std::vector<ComponentDecl> InheritedComponentsOf(const std::string& parentClass) {
     std::vector<ComponentDecl> out;
     if (!ActorClassCache::IsClassPath(parentClass)) return ActorClassCache::Get().InheritedComponents(parentClass);
@@ -2449,6 +2459,7 @@ void StargraphEditorPanel::RenderNodeContextMenu() {
         if (t.latent && ActiveGraphIsPure()) continue;
         if (!t.boundElementClass.empty()) continue;
         if (!t.engineBase.empty() && t.engineBase != ActorClassCache::Get().EngineBaseOf(graph.parentClass)) continue;
+        if (ActorClassCache::Get().EngineBaseOf(graph.parentClass) != "Actor" && IsActorOnlyNode(t)) continue;
         if (t.type == "Get_Parent_Actor_From_Widget" && !listWidgetElements) continue;
         if (!t.boundComponentType.empty()) {
             bool graphHasComponent = false;

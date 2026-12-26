@@ -99,9 +99,9 @@ private:
         DropdownFieldElement* field = nullptr;
     };
     EngineSlot slots[3] = {
-        { "Game Actor", "GameActor", &ProjectSettings::gameActorClass },
-        { "Default Mode Actor", "ModeActor", &ProjectSettings::modeActorClass },
-        { "Default Player Actor", "PlayerActor", &ProjectSettings::playerActorClass },
+        { "Game Actor", "Game", &ProjectSettings::gameActorClass },
+        { "Default Mode Actor", "Mode", &ProjectSettings::modeActorClass },
+        { "Default Player Actor", "Player", &ProjectSettings::playerActorClass },
     };
     ChoicePopup slotPopup;
     ConfirmPopup deleteGameActorPopup;

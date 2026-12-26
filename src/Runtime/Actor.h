@@ -40,6 +40,7 @@ public:
     bool IsKeptAcrossLevels() const { return keptAcrossLevels; }
     void KeepAcrossLevels() { keptAcrossLevels = true; }
     const std::string& GetEngineRole() const { return engineRole; }
+    bool IsEngineObject() const { return !engineRole.empty(); }
     void SetEngineRole(const std::string& role) { engineRole = role; }
     const PlayerInfo* GetPlayerInfo() const { return player ? &*player : nullptr; }
     void SetPlayerInfo(const PlayerInfo& info) { player = info; }
