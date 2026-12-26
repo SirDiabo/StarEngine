@@ -100,8 +100,8 @@ private:
     };
     EngineSlot slots[3] = {
         { "Game Actor", "GameActor", &ProjectSettings::gameActorClass },
-        { "Mode Actor", "ModeActor", &ProjectSettings::modeActorClass },
-        { "Player Actor", "PlayerActor", &ProjectSettings::playerActorClass },
+        { "Default Mode Actor", "ModeActor", &ProjectSettings::modeActorClass },
+        { "Default Player Actor", "PlayerActor", &ProjectSettings::playerActorClass },
     };
     ChoicePopup slotPopup;
     ConfirmPopup deleteGameActorPopup;

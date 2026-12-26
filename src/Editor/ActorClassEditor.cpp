@@ -1,4 +1,7 @@
 #include "Editor/ActorDetailsBuilder.h"
+#include "Editor/EngineActorAssets.h"
+#include "Core/ContentPathResolver.h"
+#include "Core/Project.h"
 #include "Runtime/EngineClasses.h"
 #include "Runtime/ActorOverrides.h"
 #include "Runtime/ActorClassCache.h"
@@ -329,7 +332,15 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
             classes.push_back({ "Classes", path, path });
         }
         int playerChoice = 0;
-        if (playerClassPopup.Render(playerChoice) && playerChoice >= 0 && playerChoice < (int)playerClassChoices.size()) {
+        const bool playerPicked = playerClassPopup.Render(playerChoice) && playerChoice >= 0;
+    const int newPlayer = playerChoice - (int)playerClassChoices.size();
+    if (playerPicked && newPlayer >= 0 && newPlayer < (int)playerClassInterfaces.size()) {
+        const std::string created = EngineActorAssets::CreateShared(EngineClasses::PlayerActor, playerClassInterfaces[newPlayer]);
+        if (!created.empty()) {
+            Settings().playerClass = created;
+            MarkDirty();
+        }
+    } else if (playerPicked && playerChoice < (int)playerClassChoices.size()) {
             Settings().playerClass = playerClassChoices[playerChoice];
             MarkDirty();
         }
@@ -406,7 +417,10 @@ ComponentDecl* ActorClassEditor::DetailComponent(int index) {
 
 void ActorClassEditor::BuildSelfRows(std::vector<PropertyRow>& rows) {
     ActorSettings& s = Settings();
-    if (host.setParentClass) {
+    const std::string base = host.parentClass ? ActorClassCache::Get().EngineBaseOf(host.parentClass()) : EngineClasses::Actor;
+    const bool isActor = base == EngineClasses::Actor;
+    const bool canInherit = base != EngineClasses::MapActor && base != EngineClasses::GameActor;
+    if (host.setParentClass && canInherit) {
         const std::string parent = ParentClassPath();
         rows.push_back(CellsRow("self.parent", {
             LabelCell("Parent Class", 90.0f),
@@ -416,12 +430,12 @@ void ActorClassEditor::BuildSelfRows(std::vector<PropertyRow>& rows) {
 
     auto clampValue = [](float v) { return std::isfinite(v) ? std::min(std::max(v, 0.0f), 1.0e9f) : 0.0f; };
 
-    rows.push_back(HeaderRow("self.type", "Actor"));
+    rows.push_back(HeaderRow("self.type", isActor ? std::string("Actor") : base));
 
-    if (host.parentClass && ActorClassCache::Get().EngineBaseOf(host.parentClass()) == EngineClasses::ModeActor) {
+    if (base == EngineClasses::ModeActor) {
         rows.push_back(CellsRow("self.playerclass", {
             LabelCell("Player Class", 90.0f),
-            ButtonCell(s.playerClass.empty() ? "Project Default" : s.playerClass, 0.0f, [this](Rectangle rect) {
+            ButtonCell(s.playerClass.empty() ? std::string("Project Default") : s.playerClass, 0.0f, [this](Rectangle rect) {
                 ActorClassCache& classes = ActorClassCache::Get();
                 std::vector<ChoiceOption> choices{ { "Project Default" } };
                 playerClassChoices = { std::string() };
@@ -430,9 +444,31 @@ void ActorClassEditor::BuildSelfRows(std::vector<PropertyRow>& rows) {
                     playerClassChoices.push_back(path);
                     choices.push_back({ path });
                 }
+                playerClassInterfaces = EngineActorAssets::Interfaces();
+                for (const std::string& name : playerClassInterfaces) choices.push_back({ "New... (" + name + ")" });
                 playerClassPopup.Open({ rect.x, rect.y + rect.height }, rect.width, choices);
             })
         }));
+    }
+
+    if (base == EngineClasses::ModeActor) {
+        const std::string effective = s.playerClass.empty() ? Project::Get().GetSettings().playerActorClass : s.playerClass;
+        if (!effective.empty()) {
+            rows.push_back(ButtonRow("self.openplayer", "Open Player", [effective]() {
+                EngineActorAssets::RequestOpen(ContentPathResolver::Resolve(effective));
+            }));
+        }
+    }
+
+    if (!isActor) {
+        rows.push_back(FloatRow("self.tickrate", "Tick Rate Hz (0 = every frame)", s.tickRate, false, [this, clampValue](float v) {
+            Settings().tickRate = clampValue(v);
+            MarkDirty();
+        }));
+        if (base == EngineClasses::PlayerActor) {
+            rows.push_back(BoolRow("self.cursor", "Show Mouse Cursor", s.showMouseCursor, [this](bool v) { Settings().showMouseCursor = v; MarkDirty(); }));
+        }
+        return;
     }
 
     rows.push_back(HeaderRow("self.movement", "Movement"));

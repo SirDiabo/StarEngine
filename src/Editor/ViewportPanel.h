@@ -1,5 +1,7 @@
 #pragma once
 #include "UITheme.h"
+#include "Editor/ConfirmPopup.h"
+#include "Editor/PropertyPanel.h"
 #include "Editor/ChoicePopup.h"
 #include "Core/Panel.h"
 #include "Runtime/StarMap.h"
@@ -22,6 +24,8 @@ class TextElement;
 
 class ViewportPanel : public Panel {
 public:
+    bool IsMapSelected() const { return mapLoaded && selectedActorIndex == -2; }
+    std::vector<PropertyRow> BuildMapRows();
     std::string OpenMapActorPath();
     void Initialize() override;
     void Render() override;
@@ -61,8 +65,12 @@ public:
 
 private:
     void OpenMapActorMenu(Vector2 anchor);
+    void OpenModeMenu(Rectangle anchor);
+    void ApplyModeChoice(int choice);
     void ApplyMapActorChoice(int choice);
     ChoicePopup mapActorMenu;
+    ChoicePopup modeMenu;
+    ConfirmPopup removeMapActorPopup;
     std::vector<std::string> mapMenuInterfaces;
     std::vector<std::string> mapMenuModes;
     void EnsureRenderTarget(int width, int height);

@@ -78,6 +78,7 @@ void LevelEditorTab::Initialize() {
     detailsPanel->buildRows = [this]() -> std::vector<PropertyRow> {
         const StarMap* map = viewportPanel->GetStarMap();
         int* idx = viewportPanel->GetSelectedActorIndexPtr();
+        if (viewportPanel->IsMapSelected()) return viewportPanel->BuildMapRows();
         if (!map || !idx || *idx < 0 || *idx >= (int)map->GetInstances().size()) return {};
         ActorInstance& inst = const_cast<ActorInstance&>(map->GetInstances()[*idx]);
 

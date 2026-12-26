@@ -121,6 +121,29 @@ bool CreateMapActor(StarMap& map, const std::string& interfaceName) {
     return true;
 }
 
+bool RemoveMapActor(StarMap& map) {
+    if (map.sourcePath.empty() || !StarMap::WriteMapActor(map.sourcePath, std::string())) return false;
+    map.mapActor.clear();
+    const std::string working = WorkingPath(map.sourcePath);
+    workingCopies.erase(working);
+    RequestClose(working);
+    std::error_code ec;
+    fs::remove(working, ec);
+    ActorClassCache::Get().Invalidate(working);
+    return true;
+}
+
+std::string CreateShared(const std::string& base, const std::string& interfaceName) {
+    std::string name = base;
+    std::error_code ec;
+    for (int n = 1; fs::exists(ContentPathResolver::Resolve(name + ".staractor"), ec); n++) {
+        name = base + "_" + std::to_string(n);
+    }
+    const std::string fullPath = ContentPathResolver::Resolve(name + ".staractor");
+    if (!Create(fullPath, name, base, interfaceName)) return std::string();
+    return ContentPathResolver::MakeRelative(fullPath);
+}
+
 void Sync() {
     for (auto& entry : workingCopies) {
         std::error_code ec;

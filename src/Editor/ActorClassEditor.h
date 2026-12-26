@@ -85,6 +85,7 @@ public:
 private:
     ChoicePopup playerClassPopup;
     std::vector<std::string> playerClassChoices;
+    std::vector<std::string> playerClassInterfaces;
     std::vector<ComponentDecl>& Components();
     void MarkDirty();
     void NotifyComponentSelected();

@@ -362,7 +362,7 @@ void ProjectSettingsTab::UpdateGeneralPage() {
     for (EngineSlot& slot : slots) {
         if (!slot.field) continue;
         const std::string& value = settings.*slot.value;
-        slot.field->text = value.empty() ? std::string("None") : std::filesystem::path(value).stem().string();
+        slot.field->text = value.empty() ? std::string(&slot == &slots[0] ? "None" : "Built-in") : std::filesystem::path(value).stem().string();
     }
     const bool hasGameActor = !settings.gameActorClass.empty();
     if (gameActorName && !gameActorName->isEditing) {
@@ -402,7 +402,7 @@ void ProjectSettingsTab::OpenSlotChoices(int slot) {
     if (slotPopup.IsOpen() || !slots[slot].field) return;
     openSlot = slot;
     ActorClassCache& classes = ActorClassCache::Get();
-    std::vector<ChoiceOption> choices{ { "None" } };
+    std::vector<ChoiceOption> choices{ { slot == 0 ? "None" : "Built-in" } };
     slotClasses.clear();
     for (const std::string& path : classes.AllClasses()) {
         if (!classes.GetOrLoad(path) || classes.EngineBaseOf(path) != slots[slot].base) continue;

@@ -96,7 +96,7 @@ std::string NormalizedSourcePath(const std::string& path) {
 
 bool StarMap::SaveToFile(const std::string& path) const {
     StarMap stored;
-    if (!sourcePath.empty() && stored.LoadFromFile(sourcePath) && !stored.mapActor.empty()) mapActor = stored.mapActor;
+    if (!sourcePath.empty() && stored.LoadFromFile(sourcePath)) mapActor = stored.mapActor;
     std::ofstream out(path);
     if (!out.is_open()) return false;
     if (!SaveToStream(out)) return false;

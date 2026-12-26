@@ -1,4 +1,6 @@
 #include "Core/KeyLayout.h"
+#include "Editor/PropertyRowBuilders.h"
+#include "Core/Project.h"
 #include "Editor/EngineActorAssets.h"
 #include "Runtime/EngineClasses.h"
 #include "Core/RotationMath.h"
@@ -44,6 +46,8 @@
 #include <cstdio>
 #include <algorithm>
 #include "Core/SafeParse.h"
+
+using namespace PropertyRows;
 
 namespace fs = std::filesystem;
 
@@ -1104,58 +1108,93 @@ void ViewportPanel::RenderToolbar() {
             DrawText("Map Actor", (int)(mapBtn.x + (mapBtn.width - MeasureText("Map Actor", 11)) / 2.0f),
                      (int)(mapBtn.y + (mapBtn.height - 11) / 2.0f), 11, theme.textPrimary);
             if (mapHov && !mapActorMenu.IsOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-                OpenMapActorMenu({ mapBtn.x, mapBtn.y + mapBtn.height });
+                if (starMap.mapActor.empty()) OpenMapActorMenu({ mapBtn.x, mapBtn.y + mapBtn.height });
+                else EngineActorAssets::RequestMapActor();
             }
             btnRight -= 78;
         }
 
         int mapChoice = 0;
         if (mapActorMenu.Render(mapChoice)) ApplyMapActorChoice(mapChoice);
+        int modeChoice = 0;
+        if (modeMenu.Render(modeChoice)) ApplyModeChoice(modeChoice);
+        bool removeConfirmed = false;
+        if (removeMapActorPopup.Render(removeConfirmed) && removeConfirmed
+            && !EngineActorAssets::RemoveMapActor(starMap)) {
+            TraceLog(LOG_WARNING, "Viewport: could not remove the Map Actor");
+        }
     }
 }
 
 void ViewportPanel::OpenMapActorMenu(Vector2 anchor) {
     std::vector<ChoiceOption> choices;
-    mapMenuInterfaces.clear();
-    mapMenuModes.clear();
-    if (starMap.mapActor.empty()) {
-        for (const std::string& name : EngineActorAssets::Interfaces()) {
-            mapMenuInterfaces.push_back(name);
-            choices.push_back({ "New Map Actor (" + name + ")" });
-        }
-    } else {
-        choices.push_back({ "Open Map Actor" });
-    }
-    mapMenuModes.push_back(std::string());
-    ActorClassCache& classes = ActorClassCache::Get();
-    for (const std::string& path : classes.AllClasses()) {
-        if (classes.GetOrLoad(path) && classes.EngineBaseOf(path) == EngineClasses::ModeActor) mapMenuModes.push_back(path);
-    }
-    for (const std::string& mode : mapMenuModes) {
-        const std::string label = mode.empty() ? std::string("Project Default") : mode;
-        choices.push_back({ std::string(starMap.modeActor == mode ? "* " : "") + "Mode: " + label });
-    }
+    mapMenuInterfaces = EngineActorAssets::Interfaces();
+    for (const std::string& name : mapMenuInterfaces) choices.push_back({ "New Map Actor (" + name + ")" });
     mapActorMenu.Open(anchor, 240.0f, choices);
 }
 
 void ViewportPanel::ApplyMapActorChoice(int choice) {
-    const int actions = mapMenuInterfaces.empty() ? 1 : (int)mapMenuInterfaces.size();
-    if (choice < 0) return;
-    if (choice >= actions) {
-        const size_t index = (size_t)(choice - actions);
-        if (index < mapMenuModes.size() && starMap.modeActor != mapMenuModes[index]) {
-            starMap.modeActor = mapMenuModes[index];
-            mapDirty = true;
-        }
-        return;
-    }
+    if (choice < 0 || choice >= (int)mapMenuInterfaces.size()) return;
     if (starMap.sourcePath.empty()) SaveMap();
     if (starMap.sourcePath.empty()) return;
-    if (!mapMenuInterfaces.empty() && !EngineActorAssets::CreateMapActor(starMap, mapMenuInterfaces[choice])) {
-        TraceLog(LOG_WARNING, "Viewport: could not create the Map Actor; save the map first");
+    if (!EngineActorAssets::CreateMapActor(starMap, mapMenuInterfaces[choice])) {
+        TraceLog(LOG_WARNING, "Viewport: could not create the Map Actor");
         return;
     }
     EngineActorAssets::RequestMapActor();
+}
+
+std::vector<PropertyRow> ViewportPanel::BuildMapRows() {
+    std::vector<PropertyRow> rows;
+    rows.push_back(HeaderRow("map.header", "Map Actor"));
+    const std::string& mode = starMap.modeActor;
+    rows.push_back(CellsRow("map.mode", {
+        LabelCell("Mode", 90.0f),
+        ButtonCell(mode.empty() ? std::string("Project Default") : std::filesystem::path(mode).stem().string(), 0.0f,
+                   [this](Rectangle rect) { OpenModeMenu(rect); })
+    }));
+    const std::string effective = mode.empty() ? Project::Get().GetSettings().modeActorClass : mode;
+    if (!effective.empty()) {
+        rows.push_back(ButtonRow("map.openmode", "Open Mode", [effective]() {
+            EngineActorAssets::RequestOpen(ContentPathResolver::Resolve(effective));
+        }));
+    }
+    if (!starMap.mapActor.empty()) {
+        rows.push_back(ButtonRow("map.remove", "Remove Map Actor", [this]() {
+            removeMapActorPopup.Open("Remove this Map Actor and its code?", "Remove");
+        }));
+    }
+    return rows;
+}
+
+void ViewportPanel::OpenModeMenu(Rectangle anchor) {
+    if (modeMenu.IsOpen()) return;
+    ActorClassCache& classes = ActorClassCache::Get();
+    mapMenuModes = { std::string() };
+    for (const std::string& path : classes.AllClasses()) {
+        if (classes.GetOrLoad(path) && classes.EngineBaseOf(path) == EngineClasses::ModeActor) mapMenuModes.push_back(path);
+    }
+    std::vector<ChoiceOption> choices{ { "Project Default" } };
+    for (size_t i = 1; i < mapMenuModes.size(); i++) choices.push_back({ mapMenuModes[i] });
+    mapMenuInterfaces = EngineActorAssets::Interfaces();
+    for (const std::string& name : mapMenuInterfaces) choices.push_back({ "New... (" + name + ")" });
+    modeMenu.Open({ anchor.x, anchor.y + anchor.height }, std::max(anchor.width, 180.0f), choices);
+}
+
+void ViewportPanel::ApplyModeChoice(int choice) {
+    if (choice < 0) return;
+    std::string selected;
+    if (choice < (int)mapMenuModes.size()) {
+        selected = mapMenuModes[choice];
+    } else {
+        const size_t index = (size_t)choice - mapMenuModes.size();
+        if (index >= mapMenuInterfaces.size()) return;
+        selected = EngineActorAssets::CreateShared(EngineClasses::ModeActor, mapMenuInterfaces[index]);
+        if (selected.empty()) return;
+    }
+    if (starMap.modeActor == selected) return;
+    starMap.modeActor = selected;
+    mapDirty = true;
 }
 
 std::string ViewportPanel::OpenMapActorPath() {
