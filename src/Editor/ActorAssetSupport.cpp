@@ -6,7 +6,6 @@
 #include "Core/ProgrammingInterfaceRegistry.h"
 #include "Runtime/ActorAsset.h"
 #include "Runtime/ActorClassCache.h"
-#include "Runtime/EngineClasses.h"
 #include "raylib.h"
 
 namespace {
@@ -46,22 +45,6 @@ bool CreateChildActorAsset(const std::string& parentPath, const std::string& ful
     return ActorAsset::Save(fullPath, data);
 }
 
-}
-
-bool CreateGameActorAsset(const std::string& fullPath, const std::string& assetName, const std::string& interfaceName) {
-    const ProgrammingInterfaceInfo* info = ProgrammingInterfaceRegistry::Get().Find(interfaceName);
-    if (!info || !info->SupportsActors() || !info->IsAvailable() || !info->createActorEditorTab) return false;
-
-    std::error_code ec;
-    if (std::filesystem::exists(fullPath, ec) || ec) return false;
-
-    ActorAssetData data;
-    data.assetName = assetName;
-    data.parentClass = EngineClasses::GameActor;
-    data.programmingInterface = info->name;
-    if (info->createActorContent) data.behaviorContent = info->createActorContent();
-    if (data.behaviorContent) data.behaviorContent->SetParentClass(data.parentClass);
-    return ActorAsset::Save(fullPath, data);
 }
 
 void RegisterActorAssetSupport() {

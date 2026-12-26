@@ -66,7 +66,7 @@ void NormalizeParentEvent(Stargraph& graph, Node& node) {
     node.normalizeKey = key;
     std::vector<ExposedVariable> params;
     const SigEvent* event = parent.empty() ? nullptr : ActorClassCache::Get().GetSignature(parent).FindEvent(name);
-    if (!event && name != "BeginPlay" && name != "Tick" && name != "EndPlay" && name != "Destroyed" && !EngineClasses::IsGameEvent(name)) {
+    if (!event && name != "BeginPlay" && name != "Tick" && name != "EndPlay" && name != "Destroyed" && !EngineClasses::IsEngineEvent(name)) {
         node.normalizeKey.clear();
         return;
     }

@@ -1,4 +1,6 @@
 #include "ComponentEvents.h"
+#include "EngineClasses.h"
+#include "World.h"
 #include "Actor.h"
 #include "ActorBehavior.h"
 #include "Components/Component.h"
@@ -19,9 +21,10 @@ void Raise(Component* component, const std::string& eventName,
     if (!component) return;
     Actor* owner = component->GetOwningActor();
     if (!owner) return;
-    ActorBehavior* behavior = owner->GetBehavior();
-    if (!behavior) return;
-    behavior->OnComponentEvent(owner, component, eventName, params);
+    if (ActorBehavior* behavior = owner->GetBehavior()) behavior->OnComponentEvent(owner, component, eventName, params);
+    if (owner->GetPersistentId().empty()) return;
+    Actor* map = World::Get().GetEngineActor(EngineClasses::MapActor);
+    if (map && map != owner && map->GetBehavior()) map->GetBehavior()->OnComponentEvent(map, component, eventName, params);
 }
 
 }

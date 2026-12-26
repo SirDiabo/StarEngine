@@ -1,4 +1,6 @@
 #include "Core/RotationMath.h"
+#include "Runtime/EngineClasses.h"
+#include "Runtime/LevelReferences.h"
 #include "Actor.h"
 #include "AttachmentMath.h"
 #include "SaveGame.h"
@@ -362,6 +364,7 @@ Component* Actor::FindComponentByName(const std::string& name) const {
     for (Component* c : components) {
         if (c->GetName() == name) return c;
     }
+    if (engineRole == EngineClasses::MapActor) return LevelReferences::ResolveComponent(name);
     return nullptr;
 }
 
@@ -370,6 +373,7 @@ Component* Actor::FindComponentById(const std::string& id) const {
     for (Component* c : components) {
         if (c->GetDeclId() == id) return c;
     }
+    if (engineRole == EngineClasses::MapActor) return LevelReferences::ResolveComponent(id);
     return nullptr;
 }
 
@@ -402,6 +406,7 @@ void Actor::ApplySettings(const ActorSettings& settings) {
     brakingDeceleration = settings.brakingDeceleration;
     mass = settings.mass;
     showMouseCursor = settings.showMouseCursor;
+    playerClass = settings.playerClass;
     useControlYaw = settings.useControlYaw;
     useControlPitch = settings.useControlPitch;
     useControlRoll = settings.useControlRoll;

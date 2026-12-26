@@ -1,5 +1,7 @@
 #pragma once
 #include "EditorTab.h"
+#include "Editor/ConfirmPopup.h"
+#include "Core/Project.h"
 #include "AssetPickerPopup.h"
 #include "ChoicePopup.h"
 #include "SettingsLayout.h"
@@ -84,19 +86,37 @@ private:
     TextElement* gameVersionField = nullptr;
     WrappedTextElement* gameVersionErrorText = nullptr;
     std::string gameVersionError;
-    DropdownFieldElement* iconPathField = nullptr;
     SettingsButtonElement* iconResetButton = nullptr;
     WrappedTextElement* iconErrorText = nullptr;
 
     AssetPickerPopup mapPicker;
     AssetPickerPopup gameMapPicker;
     DropdownFieldElement* mapField = nullptr;
-    ChoicePopup gameActorPopup;
-    DropdownFieldElement* gameActorField = nullptr;
-    std::vector<std::string> gameActorClasses;
-    std::vector<std::string> gameActorInterfaces;
-    void OpenGameActorChoices();
-    void ApplyGameActorChoice(int choice);
+    struct EngineSlot {
+        const char* label;
+        const char* base;
+        std::string ProjectSettings::* value;
+        DropdownFieldElement* field = nullptr;
+    };
+    EngineSlot slots[3] = {
+        { "Game Actor", "GameActor", &ProjectSettings::gameActorClass },
+        { "Mode Actor", "ModeActor", &ProjectSettings::modeActorClass },
+        { "Player Actor", "PlayerActor", &ProjectSettings::playerActorClass },
+    };
+    ChoicePopup slotPopup;
+    ConfirmPopup deleteGameActorPopup;
+    int openSlot = 0;
+    std::vector<std::string> slotClasses;
+    std::vector<std::string> slotInterfaces;
+    TextElement* gameActorName = nullptr;
+    SplitRowElement* gameActorNameRow = nullptr;
+    SplitRowElement* gameActorButtons = nullptr;
+    WrappedTextElement* gameActorError = nullptr;
+    std::string gameActorMessage;
+    void OpenSlotChoices(int slot);
+    void ApplySlotChoice(int choice);
+    void RenameGameActor(const std::string& name);
+    void DeleteGameActor();
     DropdownFieldElement* gameMapField = nullptr;
 
     ChoicePopup rendererPopup;

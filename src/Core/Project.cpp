@@ -80,6 +80,8 @@ bool Project::Load(const std::string& path) {
         else if (key == "editorDefaultMap") settings.editorDefaultMapPath = value;
         else if (key == "gameDefaultMap") settings.gameDefaultMapPath = value;
         else if (key == "gameActor" && EngineClasses::IsProjectClassRef(value)) settings.gameActorClass = value;
+        else if (key == "modeActor" && EngineClasses::IsProjectClassRef(value)) settings.modeActorClass = value;
+        else if (key == "playerActor" && EngineClasses::IsProjectClassRef(value)) settings.playerActorClass = value;
         else if (key == "defaultMap") settings.editorDefaultMapPath = value;
         else if (key == "renderer") settings.renderer = GameRendererFromName(value);
         else if (key == "saveEncryptionKey") settings.saveEncryptionKey = value;
@@ -144,6 +146,8 @@ void Project::Save() {
     out << "editorDefaultMap=" << settings.editorDefaultMapPath << "\n";
     out << "gameDefaultMap=" << settings.gameDefaultMapPath << "\n";
     out << "gameActor=" << settings.gameActorClass << "\n";
+    out << "modeActor=" << settings.modeActorClass << "\n";
+    out << "playerActor=" << settings.playerActorClass << "\n";
     out << "renderer=" << GameRendererName(settings.renderer) << "\n";
     out << "saveEncryptionKey=" << settings.saveEncryptionKey << "\n";
     out << "icon=" << settings.iconPath << "\n";

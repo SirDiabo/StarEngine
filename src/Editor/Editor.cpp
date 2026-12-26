@@ -1,4 +1,5 @@
 #include "Runtime/World.h"
+#include "Editor/EngineActorAssets.h"
 #include "Editor.h"
 #include "Core/ProfilerRender.h"
 #include "Core/EnvVar.h"
@@ -102,6 +103,25 @@ LogPanel* Editor::GetLogPanel() const {
 }
 
 void Editor::Render() {
+    {
+        EngineActorAssets::Sync();
+        std::vector<std::string> unsaved;
+        for (const auto& open : editorTabs) {
+            if (open->IsDirty() && !open->GetAssetPath().empty()) unsaved.push_back(open->GetAssetPath());
+        }
+        EngineActorAssets::SetUnsaved(unsaved);
+
+        std::string requested;
+        while (EngineActorAssets::ConsumeClose(requested)) CloseAssetTab(requested);
+        if (EngineActorAssets::ConsumeMapActor() && !World::Get().IsPlaying()) {
+            const std::string working = levelTab->GetViewport()->OpenMapActorPath();
+            if (!working.empty()) {
+                if (!EngineActorAssets::IsUnsaved(working)) CloseAssetTab(working);
+                EngineActorAssets::RequestOpen(working);
+            }
+        }
+        while (EngineActorAssets::ConsumeOpen(requested)) OpenAssetInTab(requested, ".staractor");
+    }
     WidgetInput::BeginFrame();
 
     if (projectBrowser->IsVisible()) {
@@ -542,6 +562,20 @@ void Editor::ResetProjectState() {
     if (!levelTab) return;
     if (levelTab->GetContentPanel()) levelTab->GetContentPanel()->ResetForProjectChange();
     if (levelTab->GetViewport()) levelTab->GetViewport()->NewUnsavedMap();
+}
+
+void Editor::CloseAssetTab(const std::string& fullPath) {
+    for (int i = (int)editorTabs.size() - 1; i >= 0; i--) {
+        if (editorTabs[i]->IsPermanent() || editorTabs[i]->GetAssetPath() != fullPath) continue;
+        editorTabs[i]->SaveLayout(GetLayoutPath());
+        const bool wasActive = i == activeEditorTab;
+        editorTabs.erase(editorTabs.begin() + i);
+        if (activeEditorTab > i || activeEditorTab >= (int)editorTabs.size()) activeEditorTab--;
+        if (wasActive && activeEditorTab >= 0) {
+            editorTabs[activeEditorTab]->OnActivated();
+            editorTabs[activeEditorTab]->BuildMenus(menuBar);
+        }
+    }
 }
 
 void Editor::CloseAllAssetEditorTabs() {

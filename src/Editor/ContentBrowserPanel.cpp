@@ -1,4 +1,5 @@
 #include "ContentBrowserPanel.h"
+#include "Editor/EngineActorAssets.h"
 #include "ContentUndo.h"
 #include "PopupLayer.h"
 #include "Core/Project.h"
@@ -191,6 +192,7 @@ std::vector<ContentEntry> ContentBrowserPanel::ScanCurrentFolder() const {
             item.displayName = item.fullDiskName;
             folders.push_back(item);
         } else {
+            if (EngineActorAssets::IsHidden(entry.path().string())) continue;
             item.isFolder = false;
             item.displayName = entry.path().stem().string();
             const AssetTypeInfo* info = AssetTypeRegistry::Get().FindByExtension(item.extension);

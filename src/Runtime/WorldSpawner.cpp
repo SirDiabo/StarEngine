@@ -59,7 +59,7 @@ static void AttachComponents(Actor* actor, const std::vector<ComponentDecl>& dec
     }
 }
 
-Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
+Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst, const std::function<void(Actor&)>& configure) {
     Actor* actor = World::Get().SpawnActorDeferred(inst.className, inst.name);
     actor->SetPersistentId(inst.id);
     actor->position = {inst.posX, inst.posY, inst.posZ};
@@ -114,6 +114,7 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst) {
         AttachComponents(actor, inst.components);
     }
 
+    if (configure) configure(*actor);
     World::Get().FinishSpawningActor(actor);
     return actor;
 }

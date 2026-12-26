@@ -31,6 +31,7 @@ public:
     void ResetCancelFlag();
 
     void CloseAllAssetEditorTabs();
+    void CloseAssetTab(const std::string& fullPath);
     void ResetProjectState();
 
     void SaveLayout() const;

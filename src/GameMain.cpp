@@ -246,6 +246,8 @@ int main(int argc, char* argv[]) {
     ModuleSettings::Get().ApplyPackaged(config.projectModuleSettings);
     if (GameVersion::IsValid(config.gameVersion)) Project::Get().GetSettings().gameVersion = config.gameVersion;
     if (EngineClasses::IsProjectClassRef(config.gameActorClass)) Project::Get().GetSettings().gameActorClass = config.gameActorClass;
+    if (EngineClasses::IsProjectClassRef(config.modeActorClass)) Project::Get().GetSettings().modeActorClass = config.modeActorClass;
+    if (EngineClasses::IsProjectClassRef(config.playerActorClass)) Project::Get().GetSettings().playerActorClass = config.playerActorClass;
     RegisterAllModules();
     SavePaths::SetPackagedGameName(config.name);
     if (!ModuleManager::Get().InitializeAll()) return 1;
@@ -323,17 +325,7 @@ int main(int argc, char* argv[]) {
         World::Get().Tick(deltaTime);
         perfTickAccum += GetTime() - perfTickStart;
 
-        std::string requestedLevelPath;
-        if (World::Get().ConsumePendingLevelLoad(requestedLevelPath)) {
-            PROFILE_SCOPE("Level Load");
-            StarMap newMap;
-            if (newMap.LoadFromFile(requestedLevelPath)) {
-                map = newMap;
-                GameSession::ChangeLevel(map);
-            } else {
-                TraceLog(LOG_ERROR, "GameMain: failed to load level '%s'", requestedLevelPath.c_str());
-            }
-        }
+        GameSession::UpdateLevelChange(map);
 
         if (World::Get().ConsumeQuitRequest()) break;
 

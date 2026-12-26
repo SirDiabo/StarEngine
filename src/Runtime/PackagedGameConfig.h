@@ -11,6 +11,8 @@ struct PackagedGameConfig {
     std::string renderer;
     std::string gameVersion;
     std::string gameActorClass;
+    std::string modeActorClass;
+    std::string playerActorClass;
     std::unordered_map<std::string, std::string> moduleSettings;
     std::unordered_map<std::string, std::string> projectModuleSettings;
 

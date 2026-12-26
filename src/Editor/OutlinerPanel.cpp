@@ -1,4 +1,5 @@
 #include "OutlinerPanel.h"
+#include "Editor/EngineActorAssets.h"
 #include "UITheme.h"
 #include "Core/Widgets/Widget.h"
 #include "Core/Widgets/WidgetInput.h"
@@ -35,18 +36,26 @@ void OutlinerPanel::Render() {
         list->SetFieldColors(theme.fieldBg, theme.fieldBorder, theme.accent, theme.textPrimary, theme.textSecondary);
 
         list->onEntrySelected = [this](const std::string& id) {
-            if (selectedActorIndex) *selectedActorIndex = atoi(id.c_str());
+            if (id == "map") EngineActorAssets::RequestMapActor();
+            else if (selectedActorIndex) *selectedActorIndex = atoi(id.c_str());
         };
     }
 
     std::vector<SearchListElement::Entry> entries;
     if (starMap) {
         const auto& instances = starMap->GetInstances();
-        entries.reserve(instances.size());
+        entries.reserve(instances.size() + 1);
+        const bool hasMapActor = !starMap->mapActor.empty();
+        if (hasMapActor) {
+            SearchListElement::Entry root;
+            root.id = "map";
+            root.label = "Map Actor";
+            entries.push_back(root);
+        }
         for (size_t i = 0; i < instances.size(); i++) {
             SearchListElement::Entry entry;
             entry.id = std::to_string(i);
-            entry.label = instances[i].name;
+            entry.label = (hasMapActor ? "    " : "") + instances[i].name;
             entry.isCurrent = selectedActorIndex && *selectedActorIndex == (int)i;
             entries.push_back(entry);
         }

@@ -1,4 +1,5 @@
 #include "Editor/ActorDetailsBuilder.h"
+#include "Runtime/EngineClasses.h"
 #include "Runtime/ActorOverrides.h"
 #include "Runtime/ActorClassCache.h"
 #include "Editor/EffectListRows.h"
@@ -327,6 +328,11 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
             if (path == self || ActorClassCache::Get().IsSameOrDerived(path, self)) continue;
             classes.push_back({ "Classes", path, path });
         }
+        int playerChoice = 0;
+        if (playerClassPopup.Render(playerChoice) && playerChoice >= 0 && playerChoice < (int)playerClassChoices.size()) {
+            Settings().playerClass = playerClassChoices[playerChoice];
+            MarkDirty();
+        }
         const std::string picked = parentPicker.Render(classes, screenBounds);
         if (!picked.empty() && host.setParentClass) {
             host.setParentClass(picked);
@@ -411,6 +417,23 @@ void ActorClassEditor::BuildSelfRows(std::vector<PropertyRow>& rows) {
     auto clampValue = [](float v) { return std::isfinite(v) ? std::min(std::max(v, 0.0f), 1.0e9f) : 0.0f; };
 
     rows.push_back(HeaderRow("self.type", "Actor"));
+
+    if (host.parentClass && ActorClassCache::Get().EngineBaseOf(host.parentClass()) == EngineClasses::ModeActor) {
+        rows.push_back(CellsRow("self.playerclass", {
+            LabelCell("Player Class", 90.0f),
+            ButtonCell(s.playerClass.empty() ? "Project Default" : s.playerClass, 0.0f, [this](Rectangle rect) {
+                ActorClassCache& classes = ActorClassCache::Get();
+                std::vector<ChoiceOption> choices{ { "Project Default" } };
+                playerClassChoices = { std::string() };
+                for (const std::string& path : classes.AllClasses()) {
+                    if (!classes.GetOrLoad(path) || classes.EngineBaseOf(path) != EngineClasses::PlayerActor) continue;
+                    playerClassChoices.push_back(path);
+                    choices.push_back({ path });
+                }
+                playerClassPopup.Open({ rect.x, rect.y + rect.height }, rect.width, choices);
+            })
+        }));
+    }
 
     rows.push_back(HeaderRow("self.movement", "Movement"));
     rows.push_back(FloatRow("self.speed", "Movement Speed", s.movementSpeed, false, [this, clampValue](float v) {

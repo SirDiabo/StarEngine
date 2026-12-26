@@ -1,4 +1,5 @@
 #include "AssetPickerPopup.h"
+#include "Editor/EngineActorAssets.h"
 #include "Runtime/Audio/AudioSource.h"
 #include <algorithm>
 #include <sstream>
@@ -53,6 +54,7 @@ void AssetPickerPopup::OpenWithExtras(Vector2 anchorPos, const std::string& ext,
         for (const auto& entry : fs::recursive_directory_iterator(contentRoot)) {
             if (entry.is_directory()) continue;
             if (std::find(accepted.begin(), accepted.end(), entry.path().extension().string()) == accepted.end()) continue;
+            if (EngineActorAssets::IsHidden(entry.path().string())) continue;
 
             fs::path relative = fs::relative(entry.path(), contentRoot);
             displayNames.push_back(relative.stem().string());

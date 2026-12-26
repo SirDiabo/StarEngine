@@ -1,4 +1,6 @@
 #include "Core/KeyLayout.h"
+#include "Editor/EngineActorAssets.h"
+#include "Runtime/EngineClasses.h"
 #include "Core/RotationMath.h"
 #include "ViewportPanel.h"
 #include "Core/ProfilerRender.h"
@@ -1050,6 +1052,7 @@ void ViewportPanel::RenderToolbar() {
             savedCameraTarget = cameraTarget;
             if (flying) { flying = false; ShowCursor(); }
             SaveSlots::OnPlayBegin();
+            EngineActorAssets::Refresh(starMap);
             GameSession::BeginSession(starMap);
             }
         btnRight -= 26;
@@ -1060,14 +1063,7 @@ void ViewportPanel::RenderToolbar() {
             DrawRectangleRec(stopBtn, theme.dangerBg);
             DrawText("S", (int)stopBtn.x + 7, (int)stopBtn.y + 4, 13, WHITE);
 
-        std::string requestedLevelPath;
-        if (World::Get().ConsumePendingLevelLoad(requestedLevelPath)) {
-            StarMap newMap;
-            if (newMap.LoadFromFile(requestedLevelPath)) {
-                playMap = std::move(newMap);
-                GameSession::ChangeLevel(playMap);
-            }
-        }
+        GameSession::UpdateLevelChange(playMap);
 
         const bool stopClicked = !WidgetInput::IsMouseBlocked() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), stopBtn);
         const bool escapePressed = IsKeyPressed(KEY_ESCAPE) && playing;
@@ -1099,7 +1095,71 @@ void ViewportPanel::RenderToolbar() {
                  (int)(saveBtn.y + (saveBtn.height - 11) / 2.0f), 11, theme.textPrimary);
         if (saveHov && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) SaveMap();
         btnRight -= 54;
+
+        if (!playing) {
+            Rectangle mapBtn = {btnRight - 74, btnY, 74, 22};
+            bool mapHov = !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(GetMousePosition(), mapBtn);
+            DrawRectangleRec(mapBtn, mapHov ? theme.buttonHover : theme.buttonBg);
+            DrawRectangleLinesEx(mapBtn, 1, theme.buttonBorder);
+            DrawText("Map Actor", (int)(mapBtn.x + (mapBtn.width - MeasureText("Map Actor", 11)) / 2.0f),
+                     (int)(mapBtn.y + (mapBtn.height - 11) / 2.0f), 11, theme.textPrimary);
+            if (mapHov && !mapActorMenu.IsOpen() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+                OpenMapActorMenu({ mapBtn.x, mapBtn.y + mapBtn.height });
+            }
+            btnRight -= 78;
+        }
+
+        int mapChoice = 0;
+        if (mapActorMenu.Render(mapChoice)) ApplyMapActorChoice(mapChoice);
     }
+}
+
+void ViewportPanel::OpenMapActorMenu(Vector2 anchor) {
+    std::vector<ChoiceOption> choices;
+    mapMenuInterfaces.clear();
+    mapMenuModes.clear();
+    if (starMap.mapActor.empty()) {
+        for (const std::string& name : EngineActorAssets::Interfaces()) {
+            mapMenuInterfaces.push_back(name);
+            choices.push_back({ "New Map Actor (" + name + ")" });
+        }
+    } else {
+        choices.push_back({ "Open Map Actor" });
+    }
+    mapMenuModes.push_back(std::string());
+    ActorClassCache& classes = ActorClassCache::Get();
+    for (const std::string& path : classes.AllClasses()) {
+        if (classes.GetOrLoad(path) && classes.EngineBaseOf(path) == EngineClasses::ModeActor) mapMenuModes.push_back(path);
+    }
+    for (const std::string& mode : mapMenuModes) {
+        const std::string label = mode.empty() ? std::string("Project Default") : mode;
+        choices.push_back({ std::string(starMap.modeActor == mode ? "* " : "") + "Mode: " + label });
+    }
+    mapActorMenu.Open(anchor, 240.0f, choices);
+}
+
+void ViewportPanel::ApplyMapActorChoice(int choice) {
+    const int actions = mapMenuInterfaces.empty() ? 1 : (int)mapMenuInterfaces.size();
+    if (choice < 0) return;
+    if (choice >= actions) {
+        const size_t index = (size_t)(choice - actions);
+        if (index < mapMenuModes.size() && starMap.modeActor != mapMenuModes[index]) {
+            starMap.modeActor = mapMenuModes[index];
+            mapDirty = true;
+        }
+        return;
+    }
+    if (starMap.sourcePath.empty()) SaveMap();
+    if (starMap.sourcePath.empty()) return;
+    if (!mapMenuInterfaces.empty() && !EngineActorAssets::CreateMapActor(starMap, mapMenuInterfaces[choice])) {
+        TraceLog(LOG_WARNING, "Viewport: could not create the Map Actor; save the map first");
+        return;
+    }
+    EngineActorAssets::RequestMapActor();
+}
+
+std::string ViewportPanel::OpenMapActorPath() {
+    return EngineActorAssets::OpenMapActor(starMap);
 }
 
 void ViewportPanel::Render() {

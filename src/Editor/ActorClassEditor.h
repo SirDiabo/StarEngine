@@ -1,5 +1,6 @@
 #pragma once
 #include "Runtime/ActorAsset.h"
+#include "Editor/ChoicePopup.h"
 #include "raylib.h"
 #include "Runtime/ActorSettings.h"
 #include "Runtime/ComponentDecl.h"
@@ -82,6 +83,8 @@ public:
     void SetOnTogglePreviewFullscreen(std::function<void()> cb) { onTogglePreviewFullscreen = std::move(cb); }
 
 private:
+    ChoicePopup playerClassPopup;
+    std::vector<std::string> playerClassChoices;
     std::vector<ComponentDecl>& Components();
     void MarkDirty();
     void NotifyComponentSelected();

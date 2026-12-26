@@ -1,5 +1,7 @@
 #pragma once
 #include "Object.h"
+#include "Players.h"
+#include <optional>
 #include "ActorBehavior.h"
 #include "ActorSettings.h"
 #include "SpawnVariable.h"
@@ -37,6 +39,12 @@ public:
     void EndPlay();
     bool IsKeptAcrossLevels() const { return keptAcrossLevels; }
     void KeepAcrossLevels() { keptAcrossLevels = true; }
+    const std::string& GetEngineRole() const { return engineRole; }
+    void SetEngineRole(const std::string& role) { engineRole = role; }
+    const PlayerInfo* GetPlayerInfo() const { return player ? &*player : nullptr; }
+    void SetPlayerInfo(const PlayerInfo& info) { player = info; }
+    Actor* GetOwnerPlayer() { return player ? this : nullptr; }
+    const std::string& GetPlayerClass() const { return playerClass; }
 
     void SetBehavior(ActorBehavior* behavior);
     ActorBehavior* GetBehavior() const { return behavior; }
@@ -147,6 +155,9 @@ private:
     ActorBehavior* behavior = nullptr;
     std::string actorClass;
     bool keptAcrossLevels = false;
+    std::string engineRole;
+    std::string playerClass;
+    std::optional<PlayerInfo> player;
     std::string persistentId;
     Actor* attachParent = nullptr;
     Component* attachSocket = nullptr;

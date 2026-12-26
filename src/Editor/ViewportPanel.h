@@ -1,5 +1,6 @@
 #pragma once
 #include "UITheme.h"
+#include "Editor/ChoicePopup.h"
 #include "Core/Panel.h"
 #include "Runtime/StarMap.h"
 #include "Runtime/ActorAsset.h"
@@ -21,6 +22,7 @@ class TextElement;
 
 class ViewportPanel : public Panel {
 public:
+    std::string OpenMapActorPath();
     void Initialize() override;
     void Render() override;
     ~ViewportPanel() override;
@@ -58,6 +60,11 @@ public:
     std::function<void()> onToggleFullscreen;
 
 private:
+    void OpenMapActorMenu(Vector2 anchor);
+    void ApplyMapActorChoice(int choice);
+    ChoicePopup mapActorMenu;
+    std::vector<std::string> mapMenuInterfaces;
+    std::vector<std::string> mapMenuModes;
     void EnsureRenderTarget(int width, int height);
     void EnsurePieRenderTarget(int width, int height);
     void UpdateCamera(Rectangle client);

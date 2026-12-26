@@ -147,7 +147,6 @@ void World::BeginPlay() {
     playing = true;
     Profiler::NotifyPlayState(true);
     ReplicationManager::Reset();
-    ResetNetIds();
     levelSerial++;
     for (size_t i = 0; i < actors.size(); i++) {
         if (!actors[i]->hasBegunPlay) actors[i]->BeginPlay();
@@ -247,9 +246,9 @@ void World::EndLevel() {
     EndActors(true);
 }
 
-Actor* World::GetGameActor() const {
+Actor* World::GetEngineActor(const std::string& role) const {
     for (const auto& actor : actors) {
-        if (actor->IsKeptAcrossLevels()) return actor.get();
+        if (actor->GetEngineRole() == role) return actor.get();
     }
     return nullptr;
 }

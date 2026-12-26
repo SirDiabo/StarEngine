@@ -79,7 +79,7 @@ static std::string NodeMenuDisplayLabel(const std::string& rawType) {
 
 static std::vector<ComponentDecl> InheritedComponentsOf(const std::string& parentClass) {
     std::vector<ComponentDecl> out;
-    if (!ActorClassCache::IsClassPath(parentClass)) return out;
+    if (!ActorClassCache::IsClassPath(parentClass)) return ActorClassCache::Get().InheritedComponents(parentClass);
     for (const ActorAssetData* level : ActorClassCache::Get().ResolveChain(parentClass).levels)
         out.insert(out.end(), level->components.begin(), level->components.end());
     return out;

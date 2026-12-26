@@ -95,7 +95,10 @@ bool ActorClassCache::DefaultValue(const std::string& classPath, const std::stri
 }
 
 std::vector<ComponentDecl> ActorClassCache::InheritedComponents(const std::string& parentClass) {
-    if (!IsClassPath(parentClass)) return {};
+    if (!IsClassPath(parentClass)) {
+        const auto found = engineComponents.find(parentClass);
+        return found != engineComponents.end() ? found->second : std::vector<ComponentDecl>{};
+    }
     return Merged(parentClass).components;
 }
 
@@ -164,7 +167,11 @@ void ActorClassCache::ApplyInheritance(const ActorClassChain& chain) {
     std::vector<ComponentDecl> components;
     for (size_t level = 0; level < chain.levels.size(); level++) {
         const ActorAssetData& data = *chain.levels[level];
-        if (level > 0 && data.behaviorContent) {
+        if (level == 0) {
+            const auto engine = engineComponents.find(data.parentClass);
+            if (engine != engineComponents.end()) components = engine->second;
+        }
+        if ((level > 0 || !components.empty()) && data.behaviorContent) {
             IBehaviorContent& content = *data.behaviorContent;
             std::string key = InheritanceKey(signature, components);
             if (content.inheritedKey != key) {
@@ -298,6 +305,11 @@ const ClassSignature& ActorClassCache::GetSignature(const std::string& classPath
     }
     if (errors) *errors = found->second.errors;
     return found->second.signature;
+}
+
+void ActorClassCache::SetEngineComponents(const std::string& base, std::vector<ComponentDecl> components) {
+    engineComponents[base] = std::move(components);
+    signatures.clear();
 }
 
 std::string ActorClassCache::EngineBaseOf(const std::string& classRef) {

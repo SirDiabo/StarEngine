@@ -51,19 +51,22 @@ void RegisterEventNodes() {
     };
     NodeRegistry::Get().RegisterNode(destroyed);
 
-    for (const std::string& name : EngineClasses::GameEvents()) {
-        NodeTemplate gameEvent;
-        gameEvent.type = "Event_" + name;
-        gameEvent.category = "Events";
-        gameEvent.moduleName = "Stargraph";
-        gameEvent.isEvent = true;
-        gameEvent.engineBase = EngineClasses::GameActor;
-        const bool hasLevel = name == "LevelLoading" || name == "LevelLoaded";
-        gameEvent.createPins = [hasLevel](Node* node) {
-            node->outputs.push_back({"Out", PinType::Exec, false, true});
-            if (hasLevel) node->outputs.push_back({"Level", PinType::String, false, true});
+    for (const EngineClasses::EngineEvent& engineEvent : EngineClasses::Events()) {
+        NodeTemplate node;
+        node.type = "Event_" + engineEvent.name;
+        node.category = "Events";
+        node.moduleName = "Stargraph";
+        node.isEvent = true;
+        node.engineBase = engineEvent.base;
+        const std::string param = engineEvent.param;
+        const std::string paramKind = engineEvent.paramKind;
+        node.createPins = [param, paramKind](Node* created) {
+            created->outputs.push_back({"Out", PinType::Exec, false, true});
+            if (param.empty()) return;
+            const PinType type = paramKind.empty() ? PinType::String : PinType::Object;
+            created->outputs.push_back({param, type, false, true, 0, "", false, paramKind});
         };
-        NodeRegistry::Get().RegisterNode(gameEvent);
+        NodeRegistry::Get().RegisterNode(node);
     }
 
     NodeTemplate inputKey;

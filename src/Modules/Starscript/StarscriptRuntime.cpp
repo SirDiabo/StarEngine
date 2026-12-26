@@ -1,4 +1,5 @@
 #include "StarscriptRuntime.h"
+#include "Runtime/LevelReferences.h"
 #include "Core/Widgets/Widget.h"
 #include "Core/Widgets/WidgetElement.h"
 #include "StarscriptInput.h"
@@ -546,7 +547,9 @@ bool Instance::RunComponentEvent(Component* component, const std::string& eventN
         const bool sameComponent = (!e->componentId.empty() && !component->GetDeclId().empty())
             ? e->componentId == component->GetDeclId()
             : e->componentName == component->GetName();
-        if (!sameComponent) continue;
+        Actor* source = component->GetOwningActor();
+        const bool matches = source == owner ? sameComponent : e->componentId == LevelReferences::KeyFor(*component);
+        if (!matches) continue;
         if (NormalizeParamName(e->name) != wantedName) continue;
         stepCount = 0;
         std::vector<Value> args;

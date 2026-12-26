@@ -95,6 +95,8 @@ std::string NormalizedSourcePath(const std::string& path) {
 }
 
 bool StarMap::SaveToFile(const std::string& path) const {
+    StarMap stored;
+    if (!sourcePath.empty() && stored.LoadFromFile(sourcePath) && !stored.mapActor.empty()) mapActor = stored.mapActor;
     std::ofstream out(path);
     if (!out.is_open()) return false;
     if (!SaveToStream(out)) return false;
@@ -108,6 +110,14 @@ std::string StarMap::SerializeToString() const {
     return out.str();
 }
 
+bool StarMap::WriteMapActor(const std::string& path, const std::string& text) {
+    StarMap map;
+    if (!map.LoadFromFile(path)) return false;
+    map.mapActor = text;
+    std::ofstream out(ContentPathResolver::Resolve(path));
+    return out.is_open() && map.SaveToStream(out);
+}
+
 bool StarMap::LoadFromString(const std::string& text) {
     std::istringstream in(text);
     return LoadFromStream(in);
@@ -117,7 +127,15 @@ bool StarMap::SaveToStream(std::ostream& out) const {
     out << "[StarMap]\n";
     out << "Version=" << formatVersion << "\n";
     out << "Name=" << mapName << "\n";
+    if (!modeActor.empty()) out << "ModeActor=" << modeActor << "\n";
     out << "\n";
+    if (!mapActor.empty()) {
+        out << "[MapActor]\n";
+        std::istringstream lines(mapActor);
+        std::string line;
+        while (std::getline(lines, line)) out << "L=" << line << "\n";
+        out << "\n";
+    }
 
     out << "[Instances]\n";
     out << "Count=" << instances.size() << "\n";
@@ -279,12 +297,19 @@ bool StarMap::LoadFromFile(const std::string& path) {
 
 bool StarMap::LoadFromStream(std::istream& in) {
     instances.clear();
+    mapActor.clear();
+    modeActor.clear();
     auto sections = ParseFile(in);
 
     for (const Section& section : sections) {
         if (section.name == "StarMap") {
             if (const std::string* v = Find(section, "Name")) mapName = *v;
             if (const std::string* v = Find(section, "Version")) formatVersion = SafeParse::ToInt(*v);
+            if (const std::string* v = Find(section, "ModeActor")) modeActor = *v;
+        } else if (section.name == "MapActor") {
+            for (const auto& entry : section.entries) {
+                if (entry.first == "L") mapActor += entry.second + "\n";
+            }
         } else if (section.name != "Instances" && section.name.rfind("Instance", 0) == 0) {
             ActorInstance inst;
             if (const std::string* v = Find(section, "Name"))   inst.name  = *v;

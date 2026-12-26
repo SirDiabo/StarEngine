@@ -157,7 +157,7 @@ bool StargraphBehavior::DefinesEvent(const std::string& eventName) const {
         if (lifecycle) {
             if (node.type == lifecycle) return true;
         } else if ((node.type == "Custom_Event" && node.title == eventName)
-                   || (EngineClasses::IsGameEvent(eventName) && node.type == "Event_" + eventName)) {
+                   || (EngineClasses::IsEngineEvent(eventName) && node.type == "Event_" + eventName)) {
             return true;
         }
     }

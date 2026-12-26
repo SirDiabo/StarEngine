@@ -1,4 +1,6 @@
 #include "Core/Project.h"
+#include "Runtime/LevelReferences.h"
+#include "Runtime/EngineClasses.h"
 #include "Core/RotationMath.h"
 #include "Nodes_Actor.h"
 #include "NodeRegistry.h"
@@ -893,12 +895,59 @@ void RegisterActorNodes() {
         node->outputs.push_back({"Out", PinType::Object, false, true, 0, "", false, gameClass.empty() ? std::string("GameActor") : gameClass});
     };
     getGameActor.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
-        Actor* game = World::Get().GetGameActor();
+        Actor* game = World::Get().GetEngineActor(EngineClasses::GameActor);
         for (Pin& p : node.outputs) {
             if (p.name == "Out") p.defaultValue = game ? ObjectPinRef::Encode(game->GetObjectKind(), game->GetObjectId()) : "";
         }
     };
     NodeRegistry::Get().RegisterNode(getGameActor);
+
+    NodeTemplate getLevelActor;
+    getLevelActor.type = "Get_Level_Actor";
+    getLevelActor.category = "Actor";
+    getLevelActor.moduleName = "Stargraph";
+    getLevelActor.engineBase = "MapActor";
+    getLevelActor.createPins = [](Node* node) {
+        node->inputs.push_back({"Actor", PinType::String, true, false, 0, ""});
+        node->outputs.push_back({"Out", PinType::Object, false, true, 0, "", false, "Actor"});
+    };
+    getLevelActor.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        std::string name;
+        for (const Pin& p : node.inputs) if (p.name == "Actor") name = p.defaultValue;
+        Actor* found = LevelReferences::ResolveActor(name);
+        for (Pin& p : node.outputs) {
+            if (p.name == "Out") p.defaultValue = found ? ObjectPinRef::Encode(found->GetObjectKind(), found->GetObjectId()) : "";
+        }
+    };
+    NodeRegistry::Get().RegisterNode(getLevelActor);
+
+    NodeTemplate getPlayerInfo;
+    getPlayerInfo.type = "Get_Player_Info";
+    getPlayerInfo.category = "Actor";
+    getPlayerInfo.moduleName = "Stargraph";
+    getPlayerInfo.createPins = [](Node* node) {
+        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "PlayerActor"});
+        node->outputs.push_back({"Id", PinType::Integer, false, true});
+        node->outputs.push_back({"Name", PinType::String, false, true});
+        node->outputs.push_back({"Ping", PinType::Integer, false, true});
+        node->outputs.push_back({"Is Local", PinType::Boolean, false, true});
+        node->outputs.push_back({"Is Host", PinType::Boolean, false, true});
+    };
+    getPlayerInfo.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        std::string ref;
+        for (const Pin& p : node.inputs) if (p.name == "Player") ref = p.defaultValue;
+        Actor* player = ObjectPinRef::ResolveAs<Actor>(node, ref, "PlayerActor", ctx);
+        const PlayerInfo* info = player ? player->GetPlayerInfo() : nullptr;
+        if (!info) return;
+        for (Pin& p : node.outputs) {
+            if (p.name == "Id") p.defaultValue = std::to_string(info->id);
+            else if (p.name == "Name") p.defaultValue = info->name;
+            else if (p.name == "Ping") p.defaultValue = std::to_string(info->ping);
+            else if (p.name == "Is Local") p.defaultValue = info->isLocal ? "true" : "false";
+            else if (p.name == "Is Host") p.defaultValue = info->isHost ? "true" : "false";
+        }
+    };
+    NodeRegistry::Get().RegisterNode(getPlayerInfo);
 
     NodeTemplate forEachActorOfClass;
     forEachActorOfClass.type = "For_Each_Actor_Of_Class";

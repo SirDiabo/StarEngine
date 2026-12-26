@@ -1,4 +1,6 @@
 #include "Core/AudioEffectRegistry.h"
+#include "Runtime/LevelReferences.h"
+#include "Runtime/EngineClasses.h"
 #include "StarscriptBuiltins.h"
 #include "StarscriptLexer.h"
 #include "StarscriptModuleBuiltins.h"
@@ -297,8 +299,13 @@ Value Fn_get_actor_of_class(Runtime&, std::vector<Value>& a) {
 }
 
 Value Fn_get_game_actor(Runtime&, std::vector<Value>&) {
-    Actor* game = World::Get().GetGameActor();
+    Actor* game = World::Get().GetEngineActor(EngineClasses::GameActor);
     return game ? MakeActorValue(game) : Value::Object(Kind::Actor, 0);
+}
+
+Value Fn_get_level_actor(Runtime&, std::vector<Value>& a) {
+    Actor* found = LevelReferences::ResolveActor(a[0].s);
+    return found ? MakeActorValue(found) : Value::Object(Kind::Actor, 0);
 }
 
 Value Fn_get_actors_of_class(Runtime&, std::vector<Value>& a) {
@@ -665,6 +672,21 @@ Value P_actor_get_rotation(Runtime&, const Value& s) { return R3(RequireActor(s,
 void P_actor_set_rotation(Runtime&, const Value& s, const Value& v) { RequireActor(s, "rotation")->rotation = ToV3(v); }
 Value P_actor_get_scale(Runtime&, const Value& s) { return V3(RequireActor(s, "scale")->scale); }
 void P_actor_set_scale(Runtime&, const Value& s, const Value& v) { RequireActor(s, "scale")->scale = ToV3(v); }
+static Actor* RequirePlayer(const Value& self, const char* member) {
+    Actor* actor = RequireActor(self, member);
+    if (!actor->GetPlayerInfo()) throw ScriptError{ std::string(member) + ": this actor is not a player" };
+    return actor;
+}
+
+Value P_player_id(Runtime&, const Value& s) { return Value::Int(RequirePlayer(s, "id")->GetPlayerInfo()->id); }
+Value P_player_ping(Runtime&, const Value& s) { return Value::Int(RequirePlayer(s, "ping")->GetPlayerInfo()->ping); }
+Value P_player_is_local(Runtime&, const Value& s) { return Value::Bool(RequirePlayer(s, "is_local")->GetPlayerInfo()->isLocal); }
+Value P_player_is_host(Runtime&, const Value& s) { return Value::Bool(RequirePlayer(s, "is_host")->GetPlayerInfo()->isHost); }
+Value P_actor_get_owner(Runtime&, const Value& s) {
+    Actor* owner = RequireActor(s, "owner")->GetOwnerPlayer();
+    return owner ? MakeActorValue(owner) : Value::Object(Kind::Actor, 0);
+}
+
 Value P_actor_get_name(Runtime&, const Value& s) { return Value::String(RequireActor(s, "name")->GetName()); }
 Value P_actor_get_forward(Runtime&, const Value& s) {
     Matrix m = ComposeRotationDegrees(RequireActor(s, "forward")->rotation);
@@ -761,6 +783,7 @@ const std::vector<BuiltinDef>& Builtins() {
         { "random_range", { T(Kind::Float), T(Kind::Float) }, 2, T(Kind::Float), RetRule::Fixed, false, Fn_random_range },
         { "random_int", { T(Kind::Int), T(Kind::Int) }, 2, T(Kind::Int), RetRule::Fixed, false, Fn_random_int },
         { "game_time", {}, 0, T(Kind::Float), RetRule::Fixed, false, Fn_game_time },
+        { "get_level_actor", { T(Kind::String) }, 1, ActorT(), RetRule::Fixed, false, Fn_get_level_actor },
         { "get_game_actor", {}, 0, MakeObjectType(Kind::Actor, "GameActor"), RetRule::Fixed, false, Fn_get_game_actor },
         { "game_version", {}, 0, T(Kind::String), RetRule::Fixed, false, Fn_game_version },
         { "dot", { T(Kind::Vec3), T(Kind::Vec3) }, 2, T(Kind::Float), RetRule::Fixed, false, Fn_dot },
@@ -873,6 +896,11 @@ const std::vector<PropertyDef>& Properties() {
         { Kind::Actor, "rotation", T(Kind::Rotator), P_actor_get_rotation, P_actor_set_rotation },
         { Kind::Actor, "scale", T(Kind::Vec3), P_actor_get_scale, P_actor_set_scale },
         { Kind::Actor, "name", T(Kind::String), P_actor_get_name, nullptr },
+        { Kind::Actor, "owner", MakeObjectType(Kind::Actor, "PlayerActor"), P_actor_get_owner, nullptr },
+        { Kind::Actor, "id", T(Kind::Int), P_player_id, nullptr, "PlayerActor" },
+        { Kind::Actor, "ping", T(Kind::Int), P_player_ping, nullptr, "PlayerActor" },
+        { Kind::Actor, "is_local", T(Kind::Bool), P_player_is_local, nullptr, "PlayerActor" },
+        { Kind::Actor, "is_host", T(Kind::Bool), P_player_is_host, nullptr, "PlayerActor" },
         { Kind::Actor, "forward", T(Kind::Vec3), P_actor_get_forward, nullptr },
         { Kind::Actor, "right", T(Kind::Vec3), P_actor_get_right, nullptr },
         { Kind::Actor, "up", T(Kind::Vec3), P_actor_get_up, nullptr },

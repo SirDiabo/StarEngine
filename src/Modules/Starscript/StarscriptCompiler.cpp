@@ -1,4 +1,5 @@
 #include "Runtime/ActorClassCache.h"
+#include "Runtime/LevelReferences.h"
 #include "StarscriptCompiler.h"
 #include "Core/Project.h"
 #include "Runtime/EngineClasses.h"
@@ -117,7 +118,7 @@ private:
         if (!source) return false;
         const SigFunction* function = source->FindFunction(name);
         const SigEvent* event = function ? nullptr : source->FindEvent(name);
-        const bool lifecycle = explicitParent && (name == "BeginPlay" || name == "Tick" || name == "EndPlay" || name == "Destroyed" || EngineClasses::IsGameEvent(name));
+        const bool lifecycle = explicitParent && (name == "BeginPlay" || name == "Tick" || name == "EndPlay" || name == "Destroyed" || EngineClasses::IsEngineEvent(name));
         if (!function && !event && !lifecycle) return false;
 
         e.name = name;
@@ -182,8 +183,8 @@ private:
             out = MakeObjectType(Kind::Element, ref.name);
             return true;
         }
-        if (ref.name == EngineClasses::GameActor) {
-            out = MakeObjectType(Kind::Actor, EngineClasses::GameActor);
+        if (EngineClasses::IsName(ref.name) && ref.name != "Object" && ref.name != EngineClasses::Actor) {
+            out = MakeObjectType(Kind::Actor, ref.name);
             return true;
         }
         const std::vector<std::string> classes = ActorClassCache::Get().FindClassesByName(ref.name);
@@ -880,6 +881,14 @@ private:
                 e.resolution = Resolution::Builtin;
                 e.builtin = b;
                 const SType result = CheckBuiltin(e, *b);
+                if (name == "get_level_actor" && e.args.size() == 1 && e.args[0]->kind == ExprKind::Literal) {
+                    const LevelReferences::LevelActor* placed = LevelReferences::Find(e.args[0]->literal.s);
+                    if (placed && ActorClassCache::IsClassPath(placed->classPath)) {
+                        referencedClasses.insert(placed->classPath);
+                        if (!declarationsOnly && !inInitializer) ActorClassCache::Get().GetOrLoad(placed->classPath);
+                        return MakeObjectType(Kind::Actor, placed->classPath);
+                    }
+                }
                 if (name == "get_game_actor") {
                     const std::string& gameClass = Project::Get().GetSettings().gameActorClass;
                     if (ActorClassCache::IsClassPath(gameClass)) {

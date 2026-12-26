@@ -46,6 +46,7 @@ void WriteSettings(std::ostream& out, const ActorSettings& settings) {
     if (settings.maxTickDistance != defaults.maxTickDistance) out << "MaxTickDistance=" << settings.maxTickDistance << "\n";
     if (settings.farTickRate != defaults.farTickRate) out << "FarTickRate=" << settings.farTickRate << "\n";
     if (settings.maxDrawDistance != defaults.maxDrawDistance) out << "MaxDrawDistance=" << settings.maxDrawDistance << "\n";
+    if (settings.playerClass != defaults.playerClass) out << "PlayerClass=" << settings.playerClass << "\n";
     out << "\n";
 }
 
@@ -157,6 +158,7 @@ ActorSettings ReadSettings(const std::vector<ParsedSection>& sections) {
         settings.maxTickDistance = ReadSettingFloat(section, "MaxTickDistance", settings.maxTickDistance);
         settings.farTickRate = ReadSettingFloat(section, "FarTickRate", settings.farTickRate);
         settings.maxDrawDistance = ReadSettingFloat(section, "MaxDrawDistance", settings.maxDrawDistance);
+        if (const std::string* v = FindEntry(section, "PlayerClass")) settings.playerClass = *v;
         break;
     }
     return settings;
@@ -272,6 +274,8 @@ void ApplySettingOverrides(ActorSettings& settings, const std::map<std::string, 
         auto it = values.find(field.first);
         if (it != values.end()) settings.*field.second = it->second == "true";
     }
+    const auto playerClass = values.find("PlayerClass");
+    if (playerClass != values.end()) settings.playerClass = playerClass->second;
 }
 
 std::map<std::string, std::string> DiffSettings(const ActorSettings& parent, const ActorSettings& child) {
@@ -285,6 +289,7 @@ std::map<std::string, std::string> DiffSettings(const ActorSettings& parent, con
     for (const auto& field : kBoolSettings) {
         if (parent.*field.second != child.*field.second) out[field.first] = child.*field.second ? "true" : "false";
     }
+    if (parent.playerClass != child.playerClass) out["PlayerClass"] = child.playerClass;
     return out;
 }
 

@@ -768,7 +768,7 @@ Node* Stargraph::FindCustomEventByName(const std::string& eventName) {
     for (Node* node : GetNodesOfType("Custom_Event")) {
         if (node->title == eventName) return node;
     }
-    if (EngineClasses::IsGameEvent(eventName)) {
+    if (EngineClasses::IsEngineEvent(eventName)) {
         const std::vector<Node*>& engineEvents = GetNodesOfType("Event_" + eventName);
         if (!engineEvents.empty()) return engineEvents.front();
     }

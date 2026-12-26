@@ -54,6 +54,10 @@ public:
     std::string mapName;
     int formatVersion = 1;
     mutable std::string sourcePath;
+    mutable std::string mapActor;
+    std::string modeActor;
+
+    static bool WriteMapActor(const std::string& path, const std::string& text);
 
 private:
     std::vector<ActorInstance> instances;

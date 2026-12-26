@@ -20,7 +20,7 @@ public:
     void Tick(float deltaTime);
     void EndPlay();
     void EndLevel();
-    Actor* GetGameActor() const;
+    Actor* GetEngineActor(const std::string& role) const;
 
     bool IsPlaying() const { return playing; }
 
@@ -50,6 +50,7 @@ public:
     void RequestLoadLevel(const std::string& path);
     bool ConsumePendingLevelLoad(std::string& outPath);
     bool HasPendingLevelLoad() const { return hasPendingLevelLoad; }
+    const std::string& PeekPendingLevelLoad() const { return pendingLevelPath; }
     uint32_t GetLevelSerial() const { return levelSerial; }
 
     void RequestQuit();

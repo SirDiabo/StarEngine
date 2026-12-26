@@ -16,6 +16,8 @@ struct ProjectSettings {
     std::string editorDefaultMapPath;
     std::string gameDefaultMapPath;
     std::string gameActorClass;
+    std::string modeActorClass;
+    std::string playerActorClass;
     GameRenderer renderer = GameRenderer::Hardware;
     std::vector<std::string> disabledModules;
     std::string saveEncryptionKey;

@@ -469,6 +469,8 @@ PackageResult PackageRunner::Package(const PackageOptions& options,
         bootConfig.renderer = rendererKey;
         bootConfig.gameVersion = settings.gameVersion;
         bootConfig.gameActorClass = settings.gameActorClass;
+        bootConfig.modeActorClass = settings.modeActorClass;
+        bootConfig.playerActorClass = settings.playerActorClass;
 
         const ShadingTechnique* activeTechnique = ShadingTechniqueRegistry::Get().FindAvailable(bootConfig.shadingType);
         if (activeTechnique && activeTechnique->collectPackagedSettings) {
@@ -582,6 +584,8 @@ PackageResult PackageRunner::Package(const PackageOptions& options,
     bootConfig.renderer = rendererKey;
     bootConfig.gameVersion = settings.gameVersion;
     bootConfig.gameActorClass = settings.gameActorClass;
+    bootConfig.modeActorClass = settings.modeActorClass;
+    bootConfig.playerActorClass = settings.playerActorClass;
 
     const ShadingTechnique* activeTechnique = ShadingTechniqueRegistry::Get().FindAvailable(bootConfig.shadingType);
     if (activeTechnique && activeTechnique->collectPackagedSettings) {

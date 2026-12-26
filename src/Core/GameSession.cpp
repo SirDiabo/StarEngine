@@ -1,4 +1,10 @@
 #include "GameSession.h"
+#include <memory>
+#include <sstream>
+#include "Runtime/ActorAsset.h"
+#include "Runtime/LevelReferences.h"
+#include "Runtime/Players.h"
+#include "Runtime/Networking/NetworkBackend.h"
 #include "Core/RotationMath.h"
 #include "Runtime/World.h"
 #include "Runtime/Actor.h"
@@ -16,7 +22,7 @@
 namespace GameSession {
 
 static void FireGameEvent(const char* name, const BehaviorCallParams& params = {}) {
-    Actor* game = World::Get().GetGameActor();
+    Actor* game = World::Get().GetEngineActor(EngineClasses::GameActor);
     if (game && game->GetBehavior()) game->GetBehavior()->OnCustomEvent(game, name, params);
 }
 
@@ -25,44 +31,124 @@ static BehaviorCallParams LevelParams(const StarMap& map) {
     return { { "Level", relative.empty() ? map.sourcePath : relative } };
 }
 
-static void SpawnGameActor() {
-    const std::string& classPath = Project::Get().GetSettings().gameActorClass;
-    if (classPath.empty()) return;
+static Actor* SpawnEngineActor(const std::string& role, std::string classPath) {
     ActorClassCache& classes = ActorClassCache::Get();
-    if (!EngineClasses::IsProjectClassRef(classPath) || !classes.GetOrLoad(classPath)
-        || classes.EngineBaseOf(classPath) != EngineClasses::GameActor) {
-        TraceLog(LOG_WARNING, "GameSession: '%s' is not a Game Actor class, starting without one", classPath.c_str());
-        return;
+    if (!classPath.empty() && (!EngineClasses::IsProjectClassRef(classPath) || !classes.GetOrLoad(classPath)
+                               || classes.EngineBaseOf(classPath) != role)) {
+        TraceLog(LOG_WARNING, "GameSession: '%s' is not a %s class", classPath.c_str(), role.c_str());
+        classPath.clear();
     }
     ActorInstance instance;
     instance.className = EngineClasses::Actor;
     instance.classAssetPath = classPath;
-    instance.name = EngineClasses::GameActor;
-    WorldSpawner::SpawnActorFromInstance(instance)->KeepAcrossLevels();
+    instance.actorKind = role;
+    instance.name = role;
+    return WorldSpawner::SpawnActorFromInstance(instance, [&role](Actor& actor) { actor.SetEngineRole(role); });
+}
+
+static void SpawnGameActor() {
+    const std::string& classPath = Project::Get().GetSettings().gameActorClass;
+    if (!classPath.empty()) SpawnEngineActor(EngineClasses::GameActor, classPath)->KeepAcrossLevels();
+}
+
+static std::string mapActorClass;
+
+static void ReleaseMapActorClass() {
+    if (!mapActorClass.empty()) ActorClassCache::Get().UnregisterVirtual(mapActorClass);
+    mapActorClass.clear();
+}
+
+static void SpawnMapActor(const StarMap& map) {
+    ReleaseMapActorClass();
+    if (map.mapActor.empty()) return;
+    auto data = std::make_unique<ActorAssetData>();
+    std::istringstream in(map.mapActor);
+    if (!ActorAsset::Read(in, *data)) {
+        TraceLog(LOG_WARNING, "GameSession: the Map Actor of '%s' could not be read", map.sourcePath.c_str());
+        return;
+    }
+    data->parentClass = EngineClasses::MapActor;
+    const std::string relative = ContentPathResolver::MakeRelative(map.sourcePath);
+    const std::string classPath = (relative.empty() ? map.mapName : relative) + ".MapActor.staractor";
+    if (!ActorClassCache::Get().RegisterVirtual(classPath, std::move(data))) return;
+    mapActorClass = classPath;
+    ActorInstance instance;
+    instance.className = EngineClasses::Actor;
+    instance.classAssetPath = classPath;
+    instance.name = EngineClasses::MapActor;
+    WorldSpawner::SpawnActorFromInstance(instance, [](Actor& actor) { actor.SetEngineRole(EngineClasses::MapActor); });
 }
 
 static void OpenLevel(const StarMap& map) {
+    LevelReferences::Build(map);
+    World::Get().ResetNetIds();
     WorldSpawner::SpawnMapActors(map);
+    const NetworkBackend* network = NetworkBackendRegistry::Get().GetActive();
+    const bool authority = !network || network->IsHost();
+    if (authority) {
+        SpawnEngineActor(EngineClasses::ModeActor,
+                         map.modeActor.empty() ? Project::Get().GetSettings().modeActorClass : map.modeActor);
+    }
+    SpawnMapActor(map);
     World::Get().BeginPlay();
     FireGameEvent("LevelLoaded", LevelParams(map));
+    if (authority) Players::Join(PlayerInfo{});
+}
+
+static std::string announcedLevel;
+static std::unique_ptr<StarMap> pendingMap;
+static int framesUntilLoad = 0;
+
+static void ClearPendingLevel() {
+    announcedLevel.clear();
+    pendingMap.reset();
+    framesUntilLoad = 0;
 }
 
 void BeginSession(StarMap& map) {
+    ClearPendingLevel();
     SpawnGameActor();
     FireGameEvent("Init");
     FireGameEvent("LevelLoading", LevelParams(map));
     OpenLevel(map);
 }
 
-void ChangeLevel(StarMap& map) {
-    FireGameEvent("LevelLoading", LevelParams(map));
-    World::Get().EndLevel();
+bool UpdateLevelChange(StarMap& map) {
+    World& world = World::Get();
+    if (!world.HasPendingLevelLoad()) return false;
+    std::string path = world.PeekPendingLevelLoad();
+    if (!pendingMap || path != announcedLevel) {
+        auto next = std::make_unique<StarMap>();
+        if (!next->LoadFromFile(path)) {
+            TraceLog(LOG_ERROR, "GameSession: failed to load level '%s'", path.c_str());
+            world.ConsumePendingLevelLoad(path);
+            ClearPendingLevel();
+            return false;
+        }
+        announcedLevel = path;
+        pendingMap = std::move(next);
+        framesUntilLoad = world.GetEngineActor(EngineClasses::GameActor) ? 2 : 0;
+        FireGameEvent("LevelLoading", LevelParams(*pendingMap));
+    }
+    if (framesUntilLoad > 0) {
+        framesUntilLoad--;
+        return false;
+    }
+    world.ConsumePendingLevelLoad(path);
+    map = std::move(*pendingMap);
+    ClearPendingLevel();
+    world.EndLevel();
     OpenLevel(map);
+    return true;
 }
 
 void EndSession() {
     FireGameEvent("Quit");
+    std::string dropped;
+    World::Get().ConsumePendingLevelLoad(dropped);
+    ClearPendingLevel();
     World::Get().EndPlay();
+    ReleaseMapActorClass();
 }
 
 void UpdateActiveCamera(Camera3D& camera) {

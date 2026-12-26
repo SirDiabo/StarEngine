@@ -254,4 +254,16 @@ TEST(legacy_single_component_actors_get_stable_component_ids) {
     CHECK_EQ_STR(first.GetInstances()[0].components[0].id, second.GetInstances()[0].components[0].id);
 }
 
+TEST(map_actor_and_mode_actor_round_trip_through_text) {
+    StarMap map;
+    map.mapName = "Arena";
+    map.modeActor = "Game/Mode.staractor";
+    map.mapActor = "[Actor]\nName=Arena\n\n[Instance9]\nName=a=b\n";
+    StarMap loaded;
+    REQUIRE(loaded.LoadFromString(map.SerializeToString()));
+    CHECK(loaded.modeActor == map.modeActor);
+    CHECK(loaded.mapActor == map.mapActor);
+    CHECK(loaded.GetInstances().empty());
+}
+
 TEST_MAIN()

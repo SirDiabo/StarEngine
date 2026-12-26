@@ -1,5 +1,9 @@
 #include "ProjectSettingsTab.h"
-#include "Editor/ActorAssetSupport.h"
+#include "Editor/EngineActorAssets.h"
+#include "Core/OSTrash.h"
+#include "Runtime/ActorAsset.h"
+#include <algorithm>
+#include <cctype>
 #include "Core/ContentPathResolver.h"
 #include "Core/ProgrammingInterfaceRegistry.h"
 #include "Runtime/ActorClassCache.h"
@@ -99,7 +103,7 @@ void ProjectSettingsTab::RefreshFromProject() {
     gameMapPicker.Close();
     rendererPopup.Close();
     shadingTypePopup.Close();
-    gameActorPopup.Close();
+    slotPopup.Close();
     moduleChoicePopup.Close();
     effectPopup.Close();
     effectPopupMode = EffectPopupMode::None;
@@ -146,11 +150,14 @@ void ProjectSettingsTab::BuildPage(int category, VerticalBoxElement* content) {
     projectNameField = nullptr;
     gameVersionField = nullptr;
     gameVersionErrorText = nullptr;
-    iconPathField = nullptr;
     iconResetButton = nullptr;
     iconErrorText = nullptr;
     mapField = nullptr;
-    gameActorField = nullptr;
+    for (EngineSlot& slot : slots) slot.field = nullptr;
+    gameActorName = nullptr;
+    gameActorNameRow = nullptr;
+    gameActorButtons = nullptr;
+    gameActorError = nullptr;
     gameMapField = nullptr;
     rendererField = nullptr;
     shadingField = nullptr;
@@ -212,8 +219,10 @@ void ProjectSettingsTab::PollPopups() {
     std::string pickedGameMap;
     if (gameMapPicker.Render(pickedGameMap)) settings.gameDefaultMapPath = pickedGameMap;
 
-    int gameActorChoice = 0;
-    if (gameActorPopup.Render(gameActorChoice)) ApplyGameActorChoice(gameActorChoice);
+    int slotChoice = 0;
+    if (slotPopup.Render(slotChoice)) ApplySlotChoice(slotChoice);
+    bool confirmed = false;
+    if (deleteGameActorPopup.Render(confirmed) && confirmed) DeleteGameActor();
 
     int rendererChoice = 0;
     if (rendererPopup.Render(rendererChoice)) {
@@ -258,7 +267,6 @@ void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
 
     projectNameField = SettingsUI::MakeReadOnlyField();
     SettingsUI::AddFormRow(page, "Project Name", projectNameField);
-    SettingsUI::Spacer(page, 8.0f);
 
     gameVersionField = SettingsUI::MakeTextField(GameVersion::kDefault);
     gameVersionField->onTextCommitted = [this](const std::string& text) {
@@ -274,12 +282,33 @@ void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
     };
     SettingsUI::AddFormRow(page, "Game Version", gameVersionField);
 
-    gameActorField = SettingsUI::MakeDropdown([this]() { OpenGameActorChoices(); });
-    SettingsUI::AddFormRow(page, "Game Actor", gameActorField);
-    SettingsUI::Description(page, "One per game. It stays alive across level changes.", false, SettingsUI::kFormIndent);
-    SettingsUI::Description(page, "Players on different game versions cannot join each other's sessions.", false, SettingsUI::kFormIndent);
     gameVersionErrorText = SettingsUI::Description(page, "", false, SettingsUI::kFormIndent);
     gameVersionErrorText->color = theme.danger;
+
+    for (int i = 0; i < 3; i++) {
+        slots[i].field = SettingsUI::MakeDropdown([this, i]() { OpenSlotChoices(i); });
+        SettingsUI::AddFormRow(page, slots[i].label, slots[i].field);
+        if (i != 0) continue;
+
+        gameActorName = SettingsUI::MakeTextField("Name");
+        gameActorName->onTextCommitted = [this](const std::string& text) { RenameGameActor(text); };
+        gameActorNameRow = SettingsUI::AddFormRow(page, "", gameActorName);
+
+        SplitRowElement* actions = new SplitRowElement();
+        actions->widths = { 90.0f, 70.0f };
+        actions->size = { 0.0f, 22.0f };
+        actions->AddChild(SettingsUI::MakeButton("Open", []() {
+            const std::string& path = Project::Get().GetSettings().gameActorClass;
+            EngineActorAssets::RequestOpen(ContentPathResolver::Resolve(path));
+        }));
+        actions->AddChild(SettingsUI::MakeButton("Delete", [this]() {
+            deleteGameActorPopup.Open("Move this Game Actor to the trash?", "Delete");
+        }));
+        gameActorButtons = SettingsUI::AddFormRow(page, "", actions, 170.0f);
+        gameActorError = SettingsUI::Description(page, "", false, SettingsUI::kFormIndent);
+        gameActorError->color = theme.danger;
+        SettingsUI::Description(page, "Persistent actor for game events", false, SettingsUI::kFormIndent);
+    }
     SettingsUI::Spacer(page, 8.0f);
 
     iconPreviewElement = new IconPreviewElement();
@@ -287,9 +316,6 @@ void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
     iconPreviewElement->backgroundColor = theme.fieldBg;
     iconPreviewElement->borderColor = theme.fieldBorder;
     SettingsUI::AddFormRow(page, "Game Icon", iconPreviewElement, 56.0f, 56.0f);
-
-    iconPathField = SettingsUI::MakeReadOnlyField();
-    SettingsUI::AddFormRow(page, "", iconPathField);
 
     SplitRowElement* buttons = new SplitRowElement();
     buttons->widths = { 90.0f, 70.0f };
@@ -327,16 +353,28 @@ void ProjectSettingsTab::BuildGeneralPage(SettingsUI::Page& page) {
 
     iconErrorText = SettingsUI::Description(page, "", false, SettingsUI::kFormIndent);
     iconErrorText->color = theme.danger;
-    SettingsUI::Description(page, "Used for the window and, on Windows, the executable itself. Square images of 256x256 or larger work best.", false, SettingsUI::kFormIndent);
+    SettingsUI::Description(page, "Best size: 256x256", false, SettingsUI::kFormIndent);
 }
 
 void ProjectSettingsTab::UpdateGeneralPage() {
     ProjectSettings& settings = Project::Get().GetSettings();
     if (projectNameField) projectNameField->text = settings.name;
-    if (gameActorField) {
-        gameActorField->text = settings.gameActorClass.empty() ? std::string("None")
-            : std::filesystem::path(settings.gameActorClass).stem().string();
+    for (EngineSlot& slot : slots) {
+        if (!slot.field) continue;
+        const std::string& value = settings.*slot.value;
+        slot.field->text = value.empty() ? std::string("None") : std::filesystem::path(value).stem().string();
     }
+    const bool hasGameActor = !settings.gameActorClass.empty();
+    if (gameActorName && !gameActorName->isEditing) {
+        gameActorName->text = std::filesystem::path(settings.gameActorClass).stem().string();
+    }
+    if (gameActorNameRow) gameActorNameRow->visible = hasGameActor;
+    if (gameActorButtons) gameActorButtons->visible = hasGameActor;
+    if (gameActorError) {
+        gameActorError->text = gameActorMessage;
+        gameActorError->visible = !gameActorMessage.empty();
+    }
+    if (gameVersionErrorText) gameVersionErrorText->visible = !gameVersionError.empty();
     if (gameVersionField && !gameVersionField->isEditing) gameVersionField->text = settings.gameVersion;
     if (gameVersionErrorText) gameVersionErrorText->text = gameVersionError;
 
@@ -353,56 +391,117 @@ void ProjectSettingsTab::UpdateGeneralPage() {
     }
 
     if (iconPreviewElement) iconPreviewElement->texture = &iconPreview;
-    if (iconPathField) iconPathField->text = hasCustomIcon ? settings.iconPath : std::string("Default (StarEngine logo)");
     if (iconResetButton) iconResetButton->visible = hasCustomIcon;
-    if (iconErrorText) iconErrorText->text = iconError;
+    if (iconErrorText) {
+        iconErrorText->text = iconError;
+        iconErrorText->visible = !iconError.empty();
+    }
 }
 
-void ProjectSettingsTab::OpenGameActorChoices() {
-    if (gameActorPopup.IsOpen() || !gameActorField) return;
+void ProjectSettingsTab::OpenSlotChoices(int slot) {
+    if (slotPopup.IsOpen() || !slots[slot].field) return;
+    openSlot = slot;
     ActorClassCache& classes = ActorClassCache::Get();
     std::vector<ChoiceOption> choices{ { "None" } };
-    gameActorClasses.clear();
+    slotClasses.clear();
     for (const std::string& path : classes.AllClasses()) {
-        if (!classes.GetOrLoad(path) || classes.EngineBaseOf(path) != EngineClasses::GameActor) continue;
-        gameActorClasses.push_back(path);
+        if (!classes.GetOrLoad(path) || classes.EngineBaseOf(path) != slots[slot].base) continue;
+        slotClasses.push_back(path);
         choices.push_back({ path });
     }
-    gameActorInterfaces.clear();
-    for (const ProgrammingInterfaceInfo* info : ProgrammingInterfaceRegistry::Get().GetAvailableForActors()) {
-        if (!info->createActorEditorTab) continue;
-        gameActorInterfaces.push_back(info->name);
-        choices.push_back({ "New... (" + info->name + ")" });
-    }
-    Rectangle r = gameActorField->lastResolvedRect;
-    gameActorPopup.Open({ r.x, r.y + r.height }, r.width, choices);
+    slotInterfaces = EngineActorAssets::Interfaces();
+    for (const std::string& name : slotInterfaces) choices.push_back({ "New... (" + name + ")" });
+    Rectangle r = slots[slot].field->lastResolvedRect;
+    slotPopup.Open({ r.x, r.y + r.height }, r.width, choices);
 }
 
-void ProjectSettingsTab::ApplyGameActorChoice(int choice) {
+void ProjectSettingsTab::ApplySlotChoice(int choice) {
     ProjectSettings& settings = Project::Get().GetSettings();
+    std::string& value = settings.*slots[openSlot].value;
+    gameActorMessage.clear();
     if (choice == 0) {
-        settings.gameActorClass.clear();
+        value.clear();
+        Project::Get().Save();
         return;
     }
     size_t index = (size_t)(choice - 1);
-    if (index < gameActorClasses.size()) {
-        settings.gameActorClass = gameActorClasses[index];
+    if (index < slotClasses.size()) {
+        value = slotClasses[index];
+        Project::Get().Save();
         return;
     }
-    index -= gameActorClasses.size();
-    if (choice < 0 || index >= gameActorInterfaces.size()) return;
+    index -= slotClasses.size();
+    if (choice < 0 || index >= slotInterfaces.size()) return;
 
-    std::string name = "GameActor";
+    const std::string base = slots[openSlot].base;
+    std::string name = base;
     std::error_code ec;
     for (int n = 1; std::filesystem::exists(ContentPathResolver::Resolve(name + ".staractor"), ec); n++) {
-        name = "GameActor_" + std::to_string(n);
+        name = base + "_" + std::to_string(n);
     }
     const std::string fullPath = ContentPathResolver::Resolve(name + ".staractor");
-    if (!CreateGameActorAsset(fullPath, name, gameActorInterfaces[index])) {
-        TraceLog(LOG_WARNING, "ProjectSettings: could not create the Game Actor '%s'", fullPath.c_str());
+    if (!EngineActorAssets::Create(fullPath, name, base, slotInterfaces[index])) {
+        TraceLog(LOG_WARNING, "ProjectSettings: could not create '%s'", fullPath.c_str());
         return;
     }
-    settings.gameActorClass = ContentPathResolver::MakeRelative(fullPath);
+    value = ContentPathResolver::MakeRelative(fullPath);
+    Project::Get().Save();
+}
+
+void ProjectSettingsTab::RenameGameActor(const std::string& name) {
+    ProjectSettings& settings = Project::Get().GetSettings();
+    const std::filesystem::path current(settings.gameActorClass);
+    if (settings.gameActorClass.empty() || name == current.stem().string()) return;
+    const bool valid = !name.empty() && name.size() <= 64 && std::all_of(name.begin(), name.end(), [](unsigned char c) {
+        return isalnum(c) || c == '_' || c == '-' || c == ' ';
+    }) && name.front() != ' ' && name.back() != ' ';
+    if (!valid) {
+        gameActorMessage = "Use letters, numbers, spaces, - or _.";
+        return;
+    }
+    const std::string relative = (current.parent_path() / (name + ".staractor")).generic_string();
+    const std::string from = ContentPathResolver::Resolve(settings.gameActorClass);
+    const std::string to = ContentPathResolver::Resolve(relative);
+    std::error_code ec;
+    if (std::filesystem::exists(to, ec)) {
+        gameActorMessage = "An asset with that name already exists.";
+        return;
+    }
+    if (EngineActorAssets::IsUnsaved(from)) {
+        gameActorMessage = "Save the Game Actor before renaming it.";
+        return;
+    }
+    std::filesystem::rename(from, to, ec);
+    if (ec) {
+        gameActorMessage = "The Game Actor could not be renamed.";
+        return;
+    }
+    ActorAssetData data;
+    if (ActorAsset::Load(to, data)) {
+        data.assetName = name;
+        ActorAsset::Save(to, data);
+    }
+    ActorClassCache::Get().Invalidate(from);
+    EngineActorAssets::RequestClose(from);
+    settings.gameActorClass = relative;
+    gameActorMessage.clear();
+    Project::Get().Save();
+}
+
+void ProjectSettingsTab::DeleteGameActor() {
+    ProjectSettings& settings = Project::Get().GetSettings();
+    if (settings.gameActorClass.empty()) return;
+    const std::string path = ContentPathResolver::Resolve(settings.gameActorClass);
+    std::string error;
+    if (!OSTrash::MoveToTrash(path, error)) {
+        gameActorMessage = "Delete failed: " + error;
+        return;
+    }
+    ActorClassCache::Get().Invalidate(path);
+    EngineActorAssets::RequestClose(path);
+    settings.gameActorClass.clear();
+    gameActorMessage.clear();
+    Project::Get().Save();
 }
 
 void ProjectSettingsTab::BuildMapsPage(SettingsUI::Page& page) {

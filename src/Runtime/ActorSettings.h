@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 
 namespace ActorDefaults {
 
@@ -30,6 +31,7 @@ struct ActorSettings {
     float maxTickDistance = ActorDefaults::MaxTickDistance;
     float farTickRate = ActorDefaults::FarTickRate;
     float maxDrawDistance = ActorDefaults::MaxDrawDistance;
+    std::string playerClass;
 
     bool operator==(const ActorSettings& o) const {
         return movementSpeed == o.movementSpeed && acceleration == o.acceleration
@@ -37,7 +39,8 @@ struct ActorSettings {
             && showMouseCursor == o.showMouseCursor && useControlYaw == o.useControlYaw
             && useControlPitch == o.useControlPitch && useControlRoll == o.useControlRoll
             && tickRate == o.tickRate && maxTickDistance == o.maxTickDistance
-            && farTickRate == o.farTickRate && maxDrawDistance == o.maxDrawDistance;
+            && farTickRate == o.farTickRate && maxDrawDistance == o.maxDrawDistance
+            && playerClass == o.playerClass;
     }
     bool operator!=(const ActorSettings& o) const { return !(*this == o); }
 };
