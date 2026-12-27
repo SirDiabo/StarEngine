@@ -1,4 +1,6 @@
 #include "Modules/Starscript/StarscriptInterface.h"
+#include "Editor/LevelItems.h"
+#include "Core/Widgets/DragDropController.h"
 #include "Runtime/ActorClassCache.h"
 #include "StarscriptPanels.h"
 #include "StarscriptEditorSession.h"
@@ -37,6 +39,21 @@ void StarscriptScriptPanel::Render() {
 
     Rectangle codeArea = { bounds.x, bounds.y, bounds.width, bounds.height - kStatusHeight };
     session->GetCode().Render(codeArea);
+
+    if (DragDrop::Matches(LevelItems::DragKind) && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)
+        && CheckCollisionPointRec(GetMousePosition(), codeArea)) {
+        LevelItems::Item item;
+        if (LevelItems::Parse(DragDrop::Payload(), item)) {
+            CodeEditor& editor = session->GetCode();
+            if (!item.isEvent) {
+                editor.InsertTextAtPoint(GetMousePosition(), LevelItems::ScriptReference(item));
+            } else if (editor.GetText().find(LevelItems::EventHeader(item)) == std::string::npos) {
+                editor.AppendText("\n\n" + LevelItems::ScriptEvent(item));
+                editor.GotoLine(editor.LineCount() - 1);
+            }
+        }
+        DragDrop::Consume();
+    }
 
     if (session->IsElementDragActive()) {
         Vector2 mp = GetMousePosition();

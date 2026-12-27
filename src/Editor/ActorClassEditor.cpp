@@ -1,4 +1,5 @@
 #include "Editor/ActorDetailsBuilder.h"
+#include "Editor/LevelItems.h"
 #include "Editor/EngineActorAssets.h"
 #include "Core/ContentPathResolver.h"
 #include "Core/Project.h"
@@ -23,6 +24,7 @@
 #include "Core/Widgets/VerticalBoxElement.h"
 #include "Core/Widgets/TextElement.h"
 #include <algorithm>
+#include <filesystem>
 #include <cmath>
 #include <cstring>
 
@@ -247,7 +249,8 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
     if (selfSelected) DrawRectangleRec(selfRow, theme.surfaceSelected);
     else if (selfHov) DrawRectangleRec(selfRow, theme.surfaceHover);
     DrawText("Self", (int)selfRow.x + 6, (int)(selfRow.y + (selfRow.height - 12) / 2.0f), 12, theme.textPrimary);
-    const char* selfHint = "Actor";
+    const std::string base = EngineBase();
+    const char* selfHint = base.c_str();
     DrawText(selfHint, (int)(selfRow.x + selfRow.width - MeasureText(selfHint, 10) - 6), (int)(selfRow.y + (selfRow.height - 10) / 2.0f), 10, theme.textSecondary);
     if (selfHov && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) SelectSelf();
 
@@ -255,6 +258,12 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
     DrawLine((int)area.x + 4, (int)y, (int)(area.x + area.width - 4), (int)y, theme.panelBorder);
     y += 6;
 
+    if (base == EngineClasses::MapActor) {
+        y = RenderLevelOutliner(area, y, std::max(60.0f, (area.y + area.height - y) * 0.6f - 24.0f));
+    }
+
+    const bool hasComponents = base != EngineClasses::ModeActor;
+    if (hasComponents) {
     DrawText("Components", (int)area.x + 8, (int)y, 12, theme.textSecondary);
 
     Rectangle addBtn = {area.x + area.width - 50, y - 2, 44, 16};
@@ -322,16 +331,9 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
     compChrome->Tick(dt, inner, 1.0f);
     WidgetInput::ProcessInput(compChrome, "Editor", dt, GetMousePosition(), 1.0f);
     compChrome->Draw(inner, 1.0f);
+    }
 
-    if (parentPicker.IsOpen()) {
-        std::vector<SearchableListPopup::Entry> classes;
-        classes.push_back({ "Classes", "Actor", "Actor" });
-        const std::string self = host.classPath ? host.classPath() : std::string();
-        for (const std::string& path : ActorClassCache::Get().AllClasses()) {
-            if (path == self || ActorClassCache::Get().IsSameOrDerived(path, self)) continue;
-            classes.push_back({ "Classes", path, path });
-        }
-        int playerChoice = 0;
+    int playerChoice = 0;
         const bool playerPicked = playerClassPopup.Render(playerChoice) && playerChoice >= 0;
     const int newPlayer = playerChoice - (int)playerClassChoices.size();
     if (playerPicked && newPlayer >= 0 && newPlayer < (int)playerClassInterfaces.size()) {
@@ -344,6 +346,16 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
             Settings().playerClass = playerClassChoices[playerChoice];
             MarkDirty();
         }
+
+    if (parentPicker.IsOpen()) {
+        std::vector<SearchableListPopup::Entry> classes;
+        classes.push_back({ "Classes", base, base });
+        const std::string self = host.classPath ? host.classPath() : std::string();
+        for (const std::string& path : ActorClassCache::Get().AllClasses()) {
+            if (path == self || ActorClassCache::Get().IsSameOrDerived(path, self)) continue;
+            if (!ActorClassCache::Get().GetOrLoad(path) || ActorClassCache::Get().EngineBaseOf(path) != base) continue;
+            classes.push_back({ "Classes", path, path });
+        }
         const std::string picked = parentPicker.Render(classes, screenBounds);
         if (!picked.empty() && host.setParentClass) {
             host.setParentClass(picked);
@@ -354,9 +366,12 @@ void ActorClassEditor::RenderOutliner(Rectangle area, Rectangle screenBounds) {
 
     if (addComponentMenu.IsOpen()) {
         std::vector<SearchableListPopup::Entry> menuEntries;
-        menuEntries.push_back({"Components", "SceneComponent", "SceneComponent"});
+        if (base == EngineClasses::Actor) menuEntries.push_back({"Components", "SceneComponent", "SceneComponent"});
         for (const ComponentTypeInfo& typeInfo : ComponentRegistry::Get().GetAll()) {
-            menuEntries.push_back({"Components", typeInfo.componentType, typeInfo.componentType});
+            const std::string& type = typeInfo.componentType;
+            if (base != EngineClasses::Actor && type.find("Widget") == std::string::npos
+                && type.find("Audio") == std::string::npos && type.find("Input") == std::string::npos) continue;
+            menuEntries.push_back({"Components", type, type});
         }
 
         std::string picked = addComponentMenu.Render(menuEntries, screenBounds);
@@ -424,7 +439,7 @@ void ActorClassEditor::BuildSelfRows(std::vector<PropertyRow>& rows) {
         const std::string parent = ParentClassPath();
         rows.push_back(CellsRow("self.parent", {
             LabelCell("Parent Class", 90.0f),
-            ButtonCell(parent.empty() ? "Actor" : parent, 0.0f, [this](Rectangle) { parentPicker.Open(GetMousePosition()); })
+            ButtonCell(ActorClassCache::IsClassPath(parent) ? parent : base, 0.0f, [this](Rectangle) { parentPicker.Open(GetMousePosition()); })
         }));
     }
 
@@ -435,9 +450,9 @@ void ActorClassEditor::BuildSelfRows(std::vector<PropertyRow>& rows) {
     if (base == EngineClasses::ModeActor) {
         rows.push_back(CellsRow("self.playerclass", {
             LabelCell("Player Class", 90.0f),
-            ButtonCell(s.playerClass.empty() ? std::string("Project Default") : s.playerClass, 0.0f, [this](Rectangle rect) {
+            ButtonCell(s.playerClass.empty() ? std::string("Default") : std::filesystem::path(s.playerClass).stem().string(), 0.0f, [this](Rectangle rect) {
                 ActorClassCache& classes = ActorClassCache::Get();
-                std::vector<ChoiceOption> choices{ { "Project Default" } };
+                std::vector<ChoiceOption> choices{ { "Default" } };
                 playerClassChoices = { std::string() };
                 for (const std::string& path : classes.AllClasses()) {
                     if (!classes.GetOrLoad(path) || classes.EngineBaseOf(path) != EngineClasses::PlayerActor) continue;
@@ -446,7 +461,7 @@ void ActorClassEditor::BuildSelfRows(std::vector<PropertyRow>& rows) {
                 }
                 playerClassInterfaces = EngineActorAssets::Interfaces();
                 for (const std::string& name : playerClassInterfaces) choices.push_back({ "New... (" + name + ")" });
-                playerClassPopup.Open({ rect.x, rect.y + rect.height }, rect.width, choices);
+                playerClassPopup.Open({ rect.x + rect.width - 220.0f, rect.y + rect.height }, 220.0f, choices);
             })
         }));
     }
@@ -1001,7 +1016,51 @@ std::string ActorClassEditor::ParentClassPath() {
     return ActorClassCache::IsClassPath(parent) ? parent : std::string();
 }
 
+std::string ActorClassEditor::EngineBase() const {
+    return host.parentClass ? ActorClassCache::Get().EngineBaseOf(host.parentClass()) : std::string(EngineClasses::Actor);
+}
+
+float ActorClassEditor::RenderLevelOutliner(Rectangle area, float y, float height) {
+    const UIPalette& theme = UITheme::Get();
+    DrawText("Level", (int)area.x + 8, (int)y, 12, theme.textSecondary);
+    y += 18;
+    DrawLine((int)area.x + 4, (int)y, (int)(area.x + area.width - 4), (int)y, theme.panelBorder);
+    y += 6;
+
+    if (!levelChrome) {
+        levelChrome = new Widget();
+        levelRoot = new VerticalBoxElement();
+        levelChrome->SetRoot(levelRoot);
+        levelList = new TreeListElement();
+        levelList->dragKind = LevelItems::DragKind;
+        levelList->allowReorder = false;
+        levelList->allowReparent = false;
+        levelList->allowExternalDrag = true;
+        levelList->rowHeight = 18.0f;
+        levelList->scrollEnabled = true;
+        levelRoot->AddChild(levelList);
+    }
+    levelList->SetEntries(LevelItems::Entries());
+    levelList->backgroundColor = { 0, 0, 0, 0 };
+    levelList->rowColor = theme.textPrimary;
+    levelList->rowAltColor = { 0, 0, 0, 20 };
+    levelList->rowHoveredColor = theme.surfaceHover;
+    levelList->rowCurrentColor = theme.surfaceSelected;
+    levelList->rowCurrentTextColor = theme.textPrimary;
+    levelList->size = { 0.0f, height };
+    levelRoot->backgroundColor = { 0, 0, 0, 0 };
+    const Rectangle inner = { area.x + 4, y, area.width - 8, height };
+    levelRoot->size = { inner.width, inner.height };
+
+    const float dt = GetFrameTime();
+    levelChrome->Tick(dt, inner, 1.0f);
+    WidgetInput::ProcessInput(levelChrome, "Editor", dt, GetMousePosition(), 1.0f);
+    levelChrome->Draw(inner, 1.0f);
+    return y + height + 6;
+}
+
 std::vector<ComponentDecl> ActorClassEditor::Inherited() {
+    if (EngineBase() == EngineClasses::MapActor) return {};
     std::vector<ComponentDecl> parents = host.inheritedComponents ? host.inheritedComponents() : std::vector<ComponentDecl>();
     if (host.overrides && !parents.empty()) parents = ActorOverrides::ResolveAll(parents, host.overrides().values);
     return parents;

@@ -91,6 +91,11 @@ private:
     void NotifyComponentSelected();
 
     void BuildOutlinerChrome();
+    float RenderLevelOutliner(Rectangle area, float y, float height);
+    std::string EngineBase() const;
+    Widget* levelChrome = nullptr;
+    VerticalBoxElement* levelRoot = nullptr;
+    TreeListElement* levelList = nullptr;
     void BuildComponentRows(std::vector<PropertyRow>& rows, int index);
     void BuildSelfRows(std::vector<PropertyRow>& rows);
     ActorSettings& Settings();

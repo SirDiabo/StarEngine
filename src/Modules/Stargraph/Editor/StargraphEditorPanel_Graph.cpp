@@ -1,4 +1,5 @@
 #include "Runtime/ActorClassCache.h"
+#include "Editor/LevelItems.h"
 #include "Core/KeyLayout.h"
 #include "StargraphEditorPanel.h"
 #include "Modules/Stargraph/NodeRegistry.h"
@@ -2069,6 +2070,40 @@ if (CheckCollisionPointCircle(mousePos, pinPos, scaledRadius + 4) && CheckCollis
                 DragDrop::Consume();
             }
         }
+    }
+
+    if (DragDrop::Matches(LevelItems::DragKind) && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)
+        && CheckCollisionPointRec(GetMousePosition(), graphArea)) {
+        LevelItems::Item item;
+        if (LevelItems::Parse(DragDrop::Payload(), item)) {
+            std::string type = item.isEvent ? std::string() : std::string("Get_Level_Actor");
+            if (item.isEvent) {
+                for (const auto& [key, candidate] : NodeRegistry::Get().GetAllTemplates()) {
+                    if (candidate.boundComponentType == item.componentType && candidate.boundComponentEvent == item.eventName)
+                        type = candidate.type;
+                }
+            }
+            auto& target = item.isEvent ? graph : ActiveGraph();
+            Node* node = type.empty() ? nullptr : target.CreateNode(type);
+            if (node) {
+                for (Pin& p : node->inputs) {
+                    if (p.name == "Component") p.defaultValue = item.componentName;
+                    if (p.name == "Actor") p.defaultValue = item.actorName;
+                }
+                if (!item.isEvent) {
+                    node->title = "Get: " + item.actorName;
+                    node->componentClass = item.actorClass;
+                    for (Pin& p : node->outputs) {
+                        if (p.name == "Out" && !item.actorClass.empty()) p.objectKind = item.actorClass;
+                    }
+                }
+                const Vector2 snapped = GraphCanvas::SnapToGrid(GraphCanvas::ScreenToWorld(canvasState, graphArea, GetMousePosition()));
+                node->posX = snapped.x;
+                node->posY = snapped.y;
+                isDirty = true;
+            }
+        }
+        DragDrop::Consume();
     }
 
     if (DragDrop::Matches("StargraphComponent")) {

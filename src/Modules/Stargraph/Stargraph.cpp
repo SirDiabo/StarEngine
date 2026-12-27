@@ -1243,6 +1243,9 @@ bool Stargraph::LoadGraphContent(const std::vector<SectionFileIO::ParsedSection>
             if (const std::string* v = FindEntry(section, "Replication")) node->eventReplication = ReplicationModeFromString(*v);
             if (const std::string* v = FindEntry(section, "Reliable")) node->eventReliable = (*v == "true");
             if (const std::string* v = FindEntry(section, "ComponentClass")) node->componentClass = *v;
+            if (node->type == "Get_Level_Actor" && !node->componentClass.empty()) {
+                for (Pin& p : node->outputs) if (p.name == "Out") p.objectKind = node->componentClass;
+            }
 
             auto ensurePins = [&](const std::string* namesEntry, std::vector<Pin>& pins, bool isOutput) {
                 if (!namesEntry || namesEntry->empty()) return;
