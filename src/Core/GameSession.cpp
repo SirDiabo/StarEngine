@@ -18,8 +18,23 @@
 #include "Core/Project.h"
 #include "Runtime/ActorClassCache.h"
 #include "Runtime/EngineClasses.h"
+#include "Runtime/SpectatorActor.h"
 
 namespace GameSession {
+
+static int unviewedFrames = 0;
+
+static Actor* SpawnFallbackSpectator(const Camera3D& camera) {
+    World& world = World::Get();
+    Actor* player = world.GetPlayer(0);
+    if (!world.IsPlaying() || world.HasPendingLevelLoad() || !player || Players::Possessed(player)) {
+        unviewedFrames = 0;
+        return nullptr;
+    }
+    if (++unviewedFrames < 2) return nullptr;
+    unviewedFrames = 0;
+    return SpectatorActor::Spawn(camera.position, LookAtRotationDegrees(camera.position, camera.target));
+}
 
 static void FireGameEvent(const char* name, const BehaviorCallParams& params = {}) {
     Actor* game = World::Get().GetEngineActor(EngineClasses::GameActor);
@@ -160,15 +175,8 @@ void UpdateActiveCamera(Camera3D& camera) {
     if (actors.empty()) return;
 
     Actor* camActor = World::Get().GetViewTarget();
-    if (!camActor) {
-        for (const auto& actor : actors) {
-            if (actor->GetCameraComponent()) {
-                camActor = actor.get();
-                World::Get().SetViewTarget(camActor);
-                break;
-            }
-        }
-    }
+    if (!camActor) camActor = SpawnFallbackSpectator(camera);
+    else unviewedFrames = 0;
     if (!camActor) return;
 
     CameraComponent* cc = camActor->GetCameraComponent();

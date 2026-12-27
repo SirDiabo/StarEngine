@@ -193,11 +193,31 @@ static void RunFromOutputs(Stargraph& graph, Node& node, ExecutionContext& ctx, 
     }
 }
 
+static void ReleaseLostSources(Node& node, Stargraph& graph, ExecutionContext& ctx, const std::vector<Players::InputSource>& sources) {
+    std::vector<int> lost;
+    for (const auto& [id, held] : node.heldPrevState) {
+        if (held && std::none_of(sources.begin(), sources.end(), [id = id](const Players::InputSource& s) { return s.id == id; })) lost.push_back(id);
+    }
+    for (int id : lost) {
+        node.heldPrevState[id] = false;
+        for (Pin& p : node.outputs) {
+            if (p.name == "Is Held") p.defaultValue = "false";
+            else if (p.name == "Axis" || p.name == "Input Time") p.defaultValue = "0";
+            else if (p.name == "Axis 2D") p.defaultValue = "0,0,0";
+        }
+        SetPlayerPin(node, { Players::Find(id), id, {} });
+        RunFromOutputs(graph, node, ctx, "Completed");
+    }
+}
+
 static void ProcessHeldEventNode(Node& node, Stargraph& graph, ExecutionContext& ctx) {
     const NodeTemplate* tmpl = NodeRegistry::Get().GetTemplate(node.type);
     if (!tmpl || !tmpl->execute) return;
 
-    for (const Players::InputSource& source : Players::InputSources(ctx.actor)) {
+    const std::vector<Players::InputSource> sources = Players::InputSources(ctx.actor);
+    ReleaseLostSources(node, graph, ctx, sources);
+
+    for (const Players::InputSource& source : sources) {
         ctx.inputDevices = source.devices.empty() ? nullptr : &source.devices;
 
         GraphExecutor::PropagateDataPins(graph, &node, ctx);

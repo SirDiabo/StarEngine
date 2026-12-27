@@ -1,4 +1,5 @@
 #include "SpectatorActor.h"
+#include "Players.h"
 #include "Actor.h"
 #include "ActorBehavior.h"
 #include "QuickActors.h"
@@ -10,6 +11,8 @@
 
 namespace {
 
+Actor* current = nullptr;
+
 constexpr float kLookDegreesPerPixel = 0.12f;
 constexpr float kMoveSpeed = 600.0f;
 constexpr float kFastMultiplier = 4.0f;
@@ -20,17 +23,23 @@ public:
     void OnBeginPlay(Actor* owner) override {
         yaw = WrapAngleDegrees(owner->rotation.y);
         pitch = Clamp(WrapAngleDegrees(owner->rotation.x), -kMaxPitch, kMaxPitch);
-        DisableCursor();
-        cursorCaptured = true;
     }
 
     void OnTick(Actor* owner, float deltaTime) override {
-        if (World::Get().GetInputFocus() != owner) return;
+        World& world = World::Get();
+        if (world.GetViewTarget() != owner || Players::Possessed(world.GetPlayer(0))) {
+            if (world.GetViewTarget() == owner) world.SetViewTarget(nullptr);
+            if (world.GetInputFocus() == owner) world.SetInputFocus(nullptr);
+            world.DestroyActor(owner);
+            return;
+        }
+        if (world.GetInputFocus() != owner) return;
 
         const Vector2 mouse = GetMouseDelta();
         yaw = WrapAngleDegrees(yaw + mouse.x * kLookDegreesPerPixel);
         pitch = Clamp(pitch - mouse.y * kLookDegreesPerPixel, -kMaxPitch, kMaxPitch);
         owner->rotation = { pitch, yaw, 0.0f };
+        owner->controlRotation = owner->rotation;
 
         const Vector3 forward = RotationForwardVector(owner->rotation);
         const Vector3 right = RotationRightVector(owner->rotation);
@@ -47,19 +56,16 @@ public:
         owner->position = Vector3Add(owner->position, Vector3Scale(Vector3Normalize(direction), speed * deltaTime));
     }
 
-    void OnEndPlay(Actor*) override { ReleaseCursor(); }
-    void OnDestroyed(Actor*) override { ReleaseCursor(); }
+    void OnEndPlay(Actor* owner) override { Forget(owner); }
+    void OnDestroyed(Actor* owner) override { Forget(owner); }
 
 private:
-    void ReleaseCursor() {
-        if (!cursorCaptured) return;
-        cursorCaptured = false;
-        EnableCursor();
+    void Forget(const Actor* owner) {
+        if (current == owner) current = nullptr;
     }
 
     float yaw = 0.0f;
     float pitch = 0.0f;
-    bool cursorCaptured = false;
 };
 
 }
@@ -80,9 +86,15 @@ Actor* Spawn(Vector3 position, Vector3 rotation) {
     SpectatorBehavior* behavior = new SpectatorBehavior();
     actor->SetBehavior(behavior);
     behavior->OnBeginPlay(actor);
+    actor->controlRotation = actor->rotation;
+    current = actor;
     World::Get().SetViewTarget(actor);
-    World::Get().SetInputFocus(actor);
+    if (!World::Get().GetInputFocus()) World::Get().SetInputFocus(actor);
     return actor;
+}
+
+bool WantsCursor() {
+    return current && World::Get().GetViewTarget() == current && World::Get().GetInputFocus() == current;
 }
 
 }

@@ -2,6 +2,7 @@
 #include "Core/RotationMath.h"
 #include "World.h"
 #include "Players.h"
+#include "SpectatorActor.h"
 #include "ProfilerLabels.h"
 #include "Core/Profiler.h"
 #include "Actor.h"
@@ -219,7 +220,7 @@ void World::Tick(float deltaTime) {
 
     {
         PROFILE_SCOPE("Mouse Cursor");
-        bool shouldLockMouse = false;
+        bool shouldLockMouse = SpectatorActor::WantsCursor();
         for (const auto& actor : actors) {
             if (actor->GetPlayerInfo() && actor->GetPlayerInfo()->isLocal && !actor->showMouseCursor) {
                 shouldLockMouse = true;
