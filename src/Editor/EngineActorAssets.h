@@ -16,6 +16,13 @@ bool CreateMapActor(StarMap& map, const std::string& interfaceName);
 bool RemoveMapActor(StarMap& map);
 std::string CreateShared(const std::string& base, const std::string& interfaceName);
 void Sync();
+std::vector<std::string> UsersOf(const std::string& fullPath);
+void Relocated(const std::string& from, const std::string& to);
+void FollowActorRenames(StarMap& map);
+void SetHasUnsaved(bool value);
+bool HasUnsaved();
+void RequestReload(const std::string& from, const std::string& to);
+bool ConsumeReload(std::string& from, std::string& to);
 void Refresh(StarMap& map);
 
 void RequestOpen(const std::string& fullPath);

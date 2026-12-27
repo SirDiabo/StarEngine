@@ -467,8 +467,8 @@ void ProjectSettingsTab::RenameGameActor(const std::string& name) {
         gameActorMessage = "An asset with that name already exists.";
         return;
     }
-    if (EngineActorAssets::IsUnsaved(from)) {
-        gameActorMessage = "Save the Game Actor before renaming it.";
+    if (EngineActorAssets::HasUnsaved()) {
+        gameActorMessage = "Save your open tabs and map first.";
         return;
     }
     std::filesystem::rename(from, to, ec);
@@ -481,11 +481,8 @@ void ProjectSettingsTab::RenameGameActor(const std::string& name) {
         data.assetName = name;
         ActorAsset::Save(to, data);
     }
-    ActorClassCache::Get().Invalidate(from);
-    EngineActorAssets::RequestClose(from);
-    settings.gameActorClass = relative;
+    EngineActorAssets::Relocated(from, to);
     gameActorMessage.clear();
-    Project::Get().Save();
 }
 
 void ProjectSettingsTab::DeleteGameActor() {

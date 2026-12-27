@@ -1,4 +1,5 @@
 #include "ContentUndo.h"
+#include "Editor/EngineActorAssets.h"
 #include "Core/UndoManager.h"
 #include <fstream>
 #include <memory>
@@ -22,9 +23,10 @@ void RecordMove(const fs::path& from, const fs::path& to, const std::string& lab
                 std::function<void(const fs::path&)> afterMove) {
     auto move = [](const fs::path& source, const fs::path& dest) {
         std::error_code ec;
-        if (!fs::exists(source, ec) || fs::exists(dest, ec)) return false;
+        if (EngineActorAssets::HasUnsaved() || !fs::exists(source, ec) || fs::exists(dest, ec)) return false;
         fs::create_directories(dest.parent_path(), ec);
         fs::rename(source, dest, ec);
+        if (!ec) EngineActorAssets::Relocated(source.string(), dest.string());
         return !ec;
     };
     auto undoFn = [move, from, to, afterMove]() {

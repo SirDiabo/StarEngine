@@ -110,8 +110,19 @@ void Editor::Render() {
             if (open->IsDirty() && !open->GetAssetPath().empty()) unsaved.push_back(open->GetAssetPath());
         }
         EngineActorAssets::SetUnsaved(unsaved);
+        EngineActorAssets::SetHasUnsaved(!unsaved.empty() || levelTab->GetViewport()->IsMapDirty());
 
         std::string requested;
+        std::string movedFrom;
+        std::string movedTo;
+        while (EngineActorAssets::ConsumeReload(movedFrom, movedTo)) {
+            std::vector<std::string> assetPaths;
+            for (const auto& open : editorTabs) {
+                if (!open->IsPermanent() && !open->GetAssetPath().empty()) assetPaths.push_back(open->GetAssetPath());
+            }
+            for (const std::string& assetPath : assetPaths) CloseAssetTab(assetPath);
+            levelTab->GetViewport()->ReloadAfterMove(movedFrom, movedTo);
+        }
         while (EngineActorAssets::ConsumeClose(requested)) CloseAssetTab(requested);
         if (EngineActorAssets::ConsumeMapActor() && !World::Get().IsPlaying()) {
             const std::string working = levelTab->GetViewport()->OpenMapActorPath();

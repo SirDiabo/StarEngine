@@ -153,6 +153,11 @@ star_add_test(test_engine_root
 
 star_add_test(test_mesh_visibility)
 
+star_add_test(test_asset_references
+    SOURCES
+        "${STAR_SRC}/Core/AssetReferences.cpp"
+)
+
 star_add_test(test_star_map
     SOURCES
         TestModuleStub.cpp

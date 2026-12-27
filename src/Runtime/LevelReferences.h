@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ComponentDecl.h"
@@ -18,6 +19,7 @@ struct LevelActor {
 };
 
 void Build(const StarMap& map);
+std::vector<std::pair<std::string, std::string>> Renames(const StarMap& before, const StarMap& after);
 const std::vector<ComponentDecl>& Components();
 const std::vector<LevelActor>& Actors();
 const LevelActor* Find(const std::string& name);

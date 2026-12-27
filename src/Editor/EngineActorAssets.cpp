@@ -1,4 +1,5 @@
 #include "EngineActorAssets.h"
+#include "Core/AssetReferences.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -32,6 +33,8 @@ std::vector<std::string> openRequests;
 std::vector<std::string> closeRequests;
 std::vector<std::string> unsaved;
 bool mapActorRequested = false;
+bool unsavedWork = false;
+std::vector<std::pair<std::string, std::string>> reloadRequests;
 
 std::string WorkingPath(const std::string& mapPath) {
     std::string relative = ContentPathResolver::MakeRelative(ContentPathResolver::Resolve(mapPath));
@@ -163,6 +166,74 @@ void Refresh(StarMap& map) {
     Sync();
     StarMap stored;
     if (!map.sourcePath.empty() && stored.LoadFromFile(map.sourcePath)) map.mapActor = stored.mapActor;
+}
+
+std::vector<std::string> UsersOf(const std::string& fullPath) {
+    const std::string root = ContentPathResolver::Resolve(".");
+    std::vector<std::string> users = AssetReferences::FindUsers(root, fullPath);
+    const std::string relative = fs::path(fullPath).lexically_normal().lexically_relative(fs::path(root).lexically_normal()).generic_string();
+    const ProjectSettings& s = Project::Get().GetSettings();
+    for (const std::string* value : { &s.editorDefaultMapPath, &s.gameDefaultMapPath, &s.gameActorClass, &s.modeActorClass,
+                                      &s.playerActorClass, &s.iconPath }) {
+        std::string copy = *value;
+        if (!AssetReferences::ReplacePath(copy, relative, "?", fs::is_directory(fullPath))) continue;
+        users.push_back("Project Settings");
+        break;
+    }
+    return users;
+}
+
+void Relocated(const std::string& from, const std::string& to) {
+    Sync();
+    workingCopies.clear();
+    const std::string root = ContentPathResolver::Resolve(".");
+    std::error_code ec;
+    const bool folder = fs::is_directory(to, ec);
+    const fs::path base = fs::path(root).lexically_normal();
+    const std::string oldRelative = fs::path(from).lexically_normal().lexically_relative(base).generic_string();
+    const std::string newRelative = fs::path(to).lexically_normal().lexically_relative(base).generic_string();
+
+    ActorClassCache& classes = ActorClassCache::Get();
+    for (const std::string& file : AssetReferences::Relocate(root, from, to)) classes.Invalidate(file);
+    classes.Invalidate(from);
+    classes.Invalidate(to);
+
+    ProjectSettings& s = Project::Get().GetSettings();
+    bool changed = false;
+    for (std::string* value : { &s.editorDefaultMapPath, &s.gameDefaultMapPath, &s.gameActorClass, &s.modeActorClass,
+                                &s.playerActorClass, &s.iconPath }) {
+        changed |= AssetReferences::ReplacePath(*value, oldRelative, newRelative, folder);
+        changed |= AssetReferences::ReplacePath(*value, fs::path(from).generic_string(), fs::path(to).generic_string(), folder);
+    }
+    if (changed) Project::Get().Save();
+    RequestReload(from, to);
+}
+
+void FollowActorRenames(StarMap& map) {
+    if (map.sourcePath.empty()) return;
+    Sync();
+    StarMap stored;
+    if (!stored.LoadFromFile(map.sourcePath) || stored.mapActor.empty()) return;
+    const std::string working = WorkingPath(map.sourcePath);
+    if (IsUnsaved(working)) return;
+    std::string text = stored.mapActor;
+    if (!AssetReferences::ReplaceActorNames(text, LevelReferences::Renames(stored, map))) return;
+    if (!StarMap::WriteMapActor(map.sourcePath, text)) return;
+    map.mapActor = text;
+    workingCopies.erase(working);
+    RequestClose(working);
+}
+
+void SetHasUnsaved(bool value) { unsavedWork = value; }
+bool HasUnsaved() { return unsavedWork; }
+void RequestReload(const std::string& from, const std::string& to) { reloadRequests.push_back({ from, to }); }
+
+bool ConsumeReload(std::string& from, std::string& to) {
+    if (reloadRequests.empty()) return false;
+    from = reloadRequests.front().first;
+    to = reloadRequests.front().second;
+    reloadRequests.erase(reloadRequests.begin());
+    return true;
 }
 
 void RequestOpen(const std::string& fullPath) { openRequests.push_back(fullPath); }

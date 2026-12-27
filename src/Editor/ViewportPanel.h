@@ -27,6 +27,7 @@ public:
     bool IsMapSelected() const { return mapLoaded && selectedActorIndex == -2; }
     std::vector<PropertyRow> BuildMapRows();
     std::string OpenMapActorPath();
+    void ReloadAfterMove(const std::string& from, const std::string& to);
     void Initialize() override;
     void Render() override;
     ~ViewportPanel() override;

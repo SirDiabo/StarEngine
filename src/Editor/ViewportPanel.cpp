@@ -464,6 +464,7 @@ void ViewportPanel::SaveMap() {
         if (onSaveMapAsRequested) onSaveMapAsRequested();
         return;
     }
+    EngineActorAssets::FollowActorRenames(starMap);
     if (starMap.SaveToFile(mapPath)) mapDirty = false;
     else TraceLog(LOG_ERROR, "Could not save the map to %s", mapPath.c_str());
 }
@@ -1195,6 +1196,16 @@ void ViewportPanel::ApplyModeChoice(int choice) {
     if (starMap.modeActor == selected) return;
     starMap.modeActor = selected;
     mapDirty = true;
+}
+
+void ViewportPanel::ReloadAfterMove(const std::string& from, const std::string& to) {
+    if (!mapLoaded || mapPath.empty() || mapDirty) return;
+    std::string path = std::filesystem::path(ContentPathResolver::Resolve(mapPath)).generic_string();
+    const std::string oldPath = std::filesystem::path(from).generic_string();
+    if (path == oldPath || path.rfind(oldPath + "/", 0) == 0) {
+        path = std::filesystem::path(to).generic_string() + path.substr(oldPath.size());
+    }
+    LoadMap(path);
 }
 
 std::string ViewportPanel::OpenMapActorPath() {

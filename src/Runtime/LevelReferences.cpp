@@ -1,4 +1,5 @@
 #include "LevelReferences.h"
+#include <algorithm>
 
 #include <cctype>
 #include <set>
@@ -45,9 +46,7 @@ std::string Key(const std::string& persistentId, const std::string& declId, cons
 
 }
 
-void Build(const StarMap& map) {
-    components.clear();
-    actors.clear();
+static void Collect(const StarMap& map, std::vector<ComponentDecl>& components, std::vector<LevelActor>& actors) {
     std::set<std::string> actorNames;
     std::set<std::string> componentNames;
     for (const ActorInstance& instance : map.GetInstances()) {
@@ -69,7 +68,39 @@ void Build(const StarMap& map) {
             components.push_back(ref);
         }
     }
+}
+
+void Build(const StarMap& map) {
+    components.clear();
+    actors.clear();
+    Collect(map, components, actors);
     ActorClassCache::Get().SetEngineComponents(EngineClasses::MapActor, components);
+}
+
+std::vector<std::pair<std::string, std::string>> Renames(const StarMap& before, const StarMap& after) {
+    std::vector<ComponentDecl> oldComponents;
+    std::vector<ComponentDecl> newComponents;
+    std::vector<LevelActor> oldActors;
+    std::vector<LevelActor> newActors;
+    Collect(before, oldComponents, oldActors);
+    Collect(after, newComponents, newActors);
+
+    std::vector<std::pair<std::string, std::string>> renames;
+    const auto add = [&renames](const std::string& from, const std::string& to) {
+        const std::pair<std::string, std::string> rename{ from, to };
+        if (from != to && std::find(renames.begin(), renames.end(), rename) == renames.end()) renames.push_back(rename);
+    };
+    for (const LevelActor& old : oldActors) {
+        for (const LevelActor& now : newActors) {
+            if (old.persistentId == now.persistentId) add(old.name, now.name);
+        }
+    }
+    for (const ComponentDecl& old : oldComponents) {
+        for (const ComponentDecl& now : newComponents) {
+            if (old.id == now.id) add(old.name, now.name);
+        }
+    }
+    return renames;
 }
 
 const std::vector<ComponentDecl>& Components() {

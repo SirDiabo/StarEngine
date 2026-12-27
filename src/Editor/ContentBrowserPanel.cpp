@@ -258,7 +258,10 @@ void ContentBrowserPanel::ConfirmRename() {
     fs::path newPath = renamingIsFolder ? (folder / typedName) : (folder / (typedName + renamingExtension));
 
     bool success = true;
-    if (newPath != oldPath) {
+    if (newPath != oldPath && EngineActorAssets::HasUnsaved()) {
+        importStatus = "Rename failed: save your open tabs and map first";
+        success = false;
+    } else if (newPath != oldPath) {
         std::error_code ec;
         std::error_code equivEc;
         bool isSameFile = fs::exists(newPath, ec) && fs::equivalent(oldPath, newPath, equivEc) && !equivEc;
@@ -270,7 +273,10 @@ void ContentBrowserPanel::ConfirmRename() {
             if (ec) {
                 importStatus = "Rename failed: " + ec.message();
                 success = false;
-            } else if (!renamingIsFolder) {
+            } else {
+                EngineActorAssets::Relocated(oldPath.string(), newPath.string());
+            }
+            if (!ec && !renamingIsFolder) {
                 const AssetTypeInfo* info = AssetTypeRegistry::Get().FindByExtension(renamingExtension);
                 if (info && info->renameAsset) info->renameAsset(newPath.string(), typedName);
             }
@@ -371,7 +377,14 @@ void ContentBrowserPanel::RequestDelete(const std::string& fullPath, bool isFold
     pendingDeletePath = fullPath;
     pendingDeleteIsFolder = isFolder;
     std::string kind = isFolder ? "folder" : "item";
-    deleteConfirm.Open("Move " + kind + " \"" + displayName + "\" to the trash?", "Delete");
+    std::string question = "Move " + kind + " \"" + displayName + "\" to the trash?";
+    const std::vector<std::string> users = EngineActorAssets::UsersOf(fullPath);
+    if (!users.empty()) {
+        question += " Still used by " + users.front();
+        if (users.size() > 1) question += " and " + std::to_string(users.size() - 1) + " more";
+        question += ".";
+    }
+    deleteConfirm.Open(question, "Delete");
 }
 
 void ContentBrowserPanel::RevealInExplorer(const std::string& fullPath, bool isFolder) {
@@ -1280,11 +1293,16 @@ void ContentBrowserPanel::Render() {
             if (!destFolder.empty()) {
                 fs::path destPath = fs::path(destFolder) / fs::path(draggedPath).filename();
                 std::error_code ec;
-                if (fs::exists(destPath, ec)) {
+                if (EngineActorAssets::HasUnsaved()) {
+                    importStatus = "Move failed: save your open tabs and map first";
+                } else if (fs::exists(destPath, ec)) {
                     importStatus = "Move failed: " + destPath.filename().string() + " already exists there";
                 } else {
                     fs::rename(draggedPath, destPath, ec);
-                    if (!ec) ContentUndo::RecordMove(draggedPath, destPath, "Move");
+                    if (!ec) {
+                        EngineActorAssets::Relocated(draggedPath, destPath.string());
+                        ContentUndo::RecordMove(draggedPath, destPath, "Move");
+                    }
                     importStatus = !ec ? "Moved " + destPath.stem().string()
                                         : "Move failed: " + ec.message();
                     tilesDirty = true;
