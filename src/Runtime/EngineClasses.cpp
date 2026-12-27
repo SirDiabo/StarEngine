@@ -20,6 +20,7 @@ bool IsObjectKind(const std::string& kind) {
 
 bool AllowsMember(const std::string& member) {
     for (const char* allowed : { "name", "owner", "id", "ping", "is_local", "is_host", "show_mouse_cursor", "view_target",
+                                 "possess", "unpossess", "possessed",
                                  "is_valid", "get_component", "add_component" }) {
         if (member == allowed) return true;
     }

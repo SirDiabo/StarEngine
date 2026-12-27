@@ -3,6 +3,7 @@
 #include "Runtime/LevelReferences.h"
 #include "Runtime/EngineClasses.h"
 #include "StarscriptBuiltins.h"
+#include "Runtime/Players.h"
 #include "StarscriptLexer.h"
 #include "StarscriptModuleBuiltins.h"
 #include "StarscriptRuntime.h"
@@ -699,12 +700,30 @@ Value P_player_ping(Runtime&, const Value& s) { return Value::Int(RequirePlayer(
 Value P_player_is_local(Runtime&, const Value& s) { return Value::Bool(RequirePlayer(s, "is_local")->GetPlayerInfo()->isLocal); }
 Value P_player_is_host(Runtime&, const Value& s) { return Value::Bool(RequirePlayer(s, "is_host")->GetPlayerInfo()->isHost); }
 Value P_player_get_view(Runtime&, const Value& s) {
-    RequirePlayer(s, "view_target");
-    Actor* target = World::Get().GetViewTarget();
+    Actor* target = Players::GetViewTarget(RequirePlayer(s, "view_target"));
     return target ? MakeActorValue(target) : Value::Object(Kind::Actor, 0);
 }
 void P_player_set_view(Runtime&, const Value& s, const Value& v) {
-    if (RequirePlayer(s, "view_target")->GetPlayerInfo()->isLocal) World::Get().SetViewTarget(ResolveActor(v));
+    Players::SetViewTarget(RequirePlayer(s, "view_target"), ResolveActor(v));
+}
+Value P_player_possessed(Runtime&, const Value& s) {
+    Actor* target = Players::Possessed(RequirePlayer(s, "possessed"));
+    return target ? MakeActorValue(target) : Value::Object(Kind::Actor, 0);
+}
+Value M_player_possess(Runtime&, Value& s, std::vector<Value>& a) {
+    return Value::Bool(Players::Possess(RequirePlayer(s, "possess"), ResolveActor(a[0])));
+}
+Value M_player_unpossess(Runtime&, Value& s, std::vector<Value>&) {
+    Players::Unpossess(RequirePlayer(s, "unpossess"));
+    return Value::Void();
+}
+Value Fn_add_local_player(Runtime&, std::vector<Value>& a) {
+    Actor* player = Players::AddLocal(a[0].s);
+    return player ? MakeActorValue(player) : Value::Object(Kind::Actor, 0);
+}
+Value Fn_remove_local_player(Runtime&, std::vector<Value>& a) {
+    Actor* player = ResolveActor(a[0]);
+    return Value::Bool(player && Players::RemoveLocal(player));
 }
 Value P_actor_get_owner(Runtime&, const Value& s) {
     Actor* owner = RequireActor(s, "owner")->GetOwnerPlayer();
@@ -835,6 +854,8 @@ const std::vector<BuiltinDef>& Builtins() {
         { "any_input_key", {}, 0, T(Kind::String), RetRule::Fixed, false, Fn_any_input_key },
         { "set_view_target", { ActorT() }, 1, T(Kind::Void), RetRule::Fixed, false, Fn_set_view_target },
         { "get_view_target", {}, 0, ActorT(), RetRule::Fixed, false, Fn_get_view_target },
+        { "add_local_player", { T(Kind::String) }, 1, MakeObjectType(Kind::Actor, "Player"), RetRule::Fixed, false, Fn_add_local_player },
+        { "remove_local_player", { MakeObjectType(Kind::Actor, "Player") }, 1, T(Kind::Bool), RetRule::Fixed, false, Fn_remove_local_player },
         { "set_input_focus", { ActorT() }, 1, T(Kind::Void), RetRule::Fixed, false, Fn_set_input_focus },
         { "get_input_focus", {}, 0, ActorT(), RetRule::Fixed, false, Fn_get_input_focus },
         { "get_actor_of_class", { T(Kind::String) }, 1, ActorT(), RetRule::Fixed, false, Fn_get_actor_of_class },
@@ -898,6 +919,8 @@ const std::vector<MethodDef>& Methods() {
         { Kind::Component, "set_anim_rate", { T(Kind::Float) }, 1, T(Kind::Void), RetRule::Fixed, false, M_mesh_set_anim_rate, "MeshComponent" },
         { Kind::Actor, "is_valid", {}, 0, T(Kind::Bool), RetRule::Fixed, false, M_object_is_valid },
         { Kind::Actor, "destroy", {}, 0, T(Kind::Void), RetRule::Fixed, false, M_actor_destroy },
+        { Kind::Actor, "possess", { ActorT() }, 1, T(Kind::Bool), RetRule::Fixed, false, M_player_possess, "Player" },
+        { Kind::Actor, "unpossess", {}, 0, T(Kind::Void), RetRule::Fixed, false, M_player_unpossess, "Player" },
         { Kind::Component, "is_valid", {}, 0, T(Kind::Bool), RetRule::Fixed, false, M_object_is_valid },
         { Kind::String, "length", {}, 0, T(Kind::Int), RetRule::Fixed, false, M_str_length },
         { Kind::String, "upper", {}, 0, T(Kind::String), RetRule::Fixed, false, M_str_upper },
@@ -934,6 +957,7 @@ const std::vector<PropertyDef>& Properties() {
         { Kind::Actor, "up", T(Kind::Vec3), P_actor_get_up, nullptr },
         { Kind::Actor, "show_mouse_cursor", T(Kind::Bool), P_actor_get_show_cursor, P_actor_set_show_cursor, "Player" },
         { Kind::Actor, "view_target", ActorT(), P_player_get_view, P_player_set_view, "Player" },
+        { Kind::Actor, "possessed", ActorT(), P_player_possessed, nullptr, "Player" },
         { Kind::Actor, "control_rotation", T(Kind::Rotator), P_actor_get_control_rotation, P_actor_set_control_rotation },
         { Kind::Actor, "movement_speed", T(Kind::Float), P_actor_get_movement_speed, P_actor_set_movement_speed },
         { Kind::Actor, "acceleration", T(Kind::Float), P_actor_get_acceleration, P_actor_set_acceleration },

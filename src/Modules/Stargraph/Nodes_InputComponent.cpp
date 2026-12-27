@@ -54,6 +54,7 @@ void RegisterInputComponentNodes() {
         node->outputs.push_back({"Axis", PinType::Float, false, true});
         node->outputs.push_back({"Axis 2D", PinType::Vec3, false, true});
         node->outputs.push_back({"Input Time", PinType::Float, false, true});
+        node->outputs.push_back({"Player", PinType::Object, false, true, 0, "", false, "Player"});
     };
     inputMapping.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
         InputComponent* target = dynamic_cast<InputComponent*>(ResolveTargetComponent(node, ctx));
@@ -69,17 +70,18 @@ void RegisterInputComponentNodes() {
         float axisX = 0.0f;
         float axisY = 0.0f;
 
+        const std::vector<std::string> componentDevice{ target->device };
+        const std::vector<std::string>& devices = ctx.inputDevices ? *ctx.inputDevices : componentDevice;
+
         if (mapping) {
             for (const InputMappingBinding& binding : mapping->bindings) {
-                int gamepadIndex = 0;
-                if (!InputKeyBelongsToDevice(binding.key, target->device, gamepadIndex)) continue;
 
                 if (binding.requireCtrl && !IsCtrlKeyDown()) continue;
                 if (binding.requireAlt && !IsAltKeyDown()) continue;
                 if (binding.requireShift && !IsShiftKeyDown()) continue;
 
                 float raw = 0.0f;
-                if (!PollInputKey(binding.key, raw, gamepadIndex)) continue;
+                if (!PollInputKeyOnDevices(binding.key, devices, raw)) continue;
 
                 if (mapping->type == InputMappingType::Bool)       held = true;
                 else if (mapping->type == InputMappingType::Axis)  axis += raw * binding.scale;

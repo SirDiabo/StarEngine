@@ -1,9 +1,12 @@
+#include <algorithm>
+#include "Runtime/Players.h"
 #include "StarscriptRuntime.h"
 #include "Runtime/LevelReferences.h"
 #include "Core/Widgets/Widget.h"
 #include "Core/Widgets/WidgetElement.h"
 #include "StarscriptInput.h"
 #include "Runtime/Actor.h"
+#include "Runtime/World.h"
 #include "Runtime/PrintMessageLog.h"
 #include "Runtime/Components/Component.h"
 #include "Runtime/Networking/NetworkBackend.h"
@@ -388,9 +391,9 @@ void Instance::FireTimerTarget(const std::string& target) {
 }
 
 const Instance::InputSample& Instance::QueryInput(const std::string& name) {
-    InputSample& s = inputSamples[name];
+    InputSample& s = inputSamples[{ name, inputPlayerId }];
     if (s.frame == inputFrame) return s;
-    InputReading reading = SampleInput(owner, name, widget != nullptr);
+    InputReading reading = SampleInput(owner, name, widget != nullptr, inputPlayerId);
     s.prevHeld = s.frame < 0 ? false : s.held;
     s.prevAxis = s.frame < 0 ? 0.0f : s.axis;
     s.held = reading.held;
@@ -405,7 +408,7 @@ void Instance::RefreshInput() {
     inputFrame++;
     for (auto& kv : inputSamples) {
         InputSample& s = kv.second;
-        InputReading reading = SampleInput(owner, kv.first, widget != nullptr);
+        InputReading reading = SampleInput(owner, kv.first.first, widget != nullptr, kv.first.second);
         s.prevHeld = s.held;
         s.prevAxis = s.axis;
         s.held = reading.held;
@@ -416,24 +419,48 @@ void Instance::RefreshInput() {
     }
 }
 
+Actor* Instance::InputSubject() const {
+    return widget ? World::Get().GetInputFocus() : owner;
+}
+
 void Instance::DispatchInputEvents() {
     for (const auto& e : program->events) {
         if (e->kind != EventKind::Input) continue;
-        const InputSample& s = QueryInput(e->inputName);
-        bool fire = false;
-        std::vector<Value> args;
-        if (e->params.empty()) {
-            fire = s.held && !s.prevHeld;
-        } else if (e->params[0].type.kind == Kind::Bool) {
-            fire = s.held != s.prevHeld;
-            args.push_back(Value::Bool(s.held));
-        } else {
-            fire = s.axis != 0.0f || s.prevAxis != 0.0f;
-            args.push_back(Value::Float(s.axis));
+        if (!widget && !owner) continue;
+
+        std::vector<int> ids;
+        for (const Players::InputSource& source : Players::InputSources(InputSubject())) ids.push_back(source.id);
+        for (const auto& kv : inputSamples) {
+            if (kv.first.first != e->inputName || kv.first.second == AnyPlayer) continue;
+            if (std::find(ids.begin(), ids.end(), kv.first.second) == ids.end()) ids.push_back(kv.first.second);
         }
-        if (!fire) continue;
-        stepCount = 0;
-        Guarded([&]() { RunEventBody(*e, args); });
+
+        const bool takesPlayer = !e->params.empty() && e->params.back().type.kind == Kind::Actor;
+        const size_t values = e->params.size() - (takesPlayer ? 1 : 0);
+
+        for (int id : ids) {
+            inputPlayerId = id;
+            const InputSample& s = QueryInput(e->inputName);
+            bool fire = false;
+            std::vector<Value> args;
+            if (values == 0) {
+                fire = s.held && !s.prevHeld;
+            } else if (e->params[0].type.kind == Kind::Bool) {
+                fire = s.held != s.prevHeld;
+                args.push_back(Value::Bool(s.held));
+            } else {
+                fire = s.axis != 0.0f || s.prevAxis != 0.0f;
+                args.push_back(Value::Float(s.axis));
+            }
+            if (!fire) continue;
+            if (takesPlayer) {
+                Actor* player = Players::Find(id);
+                args.push_back(player ? MakeActorValue(player) : Value::Object(Kind::Actor, 0));
+            }
+            stepCount = 0;
+            Guarded([&]() { RunEventBody(*e, args); });
+        }
+        inputPlayerId = AnyPlayer;
     }
 }
 

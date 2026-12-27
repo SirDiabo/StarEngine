@@ -1,3 +1,4 @@
+#include "Runtime/Players.h"
 #include "StarscriptInput.h"
 #include "Core/InputKeyNames.h"
 #include "Core/InputMappingRegistry.h"
@@ -29,27 +30,32 @@ bool IsKnownInputName(const std::string& name) {
     return IsKeyName(name);
 }
 
-InputReading SampleInput(Actor* owner, const std::string& name, bool widgetScope) {
+InputReading SampleInput(Actor* owner, const std::string& name, bool widgetScope, int playerId) {
     InputReading reading;
     if (widgetScope) owner = World::Get().GetInputFocus();
-    else if (!owner || owner != World::Get().GetInputFocus()) return reading;
+    else if (!owner) return reading;
 
-    std::string device = "Keyboard+Mouse";
-    if (owner) {
-        if (InputComponent* ic = owner->GetInputComponent()) device = ic->device;
+    std::vector<std::string> devices;
+    for (const Players::InputSource& source : Players::InputSources(owner)) {
+        if (playerId != AnyPlayer && source.id != playerId) continue;
+        if (source.devices.empty()) {
+            const InputComponent* ic = owner ? owner->GetInputComponent() : nullptr;
+            devices.push_back(ic ? ic->device : std::string("Keyboard+Mouse"));
+        } else {
+            devices.insert(devices.end(), source.devices.begin(), source.devices.end());
+        }
     }
+    if (devices.empty()) return reading;
 
     const InputMapping* mapping = InputMappingRegistry::Get().Find(name);
     if (mapping) {
         for (const InputMappingBinding& binding : mapping->bindings) {
-            int gamepadIndex = 0;
-            if (!InputKeyBelongsToDevice(binding.key, device, gamepadIndex)) continue;
             if (binding.requireCtrl && !IsCtrlKeyDown()) continue;
             if (binding.requireAlt && !IsAltKeyDown()) continue;
             if (binding.requireShift && !IsShiftKeyDown()) continue;
 
             float raw = 0.0f;
-            if (!PollInputKey(binding.key, raw, gamepadIndex)) continue;
+            if (!PollInputKeyOnDevices(binding.key, devices, raw)) continue;
 
             if (mapping->type == InputMappingType::Bool) reading.held = true;
             else if (mapping->type == InputMappingType::Axis) reading.axis += raw * binding.scale;
@@ -66,10 +72,8 @@ InputReading SampleInput(Actor* owner, const std::string& name, bool widgetScope
     }
 
     std::string key = UpperKey(name);
-    int gamepadIndex = 0;
-    if (!InputKeyBelongsToDevice(key, device, gamepadIndex)) return reading;
     float raw = 0.0f;
-    if (PollInputKey(key, raw, gamepadIndex)) {
+    if (PollInputKeyOnDevices(key, devices, raw)) {
         reading.held = true;
         reading.axis = raw;
     }

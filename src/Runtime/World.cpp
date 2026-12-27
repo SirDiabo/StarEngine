@@ -1,6 +1,7 @@
 #include <cmath>
 #include "Core/RotationMath.h"
 #include "World.h"
+#include "Players.h"
 #include "ProfilerLabels.h"
 #include "Core/Profiler.h"
 #include "Actor.h"
@@ -44,6 +45,10 @@ void World::DestroyActor(Actor* actor) {
     if (!actor) return;
     if (actor->IsKeptAcrossLevels() && !bulkDestroying) {
         TraceLog(LOG_WARNING, "World: '%s' lives for the whole game and cannot be destroyed", actor->GetName().c_str());
+        return;
+    }
+    if (!bulkDestroying && Players::IsJoined(actor)) {
+        TraceLog(LOG_WARNING, "World: player '%s' cannot be destroyed, remove the player instead", actor->GetName().c_str());
         return;
     }
     for (Actor* pending : pendingDestroy) {
@@ -308,6 +313,7 @@ void World::FlushDestroyQueue() {
         if (actor->hasBegunPlay) actor->EndPlay();
         if (viewTarget == actor) viewTarget = nullptr;
         if (inputFocus == actor) inputFocus = nullptr;
+        Players::Forget(actor);
         actors.erase(std::remove_if(actors.begin(), actors.end(),
             [actor](const std::unique_ptr<Actor>& a) { return a.get() == actor; }),
             actors.end());

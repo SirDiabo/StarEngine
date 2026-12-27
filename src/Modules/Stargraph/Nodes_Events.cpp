@@ -85,6 +85,7 @@ void RegisterEventNodes() {
         node->outputs.push_back({"Is Held", PinType::Boolean, false, true});
         node->outputs.push_back({"Axis", PinType::Float, false, true});
         node->outputs.push_back({"Input Time", PinType::Float, false, true});
+        node->outputs.push_back({"Player", PinType::Object, false, true, 0, "", false, "Player"});
     };
     inputKey.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
         std::string keyName;
@@ -99,7 +100,7 @@ void RegisterEventNodes() {
         float axis = 0.0f;
         bool held = false;
         if ((!requireCtrl || IsCtrlKeyDown()) && (!requireAlt || IsAltKeyDown()) && (!requireShift || IsShiftKeyDown())) {
-            held = PollInputKey(keyName, axis);
+            held = ctx.inputDevices ? PollInputKeyOnDevices(keyName, *ctx.inputDevices, axis) : PollInputKey(keyName, axis);
         }
 
         float inputTime = held ? (ctx.deltaTime * 120.0f) : 0.0f;
@@ -123,6 +124,7 @@ void RegisterEventNodes() {
     anyInput.createPins = [](Node* node) {
         node->outputs.push_back({"Out", PinType::Exec, false, true});
         node->outputs.push_back({"Key", PinType::String, false, true});
+        node->outputs.push_back({"Player", PinType::Object, false, true, 0, "", false, "Player"});
     };
     NodeRegistry::Get().RegisterNode(anyInput);
 

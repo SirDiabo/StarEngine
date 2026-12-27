@@ -92,9 +92,7 @@ static void OpenLevel(const StarMap& map) {
     SpawnMapActor(map);
     World::Get().BeginPlay();
     FireGameEvent("LevelLoaded", LevelParams(map));
-    PlayerInfo local;
-    local.isHost = authority;
-    Players::Join(local);
+    Players::SpawnForLevel(authority);
 }
 
 static std::string announcedLevel;
@@ -109,6 +107,9 @@ static void ClearPendingLevel() {
 
 void BeginSession(StarMap& map) {
     ClearPendingLevel();
+    const NetworkBackend* network = NetworkBackendRegistry::Get().GetActive();
+    Players::Reset();
+    Players::ReservePrimary(!network || network->IsHost());
     SpawnGameActor();
     FireGameEvent("Init");
     FireGameEvent("LevelLoading", LevelParams(map));
@@ -150,6 +151,7 @@ void EndSession() {
     World::Get().ConsumePendingLevelLoad(dropped);
     ClearPendingLevel();
     World::Get().EndPlay();
+    Players::Reset();
     ReleaseMapActorClass();
 }
 

@@ -124,6 +124,35 @@ void CollectDownInputButtons(std::vector<std::string>& out) {
     }
 }
 
+bool PollInputKeyOnDevices(const std::string& keyName, const std::vector<std::string>& devices, float& outAxis) {
+    outAxis = 0.0f;
+    if (keyName == "ANY") {
+        std::vector<std::string> down;
+        CollectDownInputButtons(down, devices);
+        if (!down.empty()) outAxis = 1.0f;
+        return !down.empty();
+    }
+    bool held = false;
+    for (const std::string& device : devices) {
+        int gamepadIndex = 0;
+        if (!InputKeyBelongsToDevice(keyName, device, gamepadIndex)) continue;
+        float raw = 0.0f;
+        if (!PollInputKey(keyName, raw, gamepadIndex)) continue;
+        held = true;
+        if (std::fabs(raw) > std::fabs(outAxis)) outAxis = raw;
+    }
+    return held;
+}
+
+void CollectDownInputButtons(std::vector<std::string>& out, const std::vector<std::string>& devices) {
+    out.clear();
+    float axis = 0.0f;
+    for (const auto& entry : Table()) {
+        if (entry.first == "ANY" || !InputKeyIsButton(entry.first)) continue;
+        if (PollInputKeyOnDevices(entry.first, devices, axis)) out.push_back(entry.first);
+    }
+}
+
 bool PollInputKey(const std::string& keyName, float& outAxis, int gamepadIndex) {
     outAxis = 0.0f;
     bool held = false;

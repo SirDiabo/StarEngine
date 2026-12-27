@@ -13,6 +13,8 @@ struct InputReading {
 };
 
 bool IsKnownInputName(const std::string& name);
-InputReading SampleInput(Actor* owner, const std::string& name, bool widgetScope = false);
+constexpr int AnyPlayer = -2;
+
+InputReading SampleInput(Actor* owner, const std::string& name, bool widgetScope = false, int playerId = AnyPlayer);
 
 }

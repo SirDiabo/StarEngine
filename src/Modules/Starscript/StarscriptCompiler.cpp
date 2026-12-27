@@ -375,8 +375,10 @@ private:
             case EventKind::Input: {
                 if (!IsKnownInputName(e.inputName))
                     Error(e.line, e.column, "Unknown input '" + e.inputName + "' (not an input mapping or key name)");
-                if (e.params.size() > 1 || (e.params.size() == 1 && e.params[0].type.kind != Kind::Bool && e.params[0].type.kind != Kind::Float))
-                    Error(e.line, e.column, "Input events take no parameter, (pressed: bool), or (value: float)");
+                auto isPlayer = [](const ParamDef& p) { return p.type.kind == Kind::Actor && p.type.objectKind == "Player"; };
+                const size_t values = !e.params.empty() && isPlayer(e.params.back()) ? e.params.size() - 1 : e.params.size();
+                if (values > 1 || (values == 1 && e.params[0].type.kind != Kind::Bool && e.params[0].type.kind != Kind::Float))
+                    Error(e.line, e.column, "Input events take (pressed: bool) or (value: float), then optionally (player: Player)");
                 break;
             }
             case EventKind::Component: {

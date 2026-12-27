@@ -1,3 +1,6 @@
+#include "ObjectPinRef.h"
+#include "Runtime/Actor.h"
+#include "Runtime/Players.h"
 #include "GraphExecutor.h"
 #include "Stargraph.h"
 #include "NodeRegistry.h"
@@ -173,74 +176,74 @@ void GraphExecutor::RunFromPin(Stargraph& graph, Node* node, ExecutionContext& c
     }
 }
 
-static void ProcessHeldEventNode(Node& node, Stargraph& graph, ExecutionContext& ctx) {
-    if (ctx.actor != World::Get().GetInputFocus()) return;
-
-    const NodeTemplate* tmpl = NodeRegistry::Get().GetTemplate(node.type);
-    if (!tmpl || !tmpl->execute) return;
-
-    GraphExecutor::PropagateDataPins(graph, &node, ctx);
-    tmpl->execute(node, graph, ctx);
-
-    bool held = false;
-    for (const Pin& p : node.outputs) {
-        if (p.type == PinType::Boolean && p.name == "Is Held") {
-            held = (p.defaultValue == "true");
-            break;
-        }
-    }
-
-    bool wasHeld = node.heldPrevState;
-    node.heldPrevState = held;
-
-    if (!held && wasHeld) {
-        for (const Pin& outPin : node.outputs) {
-            if (outPin.type == PinType::Exec && outPin.name == "Completed") {
-                for (Link* link : graph.GetLinksFromPin(outPin.id)) {
-                    GraphExecutor::ExecuteLinkedNodes(graph, graph.FindNodeByPinId(link->inputPinId), ctx, link->inputPinId);
-                }
-            }
-        }
-    }
-
-    if (held) {
-        if (!wasHeld) {
-            for (const Pin& outPin : node.outputs) {
-                if (outPin.type == PinType::Exec && outPin.name == "Started") {
-                    for (Link* link : graph.GetLinksFromPin(outPin.id)) {
-                        GraphExecutor::ExecuteLinkedNodes(graph, graph.FindNodeByPinId(link->inputPinId), ctx, link->inputPinId);
-                    }
-                }
-            }
-        }
-
-        for (const Pin& outPin : node.outputs) {
-            if (outPin.type == PinType::Exec && outPin.name == "Triggered") {
-                for (Link* link : graph.GetLinksFromPin(outPin.id)) {
-                    GraphExecutor::ExecuteLinkedNodes(graph, graph.FindNodeByPinId(link->inputPinId), ctx, link->inputPinId);
-                }
-            }
+static void SetPlayerPin(Node& node, const Players::InputSource& source) {
+    for (Pin& p : node.outputs) {
+        if (p.name == "Player") {
+            p.defaultValue = source.player ? ObjectPinRef::Encode(source.player->GetObjectKind(), source.player->GetObjectId()) : std::string();
         }
     }
 }
 
-void GraphExecutor::ProcessAnyInputNode(Stargraph& graph, Node& node, ExecutionContext& ctx) {
-    if (ctx.actor != World::Get().GetInputFocus()) return;
-
-    std::vector<std::string> down;
-    CollectDownInputButtons(down);
-
-    std::vector<std::string> pressed;
-    for (const std::string& key : down) {
-        if (std::find(node.heldKeys.begin(), node.heldKeys.end(), key) == node.heldKeys.end()) pressed.push_back(key);
-    }
-    node.heldKeys = down;
-
-    for (const std::string& key : pressed) {
-        for (Pin& p : node.outputs) {
-            if (p.name == "Key") p.defaultValue = key;
+static void RunFromOutputs(Stargraph& graph, Node& node, ExecutionContext& ctx, const char* pinName) {
+    for (const Pin& outPin : node.outputs) {
+        if (outPin.type != PinType::Exec || outPin.name != pinName) continue;
+        for (Link* link : graph.GetLinksFromPin(outPin.id)) {
+            GraphExecutor::ExecuteLinkedNodes(graph, graph.FindNodeByPinId(link->inputPinId), ctx, link->inputPinId);
         }
-        ExecuteFromNode(graph, &node, ctx);
+    }
+}
+
+static void ProcessHeldEventNode(Node& node, Stargraph& graph, ExecutionContext& ctx) {
+    const NodeTemplate* tmpl = NodeRegistry::Get().GetTemplate(node.type);
+    if (!tmpl || !tmpl->execute) return;
+
+    for (const Players::InputSource& source : Players::InputSources(ctx.actor)) {
+        ctx.inputDevices = source.devices.empty() ? nullptr : &source.devices;
+
+        GraphExecutor::PropagateDataPins(graph, &node, ctx);
+        tmpl->execute(node, graph, ctx);
+        SetPlayerPin(node, source);
+
+        bool held = false;
+        for (const Pin& p : node.outputs) {
+            if (p.type == PinType::Boolean && p.name == "Is Held") {
+                held = (p.defaultValue == "true");
+                break;
+            }
+        }
+
+        bool wasHeld = node.heldPrevState[source.id];
+        node.heldPrevState[source.id] = held;
+
+        if (!held && wasHeld) RunFromOutputs(graph, node, ctx, "Completed");
+        if (held) {
+            if (!wasHeld) RunFromOutputs(graph, node, ctx, "Started");
+            RunFromOutputs(graph, node, ctx, "Triggered");
+        }
+    }
+    ctx.inputDevices = nullptr;
+}
+
+void GraphExecutor::ProcessAnyInputNode(Stargraph& graph, Node& node, ExecutionContext& ctx) {
+    for (const Players::InputSource& source : Players::InputSources(ctx.actor)) {
+        std::vector<std::string> down;
+        if (source.devices.empty()) CollectDownInputButtons(down);
+        else CollectDownInputButtons(down, source.devices);
+
+        std::vector<std::string>& heldKeys = node.heldKeys[source.id];
+        std::vector<std::string> pressed;
+        for (const std::string& key : down) {
+            if (std::find(heldKeys.begin(), heldKeys.end(), key) == heldKeys.end()) pressed.push_back(key);
+        }
+        heldKeys = down;
+
+        for (const std::string& key : pressed) {
+            for (Pin& p : node.outputs) {
+                if (p.name == "Key") p.defaultValue = key;
+            }
+            SetPlayerPin(node, source);
+            ExecuteFromNode(graph, &node, ctx);
+        }
     }
 }
 

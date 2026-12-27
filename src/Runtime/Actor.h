@@ -44,7 +44,7 @@ public:
     void SetEngineRole(const std::string& role) { engineRole = role; }
     const PlayerInfo* GetPlayerInfo() const { return player ? &*player : nullptr; }
     void SetPlayerInfo(const PlayerInfo& info) { player = info; }
-    Actor* GetOwnerPlayer() { return player ? this : nullptr; }
+    Actor* GetOwnerPlayer();
     const std::string& GetPlayerClass() const { return playerClass; }
 
     void SetBehavior(ActorBehavior* behavior);
@@ -77,6 +77,12 @@ public:
     bool showMouseCursor = ActorDefaults::ShowMouseCursor;
 
     bool hasBegunPlay = false;
+
+    struct PlayerControl {
+        Actor* possessed = nullptr;
+        Actor* viewTarget = nullptr;
+        uint64_t order = 0;
+    } playerControl;
 
     Vector3 controlRotation{ 0, 0, 0 };
     Vector3 pendingMovementInput{ 0, 0, 0 };

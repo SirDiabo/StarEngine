@@ -1,6 +1,7 @@
 #pragma once
 #include "Runtime/ActorAsset.h"
 #include <string>
+#include <map>
 #include <vector>
 #include <deque>
 #include <unordered_map>
@@ -160,9 +161,9 @@ struct Node {
     bool flowState = false;
 
     // Runtime-only held-input edge state
-    bool heldPrevState = false;
+    std::map<int, bool> heldPrevState;
 
-    std::vector<std::string> heldKeys;
+    std::map<int, std::vector<std::string>> heldKeys;
 
     bool expanded = false;
 

@@ -4,6 +4,7 @@
 #include <memory>
 #include <functional>
 #include <set>
+#include <map>
 #include <unordered_map>
 #include <string>
 #include <utility>
@@ -61,6 +62,7 @@ public:
         long long frame = -1;
     };
     const InputSample& QueryInput(const std::string& name);
+    Actor* InputSubject() const;
 
     void SetTimer(const std::string& target, float interval, bool looping);
     void ClearTimer(const std::string& target);
@@ -148,7 +150,8 @@ private:
     std::set<std::pair<int, std::string>> reportedErrors;
     std::vector<std::unique_ptr<Coroutine>> coroutines;
     std::vector<Timer> timers;
-    std::unordered_map<std::string, InputSample> inputSamples;
+    std::map<std::pair<std::string, int>, InputSample> inputSamples;
+    int inputPlayerId = -2;
     long long inputFrame = 0;
 };
 

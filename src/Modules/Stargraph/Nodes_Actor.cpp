@@ -1,3 +1,4 @@
+#include "Runtime/Players.h"
 #include "Core/Project.h"
 #include <filesystem>
 #include "Runtime/LevelReferences.h"
@@ -96,6 +97,27 @@ void NormalizeSpawnActorPins(Stargraph& graph, Node& node) {
         if (const ActorAssetData* data = ActorClassCache::Get().GetOrLoad(classPath)) exposed = ActorAsset::GetExposedVariables(*data);
     }
     ExposedPins::Sync(graph, node, exposed, SpawnFixedPins());
+}
+
+}
+
+namespace {
+
+Actor* PlayerOf(Node& node, ExecutionContext& ctx) {
+    for (const Pin& p : node.inputs) {
+        if (p.name == "Player" && !p.defaultValue.empty()) return ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Player", ctx);
+    }
+    return ctx.actor && ctx.actor->GetPlayerInfo() ? ctx.actor : World::Get().GetPlayer(0);
+}
+
+void WriteActorPin(Node& node, const char* pinName, Actor* actor) {
+    for (Pin& p : node.outputs) {
+        if (p.name == pinName) p.defaultValue = actor ? ObjectPinRef::Encode(actor->GetObjectKind(), actor->GetObjectId()) : std::string();
+    }
+}
+
+void WriteBoolPin(Node& node, const char* pinName, bool value) {
+    for (Pin& p : node.outputs) if (p.name == pinName) p.defaultValue = value ? "true" : "false";
 }
 
 }
@@ -822,6 +844,7 @@ void RegisterActorNodes() {
     setViewTarget.createPins = [](Node* node) {
         node->inputs.push_back({"In", PinType::Exec, true, false});
         node->inputs.push_back({"Target", PinType::Object, true, false, 0, "", false, "Actor"});
+        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "Player"});
         node->outputs.push_back({"Out", PinType::Exec, false, true});
     };
     setViewTarget.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
@@ -832,7 +855,14 @@ void RegisterActorNodes() {
                 break;
             }
         }
-        if (target) World::Get().SetViewTarget(target);
+        if (!target) return;
+        for (const Pin& p : node.inputs) {
+            if (p.name == "Player" && !p.defaultValue.empty()) {
+                Players::SetViewTarget(ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Player", ctx), target);
+                return;
+            }
+        }
+        World::Get().SetViewTarget(target);
     };
     NodeRegistry::Get().RegisterNode(setViewTarget);
 
@@ -954,6 +984,106 @@ void RegisterActorNodes() {
         }
     };
     NodeRegistry::Get().RegisterNode(getLevelActor);
+
+    auto playerNode = [](const char* type) {
+        NodeTemplate t;
+        t.type = type;
+        t.category = "Actor";
+        t.moduleName = "Stargraph";
+        return t;
+    };
+
+    NodeTemplate possess = playerNode("Possess");
+    possess.createPins = [](Node* node) {
+        node->inputs.push_back({"In", PinType::Exec, true, false});
+        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "Player"});
+        node->inputs.push_back({"Target", PinType::Object, true, false, 0, "", false, "Actor"});
+        node->outputs.push_back({"Out", PinType::Exec, false, true});
+        node->outputs.push_back({"Success", PinType::Boolean, false, true});
+    };
+    possess.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        Actor* target = ctx.actor;
+        for (const Pin& p : node.inputs) {
+            if (p.name == "Target" && !p.defaultValue.empty()) target = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
+        }
+        WriteBoolPin(node, "Success", Players::Possess(PlayerOf(node, ctx), target));
+    };
+    NodeRegistry::Get().RegisterNode(possess);
+
+    NodeTemplate unpossess = playerNode("Unpossess");
+    unpossess.createPins = [](Node* node) {
+        node->inputs.push_back({"In", PinType::Exec, true, false});
+        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "Player"});
+        node->outputs.push_back({"Out", PinType::Exec, false, true});
+    };
+    unpossess.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        Players::Unpossess(PlayerOf(node, ctx));
+    };
+    NodeRegistry::Get().RegisterNode(unpossess);
+
+    NodeTemplate getPossessed = playerNode("Get_Possessed_Actor");
+    getPossessed.createPins = [](Node* node) {
+        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "Player"});
+        node->outputs.push_back({"Actor", PinType::Object, false, true, 0, "", false, "Actor"});
+    };
+    getPossessed.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        WriteActorPin(node, "Actor", Players::Possessed(PlayerOf(node, ctx)));
+    };
+    NodeRegistry::Get().RegisterNode(getPossessed);
+
+    NodeTemplate getOwner = playerNode("Get_Owner");
+    getOwner.createPins = [](Node* node) {
+        node->inputs.push_back({"Target", PinType::Object, true, false, 0, "", false, "Actor"});
+        node->outputs.push_back({"Player", PinType::Object, false, true, 0, "", false, "Player"});
+    };
+    getOwner.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        Actor* target = ctx.actor;
+        for (const Pin& p : node.inputs) {
+            if (p.name == "Target" && !p.defaultValue.empty()) target = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
+        }
+        WriteActorPin(node, "Player", target ? target->GetOwnerPlayer() : nullptr);
+    };
+    NodeRegistry::Get().RegisterNode(getOwner);
+
+    NodeTemplate getPlayerView = playerNode("Get_Player_View_Target");
+    getPlayerView.createPins = [](Node* node) {
+        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "Player"});
+        node->outputs.push_back({"Actor", PinType::Object, false, true, 0, "", false, "Actor"});
+    };
+    getPlayerView.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        WriteActorPin(node, "Actor", Players::GetViewTarget(PlayerOf(node, ctx)));
+    };
+    NodeRegistry::Get().RegisterNode(getPlayerView);
+
+    NodeTemplate addLocalPlayer = playerNode("Add_Local_Player");
+    addLocalPlayer.createPins = [](Node* node) {
+        node->inputs.push_back({"In", PinType::Exec, true, false});
+        node->inputs.push_back({"Device", PinType::String, true, false, 0, "Gamepad 1"});
+        node->outputs.push_back({"Out", PinType::Exec, false, true});
+        node->outputs.push_back({"Player", PinType::Object, false, true, 0, "", false, "Player"});
+    };
+    addLocalPlayer.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        std::string device;
+        for (const Pin& p : node.inputs) if (p.name == "Device") device = p.defaultValue;
+        WriteActorPin(node, "Player", Players::AddLocal(device));
+    };
+    NodeRegistry::Get().RegisterNode(addLocalPlayer);
+
+    NodeTemplate removeLocalPlayer = playerNode("Remove_Local_Player");
+    removeLocalPlayer.createPins = [](Node* node) {
+        node->inputs.push_back({"In", PinType::Exec, true, false});
+        node->inputs.push_back({"Player", PinType::Object, true, false, 0, "", false, "Player"});
+        node->outputs.push_back({"Out", PinType::Exec, false, true});
+        node->outputs.push_back({"Success", PinType::Boolean, false, true});
+    };
+    removeLocalPlayer.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        Actor* player = nullptr;
+        for (const Pin& p : node.inputs) {
+            if (p.name == "Player" && !p.defaultValue.empty()) player = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Player", ctx);
+        }
+        WriteBoolPin(node, "Success", Players::RemoveLocal(player));
+    };
+    NodeRegistry::Get().RegisterNode(removeLocalPlayer);
 
     NodeTemplate getPlayerInfo;
     getPlayerInfo.type = "Get_Player_Info";
