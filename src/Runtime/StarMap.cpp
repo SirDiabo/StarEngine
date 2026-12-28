@@ -207,6 +207,8 @@ bool StarMap::SaveToStream(std::ostream& out) const {
         out << "ScaleX=" << inst.scaleX << "\n";
         out << "ScaleY=" << inst.scaleY << "\n";
         out << "ScaleZ=" << inst.scaleZ << "\n";
+        if (inst.replicates >= 0) out << "ActorReplicates=" << inst.replicates << "\n";
+        if (inst.replicateMovement >= 0) out << "ReplicateMovement=" << inst.replicateMovement << "\n";
         out << "\n";
     }
 
@@ -431,6 +433,8 @@ bool StarMap::LoadFromStream(std::istream& in) {
             if (const std::string* v = Find(section, "ScaleX")) inst.scaleX = SafeParse::ToFloat(*v);
             if (const std::string* v = Find(section, "ScaleY")) inst.scaleY = SafeParse::ToFloat(*v);
             if (const std::string* v = Find(section, "ScaleZ")) inst.scaleZ = SafeParse::ToFloat(*v);
+            if (const std::string* v = Find(section, "ActorReplicates")) inst.replicates = *v == "1" ? 1 : 0;
+            if (const std::string* v = Find(section, "ReplicateMovement")) inst.replicateMovement = *v == "1" ? 1 : 0;
             instances.push_back(inst);
         }
     }

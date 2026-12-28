@@ -90,7 +90,7 @@ ReplicatedActorSpawn MakeSpawnMessage(const Actor* spawned) {
 }
 
 void ReplicateIfHost(Actor* spawned, const std::string& classRef) {
-    if (!spawned) return;
+    if (!spawned || !spawned->replicates) return;
     NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
     if (!backend || !backend->IsHost()) return;
 

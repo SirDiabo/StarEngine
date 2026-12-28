@@ -33,7 +33,6 @@ public:
     bool IsActorValid(Actor* actor) const;
     bool IsPendingDestroy(const Actor* actor) const;
     const std::vector<std::string>& GetDestroyedLevelActorIds() const { return destroyedLevelActorIds; }
-    const std::vector<uint32_t>& GetDestroyedLevelNetIds() const { return destroyedLevelNetIds; }
 
     Actor* GetViewTarget() const { return viewTarget; }
     const Actor* GetRenderViewer() const { return renderViewer ? renderViewer : viewTarget; }
@@ -68,7 +67,6 @@ private:
     std::vector<std::unique_ptr<Actor>> actors;
     std::vector<Actor*> pendingDestroy;
     std::vector<std::string> destroyedLevelActorIds;
-    std::vector<uint32_t> destroyedLevelNetIds;
     bool bulkDestroying = false;
     bool playing = false;
     Actor* viewTarget = nullptr;

@@ -75,6 +75,7 @@ Actor* Spawn(const PlayerInfo& info) {
     instance.name = info.name;
     Actor* player = WorldSpawner::SpawnActorFromInstance(instance, [&info](Actor& actor) {
         actor.SetEngineRole(EngineClasses::PlayerActor);
+        actor.replicates = true;
         actor.SetPlayerInfo(info);
         actor.SetNetId(NetIdBase + (uint32_t)info.id);
         spawned.push_back(&actor);
@@ -325,6 +326,9 @@ bool Possess(Actor* player, Actor* target) {
         player->playerControl.order = nextPossession++;
     }
     if (target->GetCameraComponent()) SetViewTarget(player, target);
+    if (!player->GetPlayerInfo()->isLocal && !target->replicates) {
+        TraceLog(LOG_WARNING, "Players: '%s' is possessed by a remote player but Actor Replicates is off, so their machine cannot see it", target->GetName().c_str());
+    }
     return true;
 }
 

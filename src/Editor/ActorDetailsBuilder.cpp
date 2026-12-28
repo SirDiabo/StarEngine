@@ -855,6 +855,23 @@ std::vector<PropertyRow> BuildActorPropertyRows(
         if (onEdited) onEdited();
     });
 
+    ActorSettings classSettings;
+    if (!inst.classAssetPath.empty() && !ActorClassCache::Get().ResolveChain(inst.classAssetPath).levels.empty()) {
+        classSettings = ActorClassCache::Get().Merged(inst.classAssetPath).settings;
+    }
+    auto netRow = [&](const char* id, const char* label, int ActorInstance::*field, bool classValue) {
+        const int chosen = inst.*field;
+        rows.push_back(PropertyRows::BoolRow(id, label, chosen < 0 ? classValue : chosen == 1,
+            [currentInstance, onEdited, field, classValue](bool value) {
+                ActorInstance* i = currentInstance();
+                if (!i) return;
+                i->*field = value == classValue ? -1 : (value ? 1 : 0);
+                if (onEdited) onEdited();
+            }));
+    };
+    netRow("replicates", "Actor Replicates", &ActorInstance::replicates, classSettings.replicates);
+    netRow("replicateMovement", "Replicate Movement", &ActorInstance::replicateMovement, classSettings.replicateMovement);
+
     if (!inst.classAssetPath.empty()) {
         BuildClassComponentsRows(inst, rows, currentInstance, onEdited, onOpenAsset, selectedComponentId, onSelectComponent);
     } else {

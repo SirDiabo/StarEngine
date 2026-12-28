@@ -4,9 +4,13 @@
 #include <string>
 #include <vector>
 
+struct LevelActorRef {
+    uint32_t netId = 0;
+    std::string persistentId;
+};
+
 struct WorldSnapshot {
-    uint32_t levelActorCount = 0;
-    std::vector<uint32_t> destroyedLevelActors;
+    std::vector<LevelActorRef> levelActors;
     std::vector<ReplicatedActorSpawn> spawns;
     std::vector<ReplicatedPropertyUpdate> values;
 };

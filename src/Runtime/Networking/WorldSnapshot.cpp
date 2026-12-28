@@ -1,4 +1,5 @@
 #include "WorldSnapshot.h"
+#include "Runtime/WorldSpawner.h"
 #include "ReplicationManager.h"
 #include "Runtime/Actor.h"
 #include "Runtime/ActorBehavior.h"
@@ -11,7 +12,6 @@ namespace WorldSnapshots {
 void Build(WorldSnapshot& out) {
     out = WorldSnapshot();
     World& world = World::Get();
-    out.destroyedLevelActors = world.GetDestroyedLevelNetIds();
 
     uint32_t currentNetId = 0;
     ReplicatedVariableVisitor visitor = [&](const std::string& name, const std::string& value, ReplicationMode mode) {
@@ -27,7 +27,7 @@ void Build(WorldSnapshot& out) {
         Actor* actor = actorPtr.get();
         if (actor->GetNetId() == 0 || world.IsPendingDestroy(actor)) continue;
         if (actor->IsRuntimeSpawned()) out.spawns.push_back(RuntimeSpawn::MakeSpawnMessage(actor));
-        else if (!actor->GetPlayerInfo()) out.levelActorCount++;
+        else if (!actor->GetPlayerInfo()) out.levelActors.push_back({ actor->GetNetId(), actor->GetPersistentId() });
 
         ActorBehavior* behavior = actor->GetBehavior();
         if (!behavior) continue;
@@ -37,27 +37,14 @@ void Build(WorldSnapshot& out) {
 }
 
 bool Apply(const WorldSnapshot& snapshot, std::string& error) {
-    World& world = World::Get();
-    uint32_t localLevelActors = 0;
-    for (const auto& actorPtr : world.GetActors()) {
-        Actor* actor = actorPtr.get();
-        if (actor->GetNetId() != 0 && !actor->IsRuntimeSpawned() && !actor->GetPlayerInfo() && !world.IsPendingDestroy(actor)) localLevelActors++;
-    }
-    const uint64_t expected = (uint64_t)snapshot.levelActorCount + snapshot.destroyedLevelActors.size();
-    if (localLevelActors != expected) {
-        error = "the map content differs from the host's";
-        return false;
-    }
-
     std::unordered_set<uint32_t> seen;
-    for (uint32_t netId : snapshot.destroyedLevelActors) {
-        Actor* actor = Actor::FindByNetId(netId);
-        if (!seen.insert(netId).second || !actor || actor->IsRuntimeSpawned()) {
+    for (const LevelActorRef& level : snapshot.levelActors) {
+        if (level.netId == 0 || !seen.insert(level.netId).second || Actor::FindByNetId(level.netId)
+            || !WorldSpawner::SpawnDeferred(level.persistentId, level.netId)) {
             error = "the map content differs from the host's";
             return false;
         }
     }
-    for (uint32_t netId : snapshot.destroyedLevelActors) world.DestroyActor(Actor::FindByNetId(netId));
 
     for (const ReplicatedActorSpawn& spawn : snapshot.spawns) {
         if (Actor::FindByNetId(spawn.netId)) continue;

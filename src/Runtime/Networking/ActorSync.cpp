@@ -1,0 +1,145 @@
+#include "ActorSync.h"
+
+#include <cmath>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+
+#include "Core/RotationMath.h"
+#include "Runtime/Actor.h"
+#include "Runtime/Players.h"
+#include "Runtime/World.h"
+#include "raymath.h"
+
+namespace ActorSync {
+
+namespace {
+
+constexpr float SnapDistance = 500.0f;
+constexpr float Smoothing = 15.0f;
+constexpr double ResendSeconds = 0.5;
+
+struct Target {
+    ActorTransform transform;
+    uint32_t sequence = 0;
+};
+
+struct Sent {
+    ActorTransform transform;
+    double time = 0.0;
+};
+
+std::unordered_map<uint32_t, Target> targets;
+std::unordered_map<uint32_t, Sent> sent;
+std::unordered_set<std::string> warned;
+
+bool Moves(const Actor& actor) {
+    return actor.replicates && actor.replicateMovement && actor.GetNetId() != 0
+        && !actor.GetPlayerInfo() && !actor.GetAttachParent();
+}
+
+const PlayerInfo* OwnerInfo(const Actor& actor) {
+    const Actor* owner = Players::Owner(&actor);
+    return owner ? owner->GetPlayerInfo() : nullptr;
+}
+
+bool OwnedElsewhere(const Actor& actor, bool isHost) {
+    const PlayerInfo* owner = OwnerInfo(actor);
+    if (isHost) return owner && !owner->isLocal;
+    return !owner || !owner->isLocal;
+}
+
+std::array<float, 3> Pack(const Vector3& v) {
+    return { v.x, v.y, v.z };
+}
+
+Vector3 Unpack(const std::array<float, 3>& v) {
+    return { v[0], v[1], v[2] };
+}
+
+bool Usable(const std::array<float, 3>& v) {
+    for (float value : v) if (!std::isfinite(value) || std::fabs(value) > MaxCoordinate) return false;
+    return true;
+}
+
+bool Same(const ActorTransform& a, const ActorTransform& b) {
+    return a.position == b.position && a.rotation == b.rotation
+        && a.controlRotation == b.controlRotation && a.velocity == b.velocity;
+}
+
+Vector3 TurnToward(Vector3 from, Vector3 to, float fraction) {
+    return {
+        from.x + AngleDeltaDegrees(from.x, to.x) * fraction,
+        from.y + AngleDeltaDegrees(from.y, to.y) * fraction,
+        from.z + AngleDeltaDegrees(from.z, to.z) * fraction };
+}
+
+}
+
+bool CanSync(const Actor* actor) {
+    if (!actor) return false;
+    if (actor->GetNetId() != 0) return true;
+    if (!actor->replicates && warned.insert(actor->GetName()).second) {
+        TraceLog(LOG_WARNING, "Networking: '%s' has replicated events but Actor Replicates is off, so they only run here", actor->GetName().c_str());
+    }
+    return false;
+}
+
+void Reset() {
+    targets.clear();
+    sent.clear();
+    warned.clear();
+}
+
+std::vector<ActorTransform> Capture(bool isHost, double now) {
+    std::vector<ActorTransform> transforms;
+    for (const auto& actor : World::Get().GetActors()) {
+        if (!Moves(*actor) || World::Get().IsPendingDestroy(actor.get())) continue;
+        if (!isHost && OwnedElsewhere(*actor, false)) continue;
+        const ActorTransform current{ actor->GetNetId(), Pack(actor->position), Pack(actor->rotation),
+                                      Pack(actor->controlRotation), Pack(actor->velocity) };
+        Sent& last = sent[current.netId];
+        if (last.time > 0.0 && now - last.time < ResendSeconds && Same(last.transform, current)) continue;
+        last = { current, now };
+        transforms.push_back(current);
+    }
+    return transforms;
+}
+
+void Receive(const std::vector<ActorTransform>& transforms, uint64_t fromConnectionId, uint32_t sequence, bool isHost) {
+    for (const ActorTransform& transform : transforms) {
+        const Actor* actor = Actor::FindByNetId(transform.netId);
+        if (!actor || !Moves(*actor) || !OwnedElsewhere(*actor, isHost)) continue;
+        if (isHost) {
+            const PlayerInfo* owner = OwnerInfo(*actor);
+            if (!owner || owner->connectionId != fromConnectionId) continue;
+        }
+        if (!Usable(transform.position) || !Usable(transform.rotation)
+            || !Usable(transform.controlRotation) || !Usable(transform.velocity)) continue;
+        Target& target = targets[transform.netId];
+        if (target.sequence != 0 && (int32_t)(sequence - target.sequence) <= 0) continue;
+        target = { transform, sequence };
+    }
+}
+
+void Update(float deltaTime, bool isHost) {
+    const float fraction = 1.0f - std::exp(-deltaTime * Smoothing);
+    for (const auto& actor : World::Get().GetActors()) {
+        actor->netDriven = Moves(*actor) && OwnedElsewhere(*actor, isHost);
+        if (!actor->netDriven) {
+            if (actor->GetNetId() != 0) targets.erase(actor->GetNetId());
+            continue;
+        }
+        const auto found = targets.find(actor->GetNetId());
+        if (found == targets.end()) continue;
+        const ActorTransform& to = found->second.transform;
+        const Vector3 position = Unpack(to.position);
+        const bool snap = Vector3Distance(actor->position, position) > SnapDistance;
+        actor->position = snap ? position : Vector3Lerp(actor->position, position, fraction);
+        actor->rotation = snap ? Unpack(to.rotation) : TurnToward(actor->rotation, Unpack(to.rotation), fraction);
+        actor->controlRotation = snap ? Unpack(to.controlRotation) : TurnToward(actor->controlRotation, Unpack(to.controlRotation), fraction);
+        actor->velocity = Unpack(to.velocity);
+    }
+}
+
+}

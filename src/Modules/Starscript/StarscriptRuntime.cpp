@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "Runtime/Networking/ActorSync.h"
 #include "Runtime/Players.h"
 #include "StarscriptRuntime.h"
 #include "Runtime/LevelReferences.h"
@@ -665,7 +666,7 @@ void Instance::CallEventFromScript(const EventDef& event, std::vector<Value>& ar
     }
 
     NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-    if (!backend || !owner || owner->GetNetId() == 0 || event.replication == ReplicationMode::Local) return;
+    if (!backend || !owner || event.replication == ReplicationMode::Local || !ActorSync::CanSync(owner)) return;
     bool allowed = event.replication == ReplicationMode::Replicated || backend->HasAuthority();
     if (!allowed) return;
 
@@ -790,7 +791,7 @@ Value Instance::CallInherited(const Expr& e, Frame& frame) {
             if (external) target->GetBehavior()->OnCustomEvent(target, e.name, params);
             else chain->CallChainEvent(owner, e.name, params);
             NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-            if (backend && target && target->GetNetId() != 0 && e.replication != ReplicationMode::Local &&
+            if (backend && target && e.replication != ReplicationMode::Local && ActorSync::CanSync(target) &&
                 (e.replication == ReplicationMode::Replicated || backend->HasAuthority())) {
                 ReplicatedEventCall call;
                 call.netId = target->GetNetId();

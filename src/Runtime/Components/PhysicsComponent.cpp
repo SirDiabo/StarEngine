@@ -169,7 +169,7 @@ void PhysicsComponent::Update(float deltaTime) {
     SceneComponent::Update(deltaTime);
 
     Actor* actor = GetOwningActor();
-    if (!actor || !simulatePhysics) return;
+    if (!actor || !simulatePhysics || actor->netDriven) return;
 
     float dt = deltaTime > 0.05f ? 0.05f : deltaTime;
     if (dt <= 0.0f) return;

@@ -114,16 +114,41 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst, const std
         AttachComponents(actor, inst.components);
     }
 
+    if (inst.replicates >= 0) actor->replicates = inst.replicates == 1;
+    if (inst.replicateMovement >= 0) actor->replicateMovement = inst.replicateMovement == 1;
     if (configure) configure(*actor);
     World::Get().FinishSpawningActor(actor);
     return actor;
 }
 
-void WorldSpawner::SpawnMapActors(const StarMap& map) {
+static std::unordered_map<std::string, ActorInstance> deferred;
+
+static bool Replicates(const ActorInstance& inst) {
+    if (inst.replicates >= 0) return inst.replicates == 1;
+    if (inst.classAssetPath.empty() || ActorClassCache::Get().ResolveChain(inst.classAssetPath).levels.empty()) return false;
+    return ActorClassCache::Get().Merged(inst.classAssetPath).settings.replicates;
+}
+
+void WorldSpawner::SpawnMapActors(const StarMap& map, bool authority) {
     World::Get().SetCurrentLevelName(map.mapName);
     World::Get().SetCurrentLevelPath(map.sourcePath);
+    deferred.clear();
     for (const ActorInstance& inst : map.GetInstances()) {
-        Actor* actor = SpawnActorFromInstance(inst);
-        actor->SetNetId(World::Get().AllocateNetId());
+        if (!authority && Replicates(inst)) {
+            deferred[inst.id] = inst;
+            continue;
+        }
+        SpawnActorFromInstance(inst, [authority](Actor& actor) {
+            if (authority && actor.replicates) actor.SetNetId(World::Get().AllocateNetId());
+        });
     }
+}
+
+bool WorldSpawner::SpawnDeferred(const std::string& persistentId, uint32_t netId) {
+    const auto found = deferred.find(persistentId);
+    if (found == deferred.end()) return false;
+    const ActorInstance inst = found->second;
+    deferred.erase(found);
+    SpawnActorFromInstance(inst, [netId](Actor& actor) { actor.SetNetId(netId); });
+    return true;
 }

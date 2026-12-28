@@ -1,4 +1,5 @@
 #include "Runtime/ChainedBehavior.h"
+#include "Runtime/Networking/ActorSync.h"
 #include "Nodes_Events.h"
 #include "Runtime/EngineClasses.h"
 #include "NodeRegistry.h"
@@ -168,14 +169,14 @@ void RegisterEventNodes() {
         }
 
         NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-        if (backend && target->GetNetId() != 0) {
+        if (backend) {
             Node* eventDef = nullptr;
             if (target == ctx.actor) {
                 eventDef = graph.FindCustomEventByName(eventName);
             } else if (auto* targetBehavior = dynamic_cast<StargraphBehavior*>(target->GetBehavior())) {
                 eventDef = targetBehavior->GetGraph().FindCustomEventByName(eventName);
             }
-            if (eventDef && eventDef->eventReplication != ReplicationMode::Local) {
+            if (eventDef && eventDef->eventReplication != ReplicationMode::Local && ActorSync::CanSync(target)) {
                 bool allowed = eventDef->eventReplication == ReplicationMode::Replicated ||
                                 (eventDef->eventReplication == ReplicationMode::ServerOnly && backend->HasAuthority());
                 if (allowed) {

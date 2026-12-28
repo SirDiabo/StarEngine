@@ -1,4 +1,5 @@
 #include "Core/AudioEffectRegistry.h"
+#include "Runtime/Networking/ActorSync.h"
 #include <filesystem>
 #include "Runtime/LevelReferences.h"
 #include "Runtime/EngineClasses.h"
@@ -269,10 +270,10 @@ Value Fn_send_event(Runtime& rt, std::vector<Value>& a) {
     if (ActorBehavior* behavior = target->GetBehavior()) behavior->OnCustomEvent(target, eventName, params);
 
     NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-    if (backend && target->GetNetId() != 0) {
+    if (backend) {
         ActorBehavior* behavior = target->GetBehavior();
         ReplicationMode mode = ReplicationMode::Local;
-        if (behavior && behavior->FindEventReplication(eventName, mode) && mode != ReplicationMode::Local) {
+        if (behavior && behavior->FindEventReplication(eventName, mode) && mode != ReplicationMode::Local && ActorSync::CanSync(target)) {
             bool allowed = mode == ReplicationMode::Replicated || backend->HasAuthority();
             if (allowed) {
                 ReplicatedEventCall call;

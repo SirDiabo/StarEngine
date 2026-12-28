@@ -34,6 +34,9 @@ struct ActorInstance {
     float posX = 0, posY = 0, posZ = 0;
     float rotX = 0, rotY = 0, rotZ = 0;
     float scaleX = 1, scaleY = 1, scaleZ = 1;
+
+    int replicates = -1;
+    int replicateMovement = -1;
 };
 
 class StarMap {

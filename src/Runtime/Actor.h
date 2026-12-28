@@ -78,6 +78,10 @@ public:
 
     bool hasBegunPlay = false;
 
+    bool replicates = false;
+    bool replicateMovement = false;
+    bool netDriven = false;
+
     struct PlayerControl {
         Actor* possessed = nullptr;
         Actor* viewTarget = nullptr;

@@ -136,7 +136,7 @@ void Actor::Tick(float deltaTime) {
         }
     }
 
-    if (!velocityIntegrated && dt > 0.0f) position = Vector3Add(position, Vector3Scale(velocity, dt));
+    if (!velocityIntegrated && !netDriven && dt > 0.0f) position = Vector3Add(position, Vector3Scale(velocity, dt));
 }
 
 void Actor::ApplyMovementInput(float dt) {
@@ -410,6 +410,8 @@ void Actor::ApplySettings(const ActorSettings& settings) {
     useControlYaw = settings.useControlYaw;
     useControlPitch = settings.useControlPitch;
     useControlRoll = settings.useControlRoll;
+    replicates = settings.replicates;
+    replicateMovement = settings.replicateMovement;
     tickRate = settings.tickRate;
     maxTickDistance = settings.maxTickDistance;
     farTickRate = settings.farTickRate;

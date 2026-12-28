@@ -1,4 +1,5 @@
 #include "GameSession.h"
+#include "Runtime/Networking/ActorSync.h"
 #include <memory>
 #include <sstream>
 #include "Runtime/ActorAsset.h"
@@ -97,9 +98,10 @@ static void SpawnMapActor(const StarMap& map) {
 static void OpenLevel(const StarMap& map) {
     LevelReferences::Build(map);
     World::Get().ResetNetIds();
-    WorldSpawner::SpawnMapActors(map);
+    ActorSync::Reset();
     const NetworkBackend* network = NetworkBackendRegistry::Get().GetActive();
     const bool authority = !network || network->IsHost();
+    WorldSpawner::SpawnMapActors(map, authority);
     if (authority) {
         SpawnEngineActor(EngineClasses::ModeActor,
                          map.modeActor.empty() ? Project::Get().GetSettings().modeActorClass : map.modeActor);

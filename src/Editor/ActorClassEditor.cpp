@@ -509,6 +509,10 @@ void ActorClassEditor::BuildSelfRows(std::vector<PropertyRow>& rows) {
     rows.push_back(BoolRow("self.pitch", "Use Control Pitch", s.useControlPitch, [this](bool v) { Settings().useControlPitch = v; MarkDirty(); }));
     rows.push_back(BoolRow("self.roll", "Use Control Roll", s.useControlRoll, [this](bool v) { Settings().useControlRoll = v; MarkDirty(); }));
 
+    rows.push_back(HeaderRow("self.net", "Networking"));
+    rows.push_back(BoolRow("self.replicates", "Actor Replicates", s.replicates, [this](bool v) { Settings().replicates = v; MarkDirty(); }));
+    rows.push_back(BoolRow("self.repmove", "Replicate Movement", s.replicateMovement, [this](bool v) { Settings().replicateMovement = v; MarkDirty(); }));
+
     rows.push_back(HeaderRow("self.culling", "Culling And Update"));
     rows.push_back(FloatRow("self.drawdist", "Max Draw Distance (0 = no limit)", s.maxDrawDistance, false, [this, clampValue](float v) {
         Settings().maxDrawDistance = clampValue(v);

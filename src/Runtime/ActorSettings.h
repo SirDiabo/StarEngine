@@ -32,6 +32,8 @@ struct ActorSettings {
     float farTickRate = ActorDefaults::FarTickRate;
     float maxDrawDistance = ActorDefaults::MaxDrawDistance;
     std::string playerClass;
+    bool replicates = false;
+    bool replicateMovement = false;
 
     bool operator==(const ActorSettings& o) const {
         return movementSpeed == o.movementSpeed && acceleration == o.acceleration
@@ -40,7 +42,8 @@ struct ActorSettings {
             && useControlPitch == o.useControlPitch && useControlRoll == o.useControlRoll
             && tickRate == o.tickRate && maxTickDistance == o.maxTickDistance
             && farTickRate == o.farTickRate && maxDrawDistance == o.maxDrawDistance
-            && playerClass == o.playerClass;
+            && playerClass == o.playerClass && replicates == o.replicates
+            && replicateMovement == o.replicateMovement;
     }
     bool operator!=(const ActorSettings& o) const { return !(*this == o); }
 };
