@@ -12,6 +12,7 @@
 #include "WorldSpawner.h"
 #include "Networking/NetworkBackend.h"
 #include <algorithm>
+#include <map>
 
 namespace Players {
 
@@ -21,6 +22,8 @@ std::vector<PlayerInfo> roster;
 std::vector<Actor*> spawned;
 int nextId = 0;
 uint64_t nextPossession = 1;
+bool mirrored = false;
+std::map<int, uint32_t> mirroredView;
 
 bool HasAuthority() {
     const NetworkBackend* network = NetworkBackendRegistry::Get().GetActive();
@@ -38,14 +41,6 @@ PlayerInfo* FindEntry(int id) {
 
 bool IsPrimaryInfo(const PlayerInfo& info) {
     return info.isLocal && info.device.empty();
-}
-
-bool IsKnownDevice(const std::string& device) {
-    if (device == "Keyboard+Mouse") return true;
-    for (int pad = 0; pad < MaxLocal; pad++) {
-        if (device == "Gamepad " + std::to_string(pad)) return true;
-    }
-    return false;
 }
 
 std::vector<std::string> DevicesOf(const PlayerInfo& info) {
@@ -80,15 +75,30 @@ Actor* Spawn(const PlayerInfo& info) {
     Actor* player = WorldSpawner::SpawnActorFromInstance(instance, [&info](Actor& actor) {
         actor.SetEngineRole(EngineClasses::PlayerActor);
         actor.SetPlayerInfo(info);
+        actor.SetNetId(NetIdBase + (uint32_t)info.id);
         spawned.push_back(&actor);
     });
     Fire("PlayerJoin", player);
     return player;
 }
 
+void DropAll() {
+    const std::vector<Actor*> players = spawned;
+    spawned.clear();
+    roster.clear();
+    mirroredView.clear();
+    for (Actor* player : players) {
+        player->playerControl = {};
+        player->SetNetId(0);
+        World::Get().DestroyActor(player);
+    }
+}
+
 }
 
 void Reset() {
+    mirrored = false;
+    mirroredView.clear();
     roster.clear();
     spawned.clear();
     nextId = 0;
@@ -104,6 +114,9 @@ void ReservePrimary(bool isHost) {
 }
 
 void SpawnForLevel(bool isHost) {
+    mirroredView.clear();
+    if (!isHost) return;
+    if (mirrored) GoOffline();
     ReservePrimary(isHost);
     for (PlayerInfo& info : roster) if (info.isLocal) info.isHost = isHost;
     const std::vector<PlayerInfo> joining = roster;
@@ -142,16 +155,17 @@ void Leave(int id) {
     Fire("PlayerLeave", player);
     player->playerControl = {};
     spawned.erase(std::remove(spawned.begin(), spawned.end(), player), spawned.end());
+    player->SetNetId(0);
     World::Get().DestroyActor(player);
 }
 
 Actor* AddLocal(const std::string& device) {
-    if (!HasAuthority()) {
-        TraceLog(LOG_WARNING, "Players: a client cannot add a local player yet");
-        return nullptr;
-    }
     if (!IsKnownDevice(device)) {
         TraceLog(LOG_WARNING, "Players: '%s' is not an input device (Keyboard+Mouse or Gamepad 0-3)", device.c_str());
+        return nullptr;
+    }
+    if (!HasAuthority()) {
+        NetworkBackendRegistry::Get().GetActive()->RequestLocalPlayer(device, -1);
         return nullptr;
     }
     ReservePrimary(true);
@@ -178,11 +192,124 @@ Actor* AddLocal(const std::string& device) {
 }
 
 bool RemoveLocal(Actor* player) {
-    if (!HasAuthority() || !IsSpawned(player)) return false;
+    if (!IsSpawned(player)) return false;
     const PlayerInfo* info = player->GetPlayerInfo();
     if (!info || !info->isLocal || IsPrimaryInfo(*info)) return false;
-    Leave(info->id);
+    if (!HasAuthority()) NetworkBackendRegistry::Get().GetActive()->RequestLocalPlayer(std::string(), info->id);
+    else Leave(info->id);
     return true;
+}
+
+bool HasConnection(uint64_t connectionId) {
+    return std::any_of(roster.begin(), roster.end(), [connectionId](const PlayerInfo& info) { return info.connectionId == connectionId; });
+}
+
+void AddForConnection(uint64_t connectionId, const std::string& device) {
+    if (connectionId == 0 || (!device.empty() && !IsKnownDevice(device))) return;
+    int owned = 0;
+    for (const PlayerInfo& info : roster) {
+        if (info.connectionId != connectionId) continue;
+        owned++;
+        if (info.device == device) return;
+    }
+    if ((owned == 0) != device.empty() || owned >= MaxLocal || (int)roster.size() >= MaxPlayers || nextId > MaxId) return;
+    PlayerInfo info;
+    info.id = nextId++;
+    info.name = "Player " + std::to_string(info.id + 1);
+    info.isLocal = false;
+    info.isHost = false;
+    info.device = device;
+    info.connectionId = connectionId;
+    if (World::Get().IsPlaying()) Join(info);
+    else roster.push_back(info);
+}
+
+void RemoveForConnection(uint64_t connectionId, int id) {
+    const PlayerInfo* info = FindEntry(id);
+    if (connectionId != 0 && info && info->connectionId == connectionId && !info->device.empty()) Leave(id);
+}
+
+void RemoveConnection(uint64_t connectionId) {
+    if (connectionId == 0) return;
+    std::vector<int> ids;
+    for (const PlayerInfo& info : roster) if (info.connectionId == connectionId) ids.push_back(info.id);
+    for (int id : ids) Leave(id);
+}
+
+void SetPing(uint64_t connectionId, int ping) {
+    for (PlayerInfo& info : roster) {
+        if (info.connectionId != connectionId) continue;
+        info.ping = ping;
+        if (Actor* player = Find(info.id)) player->SetPlayerInfo(info);
+    }
+}
+
+std::vector<PlayerSnapshot> Capture() {
+    std::vector<PlayerSnapshot> players;
+    for (const PlayerInfo& info : roster) {
+        PlayerSnapshot snapshot;
+        snapshot.info = info;
+        if (Actor* player = Find(info.id)) {
+            const Actor* possessed = player->playerControl.possessed;
+            const Actor* view = info.isLocal ? nullptr : player->playerControl.viewTarget;
+            snapshot.possessedNetId = possessed ? possessed->GetNetId() : 0;
+            snapshot.viewNetId = view ? view->GetNetId() : 0;
+            snapshot.possessOrder = (uint32_t)player->playerControl.order;
+        }
+        players.push_back(std::move(snapshot));
+    }
+    return players;
+}
+
+std::vector<std::string> Mirror(const std::vector<PlayerSnapshot>& players, uint64_t localConnectionId) {
+    std::vector<std::string> wanted;
+    if (!mirrored) {
+        for (const PlayerInfo& info : roster) if (info.isLocal && !info.device.empty()) wanted.push_back(info.device);
+        DropAll();
+        mirrored = true;
+    }
+    std::vector<int> gone;
+    for (const PlayerInfo& info : roster) {
+        if (std::none_of(players.begin(), players.end(), [&info](const PlayerSnapshot& p) { return p.info.id == info.id; })) gone.push_back(info.id);
+    }
+    for (int id : gone) {
+        mirroredView.erase(id);
+        Leave(id);
+    }
+    for (const PlayerSnapshot& snapshot : players) {
+        PlayerInfo info = snapshot.info;
+        info.isLocal = info.connectionId == localConnectionId;
+        if (PlayerInfo* entry = FindEntry(info.id)) *entry = info;
+        else roster.push_back(info);
+        Actor* player = Find(info.id);
+        if (!player) {
+            if (!World::Get().IsPlaying()) continue;
+            player = Spawn(info);
+        }
+        player->SetPlayerInfo(info);
+        player->playerControl.possessed = snapshot.possessedNetId ? Actor::FindByNetId(snapshot.possessedNetId) : nullptr;
+        player->playerControl.order = snapshot.possessOrder;
+        if (!info.isLocal || !snapshot.viewNetId || mirroredView[info.id] == snapshot.viewNetId) continue;
+        if (Actor* view = Actor::FindByNetId(snapshot.viewNetId)) {
+            SetViewTarget(player, view);
+            mirroredView[info.id] = snapshot.viewNetId;
+        }
+    }
+    return wanted;
+}
+
+void GoOffline() {
+    if (mirrored) {
+        DropAll();
+        mirrored = false;
+        nextId = 0;
+        ReservePrimary(true);
+        if (World::Get().IsPlaying()) Spawn(roster.front());
+        return;
+    }
+    std::vector<uint64_t> remote;
+    for (const PlayerInfo& info : roster) if (info.connectionId != 0) remote.push_back(info.connectionId);
+    for (uint64_t connectionId : remote) RemoveConnection(connectionId);
 }
 
 bool Possess(Actor* player, Actor* target) {

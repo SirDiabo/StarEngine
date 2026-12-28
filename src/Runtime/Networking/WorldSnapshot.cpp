@@ -27,7 +27,7 @@ void Build(WorldSnapshot& out) {
         Actor* actor = actorPtr.get();
         if (actor->GetNetId() == 0 || world.IsPendingDestroy(actor)) continue;
         if (actor->IsRuntimeSpawned()) out.spawns.push_back(RuntimeSpawn::MakeSpawnMessage(actor));
-        else out.levelActorCount++;
+        else if (!actor->GetPlayerInfo()) out.levelActorCount++;
 
         ActorBehavior* behavior = actor->GetBehavior();
         if (!behavior) continue;
@@ -41,7 +41,7 @@ bool Apply(const WorldSnapshot& snapshot, std::string& error) {
     uint32_t localLevelActors = 0;
     for (const auto& actorPtr : world.GetActors()) {
         Actor* actor = actorPtr.get();
-        if (actor->GetNetId() != 0 && !actor->IsRuntimeSpawned() && !world.IsPendingDestroy(actor)) localLevelActors++;
+        if (actor->GetNetId() != 0 && !actor->IsRuntimeSpawned() && !actor->GetPlayerInfo() && !world.IsPendingDestroy(actor)) localLevelActors++;
     }
     const uint64_t expected = (uint64_t)snapshot.levelActorCount + snapshot.destroyedLevelActors.size();
     if (localLevelActors != expected) {

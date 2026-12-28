@@ -49,6 +49,7 @@ public:
     virtual void PollIncoming(std::vector<ReplicatedPropertyUpdate>& outProps,
                                std::vector<ReplicatedEventCall>& outEvents) = 0;
 
+    virtual void RequestLocalPlayer(const std::string& device, int removeId) {}
     virtual uint32_t AllocateNetId() { return 0; }
     virtual void SendActorSpawn(const ReplicatedActorSpawn& spawn) {}
     virtual void PollIncomingSpawns(std::vector<ReplicatedActorSpawn>& outSpawns) {}

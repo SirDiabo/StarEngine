@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -12,11 +13,22 @@ struct PlayerInfo {
     bool isLocal = true;
     bool isHost = true;
     std::string device;
+    uint64_t connectionId = 0;
+};
+
+struct PlayerSnapshot {
+    PlayerInfo info;
+    uint32_t possessedNetId = 0;
+    uint32_t viewNetId = 0;
+    uint32_t possessOrder = 0;
 };
 
 namespace Players {
 
 constexpr int MaxLocal = 4;
+constexpr int MaxPlayers = 64;
+constexpr int MaxId = 0x00FFFFFF;
+constexpr uint32_t NetIdBase = 0x20000000u;
 
 struct InputSource {
     Actor* player = nullptr;
@@ -32,6 +44,23 @@ Actor* Join(const PlayerInfo& info);
 void Leave(int id);
 Actor* AddLocal(const std::string& device);
 bool RemoveLocal(Actor* player);
+
+inline bool IsKnownDevice(const std::string& device) {
+    if (device == "Keyboard+Mouse") return true;
+    for (int pad = 0; pad < MaxLocal; pad++) {
+        if (device == "Gamepad " + std::to_string(pad)) return true;
+    }
+    return false;
+}
+bool HasConnection(uint64_t connectionId);
+void AddForConnection(uint64_t connectionId, const std::string& device);
+void RemoveForConnection(uint64_t connectionId, int id);
+void RemoveConnection(uint64_t connectionId);
+void SetPing(uint64_t connectionId, int ping);
+
+std::vector<PlayerSnapshot> Capture();
+std::vector<std::string> Mirror(const std::vector<PlayerSnapshot>& players, uint64_t localConnectionId);
+void GoOffline();
 
 Actor* Find(int id);
 bool IsPrimary(const Actor* player);

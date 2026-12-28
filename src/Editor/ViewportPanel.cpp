@@ -1048,7 +1048,10 @@ void ViewportPanel::RenderToolbar() {
         DrawRectangleRec(playBtn, theme.success);
         DrawText(">", (int)playBtn.x + 7, (int)playBtn.y + 4, 13, WHITE);
 
-        if (!WidgetInput::IsMouseBlocked() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), playBtn) || IsKeyDown(KEY_LEFT_ALT) && (IsKeyDown(KEY_P)) && !playing) {
+        if (!WidgetInput::IsMouseBlocked() && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(GetMousePosition(), playBtn) || IsKeyDown(KEY_LEFT_ALT) && (IsKeyDown(KEY_P)) && !playing) playRequested = true;
+
+        if (playRequested && !IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
+            playRequested = false;
             playing = true;
             ResetFpsStats();
             savedYaw = yaw;

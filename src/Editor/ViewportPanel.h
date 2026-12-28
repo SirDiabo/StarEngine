@@ -116,6 +116,7 @@ private:
     int selectedActorIndex = -1;
 
     bool playing = false;
+    bool playRequested = false;
     LogPanel* logPanel = nullptr;
 
     bool flying = false;
