@@ -1085,6 +1085,17 @@ void RegisterActorNodes() {
     };
     NodeRegistry::Get().RegisterNode(removeLocalPlayer);
 
+    NodeTemplate setSplitscreen = playerNode("Set_Splitscreen");
+    setSplitscreen.createPins = [](Node* node) {
+        node->inputs.push_back({"In", PinType::Exec, true, false});
+        node->inputs.push_back({"Enabled", PinType::Boolean, true, false, 0, "true"});
+        node->outputs.push_back({"Out", PinType::Exec, false, true});
+    };
+    setSplitscreen.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        for (const Pin& p : node.inputs) if (p.name == "Enabled") Players::SetSplitscreen(p.defaultValue == "true");
+    };
+    NodeRegistry::Get().RegisterNode(setSplitscreen);
+
     NodeTemplate getPlayerInfo;
     getPlayerInfo.type = "Get_Player_Info";
     getPlayerInfo.category = "Actor";

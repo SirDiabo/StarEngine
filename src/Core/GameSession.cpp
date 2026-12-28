@@ -177,13 +177,15 @@ void UpdateActiveCamera(Camera3D& camera) {
     Actor* camActor = World::Get().GetViewTarget();
     if (!camActor) camActor = SpawnFallbackSpectator(camera);
     else unviewedFrames = 0;
-    if (!camActor) return;
+    if (camActor) ApplyCamera(*camActor, camera);
+}
 
-    CameraComponent* cc = camActor->GetCameraComponent();
+void ApplyCamera(const Actor& camActor, Camera3D& camera) {
+    CameraComponent* cc = camActor.GetCameraComponent();
     if (!cc) return;
 
-    Vector3 compPos = camActor->GetComponentWorldPosition(cc);
-    Vector3 compRot = camActor->GetComponentWorldRotation(cc);
+    Vector3 compPos = camActor.GetComponentWorldPosition(cc);
+    Vector3 compRot = camActor.GetComponentWorldRotation(cc);
     Vector3 forward = RotationForwardVector(compRot);
     camera.position = compPos;
     camera.target = Vector3Add(compPos, forward);

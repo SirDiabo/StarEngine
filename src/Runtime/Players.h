@@ -30,6 +30,15 @@ constexpr int MaxPlayers = 64;
 constexpr int MaxId = 0x00FFFFFF;
 constexpr uint32_t NetIdBase = 0x20000000u;
 
+struct View {
+    Actor* player = nullptr;
+    Actor* viewTarget = nullptr;
+    float x = 0.0f;
+    float y = 0.0f;
+    float width = 1.0f;
+    float height = 1.0f;
+};
+
 struct InputSource {
     Actor* player = nullptr;
     int id = -1;
@@ -75,6 +84,11 @@ Actor* GetViewTarget(const Actor* player);
 void SetViewTarget(Actor* player, Actor* target);
 
 std::vector<InputSource> InputSources(const Actor* actor);
+
+void SetSplitscreen(bool enabled);
+std::vector<View> Views();
+bool UsesMouse(const Actor* player);
+std::string WidgetDevice(const Actor* player, const std::string& componentDevice);
 void Forget(const Actor* actor);
 
 }

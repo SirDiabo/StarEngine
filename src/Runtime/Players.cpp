@@ -23,6 +23,7 @@ std::vector<Actor*> spawned;
 int nextId = 0;
 uint64_t nextPossession = 1;
 bool mirrored = false;
+bool splitscreen = true;
 std::map<int, uint32_t> mirroredView;
 
 bool HasAuthority() {
@@ -97,6 +98,7 @@ void DropAll() {
 }
 
 void Reset() {
+    splitscreen = true;
     mirrored = false;
     mirroredView.clear();
     roster.clear();
@@ -373,6 +375,59 @@ std::vector<InputSource> InputSources(const Actor* actor) {
         if (IsPrimary(player)) return { { player, player->GetPlayerInfo()->id, {} } };
     }
     return { InputSource{} };
+}
+
+void SetSplitscreen(bool enabled) {
+    splitscreen = enabled;
+}
+
+std::vector<View> Views() {
+    std::vector<Actor*> locals;
+    for (Actor* player : spawned) {
+        const PlayerInfo* info = player->GetPlayerInfo();
+        if (info && info->isLocal && !World::Get().IsPendingDestroy(player)) locals.push_back(player);
+    }
+    std::sort(locals.begin(), locals.end(), [](const Actor* a, const Actor* b) {
+        const bool first = IsPrimary(a), second = IsPrimary(b);
+        if (first != second) return first;
+        return a->GetPlayerInfo()->id < b->GetPlayerInfo()->id;
+    });
+    if ((int)locals.size() > MaxLocal) locals.resize(MaxLocal);
+
+    if (!splitscreen || locals.size() < 2) {
+        View view;
+        view.player = locals.empty() ? nullptr : locals.front();
+        view.viewTarget = World::Get().GetViewTarget();
+        return { view };
+    }
+
+    const int columns = locals.size() > 2 ? 2 : 1;
+    std::vector<View> views;
+    for (size_t i = 0; i < locals.size(); i++) {
+        View view;
+        view.player = locals[i];
+        view.viewTarget = GetViewTarget(locals[i]);
+        view.width = 1.0f / columns;
+        view.height = 0.5f;
+        view.x = view.width * (float)(i % columns);
+        view.y = view.height * (float)(i / columns);
+        views.push_back(view);
+    }
+    return views;
+}
+
+bool UsesMouse(const Actor* player) {
+    if (!player || !player->GetPlayerInfo()) return true;
+    const std::vector<std::string> devices = DevicesOf(*player->GetPlayerInfo());
+    return std::find(devices.begin(), devices.end(), "Keyboard+Mouse") != devices.end();
+}
+
+std::string WidgetDevice(const Actor* player, const std::string& componentDevice) {
+    if (componentDevice != "Unclaimed" || !player || !player->GetPlayerInfo()) return componentDevice;
+    const auto locals = std::count_if(roster.begin(), roster.end(), [](const PlayerInfo& info) { return info.isLocal; });
+    if (locals < 2) return componentDevice;
+    const std::vector<std::string> devices = DevicesOf(*player->GetPlayerInfo());
+    return devices.empty() ? componentDevice : devices.front();
 }
 
 void Forget(const Actor* actor) {

@@ -717,6 +717,10 @@ Value M_player_unpossess(Runtime&, Value& s, std::vector<Value>&) {
     Players::Unpossess(RequirePlayer(s, "unpossess"));
     return Value::Void();
 }
+Value Fn_set_splitscreen(Runtime&, std::vector<Value>& a) {
+    Players::SetSplitscreen(a[0].b);
+    return Value::Void();
+}
 Value Fn_add_local_player(Runtime&, std::vector<Value>& a) {
     Actor* player = Players::AddLocal(a[0].s);
     return player ? MakeActorValue(player) : Value::Object(Kind::Actor, 0);
@@ -854,6 +858,7 @@ const std::vector<BuiltinDef>& Builtins() {
         { "any_input_key", {}, 0, T(Kind::String), RetRule::Fixed, false, Fn_any_input_key },
         { "set_view_target", { ActorT() }, 1, T(Kind::Void), RetRule::Fixed, false, Fn_set_view_target },
         { "get_view_target", {}, 0, ActorT(), RetRule::Fixed, false, Fn_get_view_target },
+        { "set_splitscreen", { T(Kind::Bool) }, 1, T(Kind::Void), RetRule::Fixed, false, Fn_set_splitscreen },
         { "add_local_player", { T(Kind::String) }, 1, MakeObjectType(Kind::Actor, "Player"), RetRule::Fixed, false, Fn_add_local_player },
         { "remove_local_player", { MakeObjectType(Kind::Actor, "Player") }, 1, T(Kind::Bool), RetRule::Fixed, false, Fn_remove_local_player },
         { "set_input_focus", { ActorT() }, 1, T(Kind::Void), RetRule::Fixed, false, Fn_set_input_focus },
