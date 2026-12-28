@@ -90,7 +90,9 @@ void RenderSplit(const Camera3D& camera, RenderTexture2D target, Color clearColo
             GameSession::ApplyCamera(*views[i].viewTarget, cell.camera);
         }
         cell.hasCamera = true;
+        World::Get().SetRenderViewer(views[i].viewTarget);
         RenderView(cell.camera, cell.texture, clearColor);
+        World::Get().SetRenderViewer(nullptr);
     }
 
     BeginTextureMode(target);

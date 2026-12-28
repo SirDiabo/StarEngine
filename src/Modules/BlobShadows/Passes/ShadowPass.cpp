@@ -141,7 +141,7 @@ void Run() {
 
     {
         PROFILE_RENDER_SCOPE("Blob Shadow Decals");
-        const Actor* viewer = World::Get().GetViewTarget();
+        const Actor* viewer = World::Get().GetRenderViewer();
         for (const auto& actorPtr : World::Get().GetActors()) {
             Actor* actor = actorPtr.get();
             if (!actor) continue;

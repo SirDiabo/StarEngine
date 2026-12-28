@@ -104,7 +104,7 @@ void SceneRenderer::DrawWorldActors(Camera3D camera) {
     SceneRenderer::Stats stats;
     batchCount = 0;
     pendingBillboards.clear();
-    const Actor* viewer = World::Get().GetViewTarget();
+    const Actor* viewer = World::Get().GetRenderViewer();
 
     for (const auto& actor : World::Get().GetActors()) {
         for (Component* comp : actor->GetComponents()) {

@@ -84,6 +84,7 @@ bool Project::Load(const std::string& path) {
         else if (key == "playerActor" && EngineClasses::IsProjectClassRef(value)) settings.playerActorClass = value;
         else if (key == "defaultMap") settings.editorDefaultMapPath = value;
         else if (key == "renderer") settings.renderer = GameRendererFromName(value);
+        else if (key == "twoPlayerSplit") settings.splitLeftRight = value != "TopBottom";
         else if (key == "saveEncryptionKey") settings.saveEncryptionKey = value;
         else if (key == "icon") settings.iconPath = value;
         else if (key == "gameVersion" && GameVersion::IsValid(value)) settings.gameVersion = value;
@@ -149,6 +150,7 @@ void Project::Save() {
     out << "modeActor=" << settings.modeActorClass << "\n";
     out << "playerActor=" << settings.playerActorClass << "\n";
     out << "renderer=" << GameRendererName(settings.renderer) << "\n";
+    out << "twoPlayerSplit=" << (settings.splitLeftRight ? "LeftRight" : "TopBottom") << "\n";
     out << "saveEncryptionKey=" << settings.saveEncryptionKey << "\n";
     out << "icon=" << settings.iconPath << "\n";
     out << "gameVersion=" << settings.gameVersion << "\n";

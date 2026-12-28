@@ -284,7 +284,7 @@ void DrawShadowCasters(const void* excludeOwner, const Culling::Frustum& frustum
         FlushShadowBatches(instancing);
         return;
     }
-    const Actor* viewer = World::Get().GetViewTarget();
+    const Actor* viewer = World::Get().GetRenderViewer();
     for (const auto& actorPtr : World::Get().GetActors()) {
         Actor* actor = actorPtr.get();
         if (!actor || actor == excludeOwner) continue;

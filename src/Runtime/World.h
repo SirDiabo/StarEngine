@@ -36,6 +36,8 @@ public:
     const std::vector<uint32_t>& GetDestroyedLevelNetIds() const { return destroyedLevelNetIds; }
 
     Actor* GetViewTarget() const { return viewTarget; }
+    const Actor* GetRenderViewer() const { return renderViewer ? renderViewer : viewTarget; }
+    void SetRenderViewer(const Actor* viewer) { renderViewer = viewer; }
     void SetViewTarget(Actor* actor);
 
     Actor* GetInputFocus() const { return inputFocus; }
@@ -70,6 +72,7 @@ private:
     bool bulkDestroying = false;
     bool playing = false;
     Actor* viewTarget = nullptr;
+    const Actor* renderViewer = nullptr;
     Actor* inputFocus = nullptr;
     uint32_t nextNetId = 1;
     uint32_t levelSerial = 0;

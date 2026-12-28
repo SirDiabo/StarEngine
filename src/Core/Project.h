@@ -19,6 +19,7 @@ struct ProjectSettings {
     std::string modeActorClass;
     std::string playerActorClass;
     GameRenderer renderer = GameRenderer::Hardware;
+    bool splitLeftRight = true;
     std::vector<std::string> disabledModules;
     std::string saveEncryptionKey;
     std::string iconPath;

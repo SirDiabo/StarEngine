@@ -120,9 +120,11 @@ private:
     DropdownFieldElement* gameMapField = nullptr;
 
     ChoicePopup rendererPopup;
+    ChoicePopup splitPopup;
     ChoicePopup shadingTypePopup;
     ChoicePopup moduleChoicePopup;
     DropdownFieldElement* rendererField = nullptr;
+    DropdownFieldElement* splitField = nullptr;
     DropdownFieldElement* shadingField = nullptr;
     TextElement* renderScaleField = nullptr;
     std::vector<std::string> shadingOptionIds;

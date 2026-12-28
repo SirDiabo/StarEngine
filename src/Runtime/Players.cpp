@@ -401,14 +401,15 @@ std::vector<View> Views() {
         return { view };
     }
 
-    const int columns = locals.size() > 2 ? 2 : 1;
+    const bool leftRight = locals.size() == 2 && Project::Get().GetSettings().splitLeftRight;
+    const int columns = locals.size() > 2 || leftRight ? 2 : 1;
     std::vector<View> views;
     for (size_t i = 0; i < locals.size(); i++) {
         View view;
         view.player = locals[i];
         view.viewTarget = GetViewTarget(locals[i]);
         view.width = 1.0f / columns;
-        view.height = 0.5f;
+        view.height = leftRight ? 1.0f : 0.5f;
         view.x = view.width * (float)(i % columns);
         view.y = view.height * (float)(i / columns);
         views.push_back(view);

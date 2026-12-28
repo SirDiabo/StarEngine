@@ -102,6 +102,7 @@ void ProjectSettingsTab::RefreshFromProject() {
     mapPicker.Close();
     gameMapPicker.Close();
     rendererPopup.Close();
+    splitPopup.Close();
     shadingTypePopup.Close();
     slotPopup.Close();
     moduleChoicePopup.Close();
@@ -160,6 +161,7 @@ void ProjectSettingsTab::BuildPage(int category, VerticalBoxElement* content) {
     gameActorError = nullptr;
     gameMapField = nullptr;
     rendererField = nullptr;
+    splitField = nullptr;
     shadingField = nullptr;
     renderScaleField = nullptr;
     moduleChoiceFields.clear();
@@ -227,6 +229,11 @@ void ProjectSettingsTab::PollPopups() {
     int rendererChoice = 0;
     if (rendererPopup.Render(rendererChoice)) {
         settings.renderer = rendererChoice == 1 ? GameRenderer::Software : GameRenderer::Hardware;
+    }
+
+    int splitChoice = 0;
+    if (splitPopup.Render(splitChoice)) {
+        settings.splitLeftRight = splitChoice == 0;
     }
 
     int shadingChoice = 0;
@@ -526,7 +533,7 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
     SettingsUI::Heading(page, "Rendering", "");
 
     rendererField = SettingsUI::MakeDropdown([this]() {
-        if (rendererPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !rendererField) return;
+        if (rendererPopup.IsOpen() || splitPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !rendererField) return;
         Rectangle r = rendererField->lastResolvedRect;
         rendererPopup.Open({ r.x, r.y + r.height }, r.width, {
             { "Hardware (OpenGL)", true, "" },
@@ -537,8 +544,20 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
     SettingsUI::Description(page, "Only affects packaged games; the editor always uses Hardware.", false, SettingsUI::kFormIndent);
     SettingsUI::Spacer(page, 8.0f);
 
+    splitField = SettingsUI::MakeDropdown([this]() {
+        if (rendererPopup.IsOpen() || splitPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !splitField) return;
+        Rectangle r = splitField->lastResolvedRect;
+        splitPopup.Open({ r.x, r.y + r.height }, r.width, {
+            { "Left and Right", true, "" },
+            { "Top and Bottom", true, "" },
+        });
+    });
+    SettingsUI::AddFormRow(page, "Two Player Split", splitField);
+    SettingsUI::Description(page, "How the screen is divided between two local players. Three or four always use quarters.", false, SettingsUI::kFormIndent);
+    SettingsUI::Spacer(page, 8.0f);
+
     shadingField = SettingsUI::MakeDropdown([this]() {
-        if (rendererPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !shadingField) return;
+        if (rendererPopup.IsOpen() || splitPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !shadingField) return;
         shadingOptionIds.clear();
         std::vector<ChoiceOption> choices;
         for (const ShadingTechnique& option : ShadingTechniqueRegistry::Get().GetAllOptions()) {
@@ -590,7 +609,7 @@ void ProjectSettingsTab::BuildModuleRows(SettingsUI::Page& page) {
 
         if (row.kind == ModuleSettingRow::Kind::Choice) {
             DropdownFieldElement* field = SettingsUI::MakeDropdown([this, i]() {
-                if (rendererPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !moduleChoiceFields[i]) return;
+                if (rendererPopup.IsOpen() || splitPopup.IsOpen() || shadingTypePopup.IsOpen() || moduleChoicePopup.IsOpen() || !moduleChoiceFields[i]) return;
                 moduleChoiceRow = i;
                 std::vector<ChoiceOption> choices;
                 for (const std::string& choice : moduleRows[i].choices) choices.push_back({ choice, true, "" });
@@ -724,6 +743,10 @@ void ProjectSettingsTab::UpdateRenderingPage() {
     ProjectSettings& settings = Project::Get().GetSettings();
     if (rendererField) {
         rendererField->text = settings.renderer == GameRenderer::Software ? "Software (CPU, no GPU required)" : "Hardware (OpenGL)";
+    }
+
+    if (splitField) {
+        splitField->text = settings.splitLeftRight ? "Left and Right" : "Top and Bottom";
     }
 
     if (shadingField) {
