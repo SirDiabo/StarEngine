@@ -12,6 +12,7 @@ struct ActorTransform {
     std::array<float, 3> rotation = {};
     std::array<float, 3> controlRotation = {};
     std::array<float, 3> velocity = {};
+    bool grounded = false;
 };
 
 namespace ActorSync {

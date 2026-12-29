@@ -182,6 +182,13 @@ void UpdateActiveCamera(Camera3D& camera) {
     if (camActor) ApplyCamera(*camActor, camera);
 }
 
+void RestoreLocalPlay() {
+    World& world = World::Get();
+    if (!world.IsPlaying() || world.HasPendingLevelLoad()) return;
+    WorldSpawner::SpawnAllDeferred();
+    if (!world.GetPlayer(0)) Players::SpawnForLevel(true);
+}
+
 void ApplyCamera(const Actor& camActor, Camera3D& camera) {
     CameraComponent* cc = camActor.GetCameraComponent();
     if (!cc) return;

@@ -144,6 +144,12 @@ void WorldSpawner::SpawnMapActors(const StarMap& map, bool authority) {
     }
 }
 
+void WorldSpawner::SpawnAllDeferred() {
+    const std::unordered_map<std::string, ActorInstance> remaining = std::move(deferred);
+    deferred.clear();
+    for (const auto& entry : remaining) SpawnActorFromInstance(entry.second);
+}
+
 bool WorldSpawner::SpawnDeferred(const std::string& persistentId, uint32_t netId) {
     const auto found = deferred.find(persistentId);
     if (found == deferred.end()) return false;

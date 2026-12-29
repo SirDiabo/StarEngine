@@ -11,4 +11,5 @@ namespace WorldSpawner {
     Actor* SpawnActorFromInstance(const ActorInstance& inst, const std::function<void(Actor&)>& configure = {});
     void SpawnMapActors(const StarMap& map, bool authority = true);
     bool SpawnDeferred(const std::string& persistentId, uint32_t netId);
+    void SpawnAllDeferred();
 }

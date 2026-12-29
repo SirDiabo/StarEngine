@@ -7,6 +7,7 @@
 
 #include "Core/RotationMath.h"
 #include "Runtime/Actor.h"
+#include "Runtime/Components/PhysicsComponent.h"
 #include "Runtime/Players.h"
 #include "Runtime/World.h"
 #include "raymath.h"
@@ -64,7 +65,7 @@ bool Usable(const std::array<float, 3>& v) {
 
 bool Same(const ActorTransform& a, const ActorTransform& b) {
     return a.position == b.position && a.rotation == b.rotation
-        && a.controlRotation == b.controlRotation && a.velocity == b.velocity;
+        && a.controlRotation == b.controlRotation && a.velocity == b.velocity && a.grounded == b.grounded;
 }
 
 Vector3 TurnToward(Vector3 from, Vector3 to, float fraction) {
@@ -96,8 +97,9 @@ std::vector<ActorTransform> Capture(bool isHost, double now) {
     for (const auto& actor : World::Get().GetActors()) {
         if (!Moves(*actor) || World::Get().IsPendingDestroy(actor.get())) continue;
         if (!isHost && OwnedElsewhere(*actor, false)) continue;
+        const PhysicsComponent* physics = actor->GetPhysicsComponent();
         const ActorTransform current{ actor->GetNetId(), Pack(actor->position), Pack(actor->rotation),
-                                      Pack(actor->controlRotation), Pack(actor->velocity) };
+                                      Pack(actor->controlRotation), Pack(actor->velocity), physics && physics->grounded };
         Sent& last = sent[current.netId];
         if (last.time > 0.0 && now - last.time < ResendSeconds && Same(last.transform, current)) continue;
         last = { current, now };
@@ -139,6 +141,7 @@ void Update(float deltaTime, bool isHost) {
         actor->rotation = snap ? Unpack(to.rotation) : TurnToward(actor->rotation, Unpack(to.rotation), fraction);
         actor->controlRotation = snap ? Unpack(to.controlRotation) : TurnToward(actor->controlRotation, Unpack(to.controlRotation), fraction);
         actor->velocity = Unpack(to.velocity);
+        if (PhysicsComponent* physics = actor->GetPhysicsComponent()) physics->grounded = to.grounded;
     }
 }
 

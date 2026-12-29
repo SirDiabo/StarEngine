@@ -11,5 +11,6 @@ bool UpdateLevelChange(StarMap& map);
 void EndSession();
 void UpdateActiveCamera(Camera3D& camera);
 void ApplyCamera(const Actor& viewTarget, Camera3D& camera);
+void RestoreLocalPlay();
 
 }
