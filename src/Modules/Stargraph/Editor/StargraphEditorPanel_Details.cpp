@@ -91,6 +91,23 @@ const std::vector<std::string>& ReplicationOptions() {
     return options;
 }
 
+const std::vector<std::string>& EventReplicationOptions() {
+    static const std::vector<std::string> options = { "Local", "Run on Server", "Run on All", "Run on Owner" };
+    return options;
+}
+
+int EventReplicationIndex(ReplicationMode mode) {
+    return IsEventMode(mode) ? (int)mode - (int)ReplicationMode::RunOnServer + 1 : 0;
+}
+
+ReplicationMode EventReplicationFromName(const std::string& name) {
+    const std::vector<std::string>& options = EventReplicationOptions();
+    for (size_t i = 1; i < options.size(); i++) {
+        if (options[i] == name) return (ReplicationMode)((int)ReplicationMode::RunOnServer + (int)i - 1);
+    }
+    return ReplicationMode::Local;
+}
+
 int ReplicationIndex(const std::string& name) {
     const std::vector<std::string>& options = ReplicationOptions();
     for (size_t i = 0; i < options.size(); i++) if (options[i] == name) return (int)i;
@@ -484,13 +501,13 @@ void StargraphEditorPanel::BuildCustomEventRows(std::vector<PropertyRow>& rows, 
     rows.push_back(StringRow("ev.name", "Event Name", node->title, [this, nodeId](const std::string& value) {
         if (Node* n = DetailNode(nodeId)) { n->title = value; isDirty = true; }
     }));
-    rows.push_back(EnumRow("ev.repl", "Replication", ReplicationOptions()[(int)node->eventReplication], ReplicationOptions(),
+    rows.push_back(EnumRow("ev.repl", "Replication", EventReplicationOptions()[EventReplicationIndex(node->eventReplication)], EventReplicationOptions(),
         [this, nodeId](const std::string& name) {
-            if (Node* n = DetailNode(nodeId)) { n->eventReplication = (ReplicationMode)ReplicationIndex(name); isDirty = true; }
+            if (Node* n = DetailNode(nodeId)) { n->eventReplication = EventReplicationFromName(name); isDirty = true; }
         }));
     if (node->eventReplication != ReplicationMode::Local) {
-        rows.push_back(BoolRow("ev.rel", "Reliable", node->eventReliable, [this, nodeId](bool value) {
-            if (Node* n = DetailNode(nodeId)) { n->eventReliable = value; isDirty = true; }
+        rows.push_back(BoolRow("ev.unrel", "Unreliable", node->eventUnreliable, [this, nodeId](bool value) {
+            if (Node* n = DetailNode(nodeId)) { n->eventUnreliable = value; isDirty = true; }
         }));
     }
 

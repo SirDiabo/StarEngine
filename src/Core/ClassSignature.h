@@ -42,7 +42,7 @@ struct SigEvent {
     std::string name;
     std::vector<SigParam> params;
     ReplicationMode replication = ReplicationMode::Local;
-    bool reliable = false;
+    bool unreliable = false;
 };
 
 struct ClassSignature {

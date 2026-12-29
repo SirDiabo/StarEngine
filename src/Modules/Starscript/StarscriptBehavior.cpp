@@ -198,4 +198,8 @@ bool StarscriptBehavior::FindEventReplication(const std::string& eventName, Repl
     return instance.FindCustomEvent(eventName, outMode);
 }
 
+bool StarscriptBehavior::IsEventUnreliable(const std::string& eventName) {
+    return instance.IsCustomEventUnreliable(eventName);
+}
+
 }

@@ -59,7 +59,7 @@ struct Expr {
     const EventDef* eventDef = nullptr;
     std::vector<std::string> paramNames;
     ReplicationMode replication = ReplicationMode::Local;
-    bool reliable = false;
+    bool unreliable = false;
 };
 
 enum class StmtKind { VarDecl, Assign, ExprStmt, If, While, For, Return, Break, Continue, Pass, Await };
@@ -143,7 +143,7 @@ struct EventDef {
     int numLocals = 0;
     std::vector<Annotation> annotations;
     ReplicationMode replication = ReplicationMode::Local;
-    bool reliable = false;
+    bool unreliable = false;
     bool hasAwait = false;
     int line = 0;
     int column = 0;

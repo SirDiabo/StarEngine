@@ -264,6 +264,11 @@ bool StargraphBehavior::FindEventReplication(const std::string& eventName, Repli
     return true;
 }
 
+bool StargraphBehavior::IsEventUnreliable(const std::string& eventName) {
+    Node* eventNode = graph.FindCustomEventByName(eventName);
+    return eventNode && eventNode->eventUnreliable;
+}
+
 void StargraphBehavior::OnConstruct(Widget* owner) {
     ExecutionContext ctx;
     ctx.widget = owner;

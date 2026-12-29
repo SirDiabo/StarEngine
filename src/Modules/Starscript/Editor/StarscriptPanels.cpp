@@ -188,8 +188,9 @@ void StarscriptOutlinePanel::Render() {
             for (size_t i = 0; i < e->params.size(); i++) { if (i) label += ", "; label += e->params[i].name; }
             label += ")";
             std::string tag;
-            if (e->replication == ReplicationMode::Replicated) tag = "replicated";
-            else if (e->replication == ReplicationMode::ServerOnly) tag = "server only";
+            if (e->replication == ReplicationMode::RunOnServer) tag = "server";
+            else if (e->replication == ReplicationMode::RunOnAll) tag = "all";
+            else if (e->replication == ReplicationMode::RunOnOwner) tag = "owner";
             rows.push_back({ label, tag, e->line - 1, false, theme.textPrimary });
         }
         for (const SigEvent& ev : inherited.events) {

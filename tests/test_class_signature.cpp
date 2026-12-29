@@ -30,7 +30,7 @@ TEST(members_are_found_by_name) {
     ClassSignature signature;
     signature.variables.push_back({ "Health", { SigKind::Int, false, "" }, ReplicationMode::Replicated, true, "100", {} });
     signature.functions.push_back({ "Heal", { { "Amount", { SigKind::Float, false, "" } } }, { { "Result", { SigKind::Bool, false, "" } } }, false });
-    signature.events.push_back({ "Hit", { { "Damage", { SigKind::Int, false, "" } } }, ReplicationMode::ServerOnly, true });
+    signature.events.push_back({ "Hit", { { "Damage", { SigKind::Int, false, "" } } }, ReplicationMode::RunOnServer, true });
 
     REQUIRE(signature.FindVariable("Health") != nullptr);
     CHECK(signature.FindVariable("Health")->exposeOnSpawn);
@@ -40,7 +40,7 @@ TEST(members_are_found_by_name) {
     CHECK(signature.FindFunction("Heal")->params.size() == 1 && signature.FindFunction("Heal")->returns.size() == 1);
     CHECK(signature.FindFunction("Hit") == nullptr);
     REQUIRE(signature.FindEvent("Hit") != nullptr);
-    CHECK(signature.FindEvent("Hit")->reliable && signature.FindEvent("Hit")->replication == ReplicationMode::ServerOnly);
+    CHECK(signature.FindEvent("Hit")->unreliable && signature.FindEvent("Hit")->replication == ReplicationMode::RunOnServer);
     CHECK(signature.FindEvent("Heal") == nullptr);
 
     ClassSignature empty;

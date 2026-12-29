@@ -352,6 +352,22 @@ Actor* Owner(const Actor* actor) {
     return owner;
 }
 
+bool IsOwnedBy(const Actor* actor, uint64_t connectionId) {
+    if (!actor || connectionId == 0) return false;
+    for (const Actor* player : spawned) {
+        const PlayerInfo* info = player->GetPlayerInfo();
+        if (info->connectionId == connectionId && (player == actor || player->playerControl.possessed == actor)) return true;
+    }
+    return false;
+}
+
+bool IsOwnedLocally(const Actor* actor) {
+    for (const Actor* player : spawned) {
+        if (player->GetPlayerInfo()->isLocal && (player == actor || player->playerControl.possessed == actor)) return true;
+    }
+    return false;
+}
+
 Actor* GetViewTarget(const Actor* player) {
     if (!player) return nullptr;
     return IsPrimary(player) ? World::Get().GetViewTarget() : player->playerControl.viewTarget;

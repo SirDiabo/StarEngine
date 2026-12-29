@@ -91,7 +91,7 @@ ClassSignature DescribeStargraphClass(const Stargraph& graph) {
         SigEvent entry;
         entry.name = node.title;
         entry.replication = node.eventReplication;
-        entry.reliable = node.eventReliable;
+        entry.unreliable = node.eventUnreliable;
         for (const Pin& pin : node.outputs) {
             SigParam param;
             if (PinToSigParam(pin, param)) entry.params.push_back(std::move(param));

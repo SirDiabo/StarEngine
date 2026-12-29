@@ -136,7 +136,7 @@ private:
                 e.paramNames.push_back(p.name);
             }
         }
-        if (event) { e.replication = event->replication; e.reliable = event->reliable; }
+        if (event) { e.replication = event->replication; e.unreliable = event->unreliable; }
         if (external) e.resolution = function ? Resolution::ExternalFunction : Resolution::ExternalEvent;
         else if (function) e.resolution = explicitParent ? Resolution::ParentFunction : Resolution::InheritedFunction;
         else e.resolution = explicitParent ? Resolution::ParentEvent : Resolution::InheritedEvent;
@@ -305,8 +305,12 @@ private:
                 Error(a.line, a.column, "Annotations are only supported on custom events");
                 continue;
             }
-            const bool known = a.name == "replicated" || a.name == "server_only" || a.name == "reliable";
-            if (!known) {
+            if (a.name == "replicated" || a.name == "server_only") {
+                Error(a.line, a.column, "'@" + a.name + "' is for variables. On events use @server, @all or @owner");
+                continue;
+            }
+            const bool isMode = a.name == "server" || a.name == "all" || a.name == "owner";
+            if (!isMode && a.name != "unreliable") {
                 Error(a.line, a.column, "Unknown event annotation '@" + a.name + "'");
                 continue;
             }
@@ -314,9 +318,11 @@ private:
                 Error(a.line, a.column, "Widget events cannot be replicated");
                 continue;
             }
-            if (a.name == "replicated") e.replication = ReplicationMode::Replicated;
-            else if (a.name == "server_only") e.replication = ReplicationMode::ServerOnly;
-            else e.reliable = true;
+            if (!isMode) e.unreliable = true;
+            else if (IsEventMode(e.replication)) Error(a.line, a.column, "An event can only have one of @server, @all and @owner");
+            else if (a.name == "server") e.replication = ReplicationMode::RunOnServer;
+            else if (a.name == "all") e.replication = ReplicationMode::RunOnAll;
+            else e.replication = ReplicationMode::RunOnOwner;
         }
     }
 

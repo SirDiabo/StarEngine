@@ -153,7 +153,7 @@ struct Node {
     std::string normalizeKey;
 
     ReplicationMode eventReplication = ReplicationMode::Local;
-    bool eventReliable = false;
+    bool eventUnreliable = false;
 
     std::vector<std::string> execCases;
 

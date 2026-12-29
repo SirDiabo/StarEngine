@@ -24,6 +24,7 @@ public:
     bool FindReplicatedVariable(const std::string& name, ReplicationMode& outMode) override;
     void SetReplicatedVariable(const std::string& name, const std::string& value) override;
     bool FindEventReplication(const std::string& eventName, ReplicationMode& outMode) override;
+    bool IsEventUnreliable(const std::string& eventName) override;
 
     bool DefinesEvent(const std::string& eventName) const override;
     bool CallActorFunction(Actor* owner, const std::string& name, const BehaviorCallParams& args, std::string& result) override;

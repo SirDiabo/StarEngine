@@ -1,5 +1,5 @@
 #include "Core/AudioEffectRegistry.h"
-#include "Runtime/Networking/ActorSync.h"
+#include "Runtime/Networking/EventRouting.h"
 #include <filesystem>
 #include "Runtime/LevelReferences.h"
 #include "Runtime/EngineClasses.h"
@@ -267,23 +267,12 @@ Value Fn_send_event(Runtime& rt, std::vector<Value>& a) {
     EventParams params;
     for (size_t n = 2; n < a.size(); n++) params.emplace_back("p" + std::to_string(n - 2), SerializeForEvent(a[n]));
 
-    if (ActorBehavior* behavior = target->GetBehavior()) behavior->OnCustomEvent(target, eventName, params);
-
-    NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-    if (backend) {
-        ActorBehavior* behavior = target->GetBehavior();
-        ReplicationMode mode = ReplicationMode::Local;
-        if (behavior && behavior->FindEventReplication(eventName, mode) && mode != ReplicationMode::Local && ActorSync::CanSync(target)) {
-            bool allowed = mode == ReplicationMode::Replicated || backend->HasAuthority();
-            if (allowed) {
-                ReplicatedEventCall call;
-                call.netId = target->GetNetId();
-                call.eventName = eventName;
-                call.params = params;
-                backend->SendEventCall(call, false);
-            }
-        }
-    }
+    ActorBehavior* behavior = target->GetBehavior();
+    if (!behavior) return Value::Void();
+    ReplicationMode mode = ReplicationMode::Local;
+    if (behavior->FindEventReplication(eventName, mode)
+        && !EventRouting::Route(target, eventName, mode, behavior->IsEventUnreliable(eventName), params)) return Value::Void();
+    behavior->OnCustomEvent(target, eventName, params);
     return Value::Void();
 }
 

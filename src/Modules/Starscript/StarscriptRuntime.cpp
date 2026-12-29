@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "Runtime/Networking/EventRouting.h"
 #include "Runtime/Networking/ActorSync.h"
 #include "Runtime/Players.h"
 #include "StarscriptRuntime.h"
@@ -124,6 +125,14 @@ bool Instance::FindCustomEvent(const std::string& name, ReplicationMode& outMode
     if (!program) return false;
     for (const auto& e : program->events) {
         if (e->kind == EventKind::Custom && e->name == name) { outMode = e->replication; return true; }
+    }
+    return false;
+}
+
+bool Instance::IsCustomEventUnreliable(const std::string& name) const {
+    if (!program) return false;
+    for (const auto& e : program->events) {
+        if (e->kind == EventKind::Custom && e->name == name) { return e->unreliable; }
     }
     return false;
 }
@@ -654,6 +663,13 @@ WidgetElement* Instance::FindElementByName(const std::string& id) {
 }
 
 void Instance::CallEventFromScript(const EventDef& event, std::vector<Value>& args) {
+    if (!widget && IsEventMode(event.replication)) {
+        EventRouting::Params sent;
+        for (size_t n = 0; n < event.params.size() && n < args.size(); n++)
+            sent.emplace_back(event.params[n].name, SerializeArg(args[n]));
+        if (!EventRouting::Route(owner, event.name, event.replication, event.unreliable, sent)) return;
+    }
+
     if (chain && chain->IsOverridden(chainLevel, event.name, true)) {
         BehaviorCallParams params;
         for (size_t n = 0; n < event.params.size() && n < args.size(); n++)
@@ -664,19 +680,6 @@ void Instance::CallEventFromScript(const EventDef& event, std::vector<Value>& ar
     } else {
         RunEventBody(event, args);
     }
-
-    NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-    if (!backend || !owner || event.replication == ReplicationMode::Local || !ActorSync::CanSync(owner)) return;
-    bool allowed = event.replication == ReplicationMode::Replicated || backend->HasAuthority();
-    if (!allowed) return;
-
-    ReplicatedEventCall call;
-    call.netId = owner->GetNetId();
-    call.eventName = event.name;
-    call.reliable = event.reliable;
-    for (size_t n = 0; n < event.params.size() && n < args.size(); n++)
-        call.params.emplace_back(event.params[n].name, SerializeArg(args[n]));
-    backend->SendEventCall(call, false);
 }
 
 bool Instance::CallOverride(const FuncDef& func, const std::vector<Value>& args, Value& out) {
@@ -788,18 +791,9 @@ Value Instance::CallInherited(const Expr& e, Frame& frame) {
         case Resolution::ParentFunction: chain->CallParentFunction(chainLevel, owner, e.name, params, result); break;
         case Resolution::ParentEvent: chain->CallParentEvent(chainLevel, owner, e.name, params); break;
         default: {
+            if (!EventRouting::Route(target, e.name, e.replication, e.unreliable, params)) break;
             if (external) target->GetBehavior()->OnCustomEvent(target, e.name, params);
             else chain->CallChainEvent(owner, e.name, params);
-            NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-            if (backend && target && e.replication != ReplicationMode::Local && ActorSync::CanSync(target) &&
-                (e.replication == ReplicationMode::Replicated || backend->HasAuthority())) {
-                ReplicatedEventCall call;
-                call.netId = target->GetNetId();
-                call.eventName = e.name;
-                call.reliable = e.reliable;
-                call.params = params;
-                backend->SendEventCall(call, false);
-            }
             break;
         }
     }

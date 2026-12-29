@@ -102,7 +102,7 @@ ClassSignature DescribeProgram(const Program& program) {
         event.name = def->name;
         event.params = ToSigParams(def->params);
         event.replication = def->replication;
-        event.reliable = def->reliable;
+        event.unreliable = def->unreliable;
         signature.events.push_back(std::move(event));
     }
     return signature;
@@ -323,8 +323,10 @@ std::string OverrideSource(const ClassSignature& parent, const std::string& name
     }
 
     std::string out;
-    if (event && event->replication == ReplicationMode::Replicated) out += "@replicated\n";
-    if (event && event->replication == ReplicationMode::ServerOnly) out += "@server\n";
+    if (event && event->replication == ReplicationMode::RunOnServer) out += "@server\n";
+    if (event && event->replication == ReplicationMode::RunOnAll) out += "@all\n";
+    if (event && event->replication == ReplicationMode::RunOnOwner) out += "@owner\n";
+    if (event && event->unreliable) out += "@unreliable\n";
     out += (event ? "event " : "func ") + name + "(" + declared + ")";
     const bool returns = function && !function->returns.empty();
     if (returns) out += " -> " + typeName(function->returns[0].type);

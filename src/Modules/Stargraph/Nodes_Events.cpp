@@ -1,5 +1,5 @@
 #include "Runtime/ChainedBehavior.h"
-#include "Runtime/Networking/ActorSync.h"
+#include "Runtime/Networking/EventRouting.h"
 #include "Nodes_Events.h"
 #include "Runtime/EngineClasses.h"
 #include "NodeRegistry.h"
@@ -162,32 +162,15 @@ void RegisterEventNodes() {
         }
         if (eventName.empty() || !target) return;
 
-        if (target == ctx.actor && !dynamic_cast<ChainedBehavior*>(target->GetBehavior())) {
-            GraphExecutor::RunCustomEvent(graph, eventName, ctx, params);
-        } else if (ActorBehavior* behavior = target->GetBehavior()) {
-            behavior->OnCustomEvent(target, eventName, params);
-        }
+        ActorBehavior* behavior = target->GetBehavior();
+        ReplicationMode mode = ReplicationMode::Local;
+        if (behavior && behavior->FindEventReplication(eventName, mode)
+            && !EventRouting::Route(target, eventName, mode, behavior->IsEventUnreliable(eventName), params)) return;
 
-        NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
-        if (backend) {
-            Node* eventDef = nullptr;
-            if (target == ctx.actor) {
-                eventDef = graph.FindCustomEventByName(eventName);
-            } else if (auto* targetBehavior = dynamic_cast<StargraphBehavior*>(target->GetBehavior())) {
-                eventDef = targetBehavior->GetGraph().FindCustomEventByName(eventName);
-            }
-            if (eventDef && eventDef->eventReplication != ReplicationMode::Local && ActorSync::CanSync(target)) {
-                bool allowed = eventDef->eventReplication == ReplicationMode::Replicated ||
-                                (eventDef->eventReplication == ReplicationMode::ServerOnly && backend->HasAuthority());
-                if (allowed) {
-                    ReplicatedEventCall call;
-                    call.netId = target->GetNetId();
-                    call.eventName = eventName;
-                    call.params = params;
-                    call.reliable = eventDef->eventReliable;
-                    backend->SendEventCall(call, false);
-                }
-            }
+        if (target == ctx.actor && !dynamic_cast<ChainedBehavior*>(behavior)) {
+            GraphExecutor::RunCustomEvent(graph, eventName, ctx, params);
+        } else if (behavior) {
+            behavior->OnCustomEvent(target, eventName, params);
         }
     };
     NodeRegistry::Get().RegisterNode(callCustomEvent);

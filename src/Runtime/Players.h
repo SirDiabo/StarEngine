@@ -79,6 +79,8 @@ bool Possess(Actor* player, Actor* target);
 bool Unpossess(Actor* player);
 Actor* Possessed(const Actor* player);
 Actor* Owner(const Actor* actor);
+bool IsOwnedBy(const Actor* actor, uint64_t connectionId);
+bool IsOwnedLocally(const Actor* actor);
 
 Actor* GetViewTarget(const Actor* player);
 void SetViewTarget(Actor* player, Actor* target);

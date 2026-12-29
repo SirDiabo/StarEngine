@@ -18,7 +18,8 @@ struct ReplicatedEventCall {
     uint32_t netId = 0;
     std::string eventName;
     std::vector<std::pair<std::string, std::string>> params;
-    bool reliable = false;
+    bool reliable = true;
+    uint64_t targetConnectionId = 0;
 
     uint64_t sourceConnectionId = 0;
 };

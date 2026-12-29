@@ -1,4 +1,5 @@
 #include "ReplicationManager.h"
+#include "EventRouting.h"
 #include "NetworkBackend.h"
 #include "Runtime/Actor.h"
 #include "Runtime/World.h"
@@ -30,7 +31,7 @@ bool ReplicationManager::ApplyValue(const ReplicatedPropertyUpdate& update, bool
     ReplicationMode mode = ReplicationMode::Local;
     if (!behavior->FindReplicatedVariable(update.variableName, mode)) return false;
     if (mode == ReplicationMode::Local) return false;
-    if (fromClient && mode == ReplicationMode::ServerOnly) return false;
+    if (fromClient) return false;
 
     behavior->SetReplicatedVariable(update.variableName, update.value);
     std::lock_guard<std::mutex> lock(lastSyncedValueMutex);
@@ -55,39 +56,22 @@ void ReplicationManager::PreTick() {
         if (Actor* actor = Actor::FindByNetId(netId)) World::Get().DestroyActor(actor);
     }
 
-    for (const ReplicatedPropertyUpdate& update : props) {
-        if (!ApplyValue(update, isHost)) continue;
-        if (isHost) backend->SendPropertyUpdate(update, true);
+    if (!isHost) {
+        for (const ReplicatedPropertyUpdate& update : props) ApplyValue(update, false);
     }
 
-    for (const ReplicatedEventCall& call : events) {
-        Actor* actor = Actor::FindByNetId(call.netId);
-        if (!actor) continue;
-        ActorBehavior* behavior = actor->GetBehavior();
-
-        if (isHost) {
-            ReplicationMode eventMode = ReplicationMode::Local;
-            bool known = behavior && behavior->FindEventReplication(call.eventName, eventMode);
-            if (known && eventMode == ReplicationMode::ServerOnly) continue;
-            if (known && eventMode == ReplicationMode::Replicated) {
-                backend->SendEventCall(call, true);
-            }
-        }
-
-        if (behavior) behavior->OnCustomEvent(actor, call.eventName, call.params);
-    }
+    for (const ReplicatedEventCall& call : events) EventRouting::Receive(call, isHost);
 }
 
 void ReplicationManager::PostTick() {
     NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
     if (!backend) return;
 
-    bool hasAuthority = backend->HasAuthority();
+    if (!backend->HasAuthority()) return;
 
     uint32_t currentNetId = 0;
     ReplicatedVariableVisitor visitor = [&](const std::string& name, const std::string& value, ReplicationMode mode) {
         if (mode == ReplicationMode::Local) return;
-        if (mode == ReplicationMode::ServerOnly && !hasAuthority) return;
 
         std::string key = SnapshotKey(currentNetId, name);
         {

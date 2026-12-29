@@ -83,6 +83,11 @@ bool ChainedBehavior::FindEventReplication(const std::string& eventName, Replica
     return level >= 0 && levels[(size_t)level]->FindEventReplication(eventName, outMode);
 }
 
+bool ChainedBehavior::IsEventUnreliable(const std::string& eventName) {
+    const int level = HandlerLevel(eventName, -1);
+    return level >= 0 && levels[(size_t)level]->IsEventUnreliable(eventName);
+}
+
 bool ChainedBehavior::DefinesEvent(const std::string& eventName) const {
     return HandlerLevel(eventName, -1) >= 0;
 }
