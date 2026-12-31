@@ -144,6 +144,7 @@ void CommitArray(Stargraph& graph, Node& node, ExecutionContext& ctx, const std:
 
     Node* source = FindSourceNode(graph, node);
     if (!source) return;
+    if (IsReadOnlyTarget(*source, ctx)) return;
     Variable* variable = ResolveVariableForNode(*source, graph, ctx);
     if (!variable) {
         SetBehaviorArray(*source, ctx, items);

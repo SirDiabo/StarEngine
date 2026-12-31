@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -10,6 +11,9 @@ constexpr const char* MapActor = "Map";
 constexpr const char* GameActor = "Game";
 constexpr const char* ModeActor = "Mode";
 constexpr const char* PlayerActor = "Player";
+
+constexpr uint32_t MapNetId = 0x10000000u;
+constexpr uint32_t ModeNetId = 0x10000001u;
 
 struct EngineEvent {
     std::string name;

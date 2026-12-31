@@ -20,6 +20,7 @@ public:
     void BeginPlay();
     void Tick(float deltaTime);
     bool IsHoldingBeginPlay() const;
+    bool IsHostOnlyCopy(const Actor* actor) const;
     std::vector<Actor*> FindActorsOfClass(const std::string& className) const;
     void ReleaseBeginPlay();
     void RunAfterBeginPlayRelease(std::function<void()> action);
@@ -75,6 +76,7 @@ private:
     bool bulkDestroying = false;
     bool playing = false;
     bool beginPlayPending = false;
+    bool hostOnlyWaiting = false;
     std::set<std::string> warnedClasses;
     std::vector<std::function<void()>> releaseActions;
     Actor* viewTarget = nullptr;

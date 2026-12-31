@@ -7,11 +7,13 @@
 
 #include "ActorSync.h"
 #include "NetworkBackend.h"
+#include "ReplicationManager.h"
 #include "Core/ObjectRefRegistry.h"
 #include "Runtime/Actor.h"
 #include "Runtime/ActorBehavior.h"
 #include "Runtime/Components/Component.h"
 #include "Runtime/World.h"
+#include "Runtime/EngineClasses.h"
 #include "Runtime/Players.h"
 #include "raylib.h"
 
@@ -144,12 +146,21 @@ bool Route(Actor* target, const std::string& eventName, ReplicationMode mode, bo
     if (backend->IsHost()) {
         if (mode == ReplicationMode::RunOnServer) return true;
         if (mode == ReplicationMode::RunOnAll) {
+            ReplicationManager::PostTick();
             Send(*backend, *target, eventName, unreliable, wire(), 0);
             return true;
         }
         const uint64_t owner = RemoteOwner(*target);
         if (owner == 0) return true;
+        ReplicationManager::PostTick();
         Send(*backend, *target, eventName, unreliable, wire(), owner);
+        return false;
+    }
+
+    if (World::Get().IsHostOnlyCopy(target)) {
+        if (refused.insert({ target->GetNetId(), eventName }).second) {
+            TraceLog(LOG_WARNING, "Networking: '%s' was not sent, only the host can call events on the game mode", eventName.c_str());
+        }
         return false;
     }
 
@@ -175,6 +186,7 @@ void Receive(const ReplicatedEventCall& call, bool isHost) {
     if (!behavior || !behavior->FindEventReplication(call.eventName, mode) || !IsEventMode(mode)) return;
 
     if (isHost) {
+        if (actor->GetEngineRole() == EngineClasses::ModeActor) return;
         if (!behavior->IsEventAnyone(call.eventName) && !Players::IsOwnedBy(actor, call.sourceConnectionId)) return;
         NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
         if (!backend) return;

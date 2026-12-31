@@ -80,7 +80,7 @@ Vector3 TurnToward(Vector3 from, Vector3 to, float fraction) {
 bool CanSync(const Actor* actor) {
     if (!actor) return false;
     if (actor->GetNetId() != 0) return true;
-    if (!actor->replicates && warned.insert(actor->GetName()).second) {
+    if (!actor->replicates && !actor->IsEngineObject() && warned.insert(actor->GetName()).second) {
         TraceLog(LOG_WARNING, "Networking: '%s' has replicated events but Actor Replicates is off, so they only run here", actor->GetName().c_str());
     }
     return false;

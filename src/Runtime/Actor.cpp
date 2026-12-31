@@ -45,7 +45,8 @@ Actor::~Actor() {
     attachedActors.clear();
     if (netId != 0) {
         std::lock_guard<std::mutex> lock(NetIdRegistryMutex());
-        NetIdRegistry().erase(netId);
+        const auto found = NetIdRegistry().find(netId);
+        if (found != NetIdRegistry().end() && found->second == this) NetIdRegistry().erase(found);
     }
     for (auto it = components.rbegin(); it != components.rend(); ++it) (*it)->DestroyOnce();
     delete behavior;

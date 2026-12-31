@@ -177,6 +177,11 @@ std::vector<Actor*> World::FindActorsOfClass(const std::string& className) const
     return matches;
 }
 
+bool World::IsHostOnlyCopy(const Actor* actor) const {
+    if (!actor || actor->GetEngineRole() != EngineClasses::ModeActor) return false;
+    return !NetworkBackendRegistry::Get().HasAuthority();
+}
+
 bool World::IsHoldingBeginPlay() const {
     const NetworkBackend* network = NetworkBackendRegistry::Get().GetActive();
     return network && !network->IsWorldReady();
@@ -187,13 +192,17 @@ void World::WarnIfNotReplicating(Actor& actor) {
     if (actor.replicates || !behavior || !behavior->HasNetworkMembers()) return;
     const std::string name = actor.GetActorClass().empty() ? actor.GetName() : actor.GetActorClass();
     if (!warnedClasses.insert(name).second) return;
-    const char* advice = actor.IsEngineObject() ? "this kind of actor cannot replicate" : "turn on Actor Replicates";
+    const char* advice = actor.IsEngineObject() ? "the Game actor stays on this machine" : "turn on Actor Replicates";
     TraceLog(LOG_WARNING, "Networking: '%s' has replicated variables or networked events but does not replicate, %s",
              name.c_str(), advice);
 }
 
 void World::BeginOrHold(Actor* actor) {
     WarnIfNotReplicating(*actor);
+    if (IsHostOnlyCopy(actor)) {
+        hostOnlyWaiting = true;
+        return;
+    }
     if (!actor->IsKeptAcrossLevels() && (beginPlayPending || IsHoldingBeginPlay())) {
         beginPlayPending = true;
         return;
@@ -202,8 +211,11 @@ void World::BeginOrHold(Actor* actor) {
 }
 
 void World::ReleaseBeginPlay() {
-    if (!playing || !beginPlayPending || IsHoldingBeginPlay()) return;
+    if (!playing || IsHoldingBeginPlay()) return;
+    const bool promoted = hostOnlyWaiting && NetworkBackendRegistry::Get().HasAuthority();
+    if (!beginPlayPending && !promoted) return;
     beginPlayPending = false;
+    if (promoted) hostOnlyWaiting = false;
     const auto order = [](const Actor& actor) {
         if (actor.GetPlayerInfo()) return 2;
         return actor.GetEngineRole() == EngineClasses::MapActor ? 1 : 0;
@@ -211,7 +223,7 @@ void World::ReleaseBeginPlay() {
     for (int step = 0; step < 3; step++) {
         for (size_t i = 0; i < actors.size(); i++) {
             Actor* actor = actors[i].get();
-            if (!actor->hasBegunPlay && !IsPendingDestroy(actor) && order(*actor) == step) actor->BeginPlay();
+            if (!actor->hasBegunPlay && !IsPendingDestroy(actor) && !IsHostOnlyCopy(actor) && order(*actor) == step) actor->BeginPlay();
         }
     }
     std::vector<std::function<void()>> actions;
@@ -364,6 +376,7 @@ void World::EndActors(bool keepPersistent) {
     releaseActions.clear();
     warnedClasses.clear();
     beginPlayPending = false;
+    hostOnlyWaiting = false;
     playing = false;
     Profiler::NotifyPlayState(false);
     viewTarget = nullptr;

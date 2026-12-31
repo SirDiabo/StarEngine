@@ -104,7 +104,7 @@ void RegisterFunctionNodes() {
             else args.emplace_back(p.name, p.defaultValue);
         }
         if (targetRef.empty() || functionName.empty()) return;
-        Actor* target = ObjectPinRef::ResolveAs<Actor>(node, targetRef, "Actor", ctx);
+        Actor* target = ObjectPinRef::ResolveMemberTarget(node, targetRef, ctx);
         if (!target || !target->GetBehavior()) return;
         std::vector<std::pair<std::string, std::string>> results;
         if (!target->GetBehavior()->CallActorFunctionMulti(target, functionName, args, results)) return;

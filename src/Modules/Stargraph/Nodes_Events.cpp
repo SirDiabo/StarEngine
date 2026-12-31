@@ -158,7 +158,7 @@ void RegisterEventNodes() {
         std::vector<std::pair<std::string, std::string>> params;
         for (const Pin& p : node.inputs) {
             if (p.name == "Event Name") eventName = p.defaultValue;
-            else if (p.name == "Target" && !p.defaultValue.empty()) target = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
+            else if (p.name == "Target" && !p.defaultValue.empty()) target = ObjectPinRef::ResolveMemberTarget(node, p.defaultValue, ctx);
             else if (p.name != "In") params.emplace_back(p.name, p.defaultValue);
         }
         if (eventName.empty() || !target) return;

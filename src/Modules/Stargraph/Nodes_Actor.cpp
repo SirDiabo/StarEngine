@@ -945,7 +945,7 @@ void RegisterActorNodes() {
     getActorName.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
         Actor* target = ctx.actor;
         for (const Pin& p : node.inputs) {
-            if (p.name == "Target" && !p.defaultValue.empty()) target = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
+            if (p.name == "Target" && !p.defaultValue.empty()) target = ObjectPinRef::ResolveMemberTarget(node, p.defaultValue, ctx);
         }
         for (Pin& p : node.outputs) if (p.name == "Name") p.defaultValue = target ? target->GetName() : std::string();
     };

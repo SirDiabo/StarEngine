@@ -53,6 +53,12 @@ static BehaviorCallParams LevelParams(const StarMap& map) {
     return { { "Level", relative.empty() ? map.sourcePath : relative } };
 }
 
+static void MakeShared(Actor& actor, uint32_t netId) {
+    actor.replicates = true;
+    actor.replicateMovement = false;
+    actor.SetNetId(netId);
+}
+
 static Actor* SpawnEngineActor(const std::string& role, std::string classPath) {
     ActorClassCache& classes = ActorClassCache::Get();
     if (!classPath.empty() && (!EngineClasses::IsProjectClassRef(classPath) || !classes.GetOrLoad(classPath)
@@ -65,7 +71,10 @@ static Actor* SpawnEngineActor(const std::string& role, std::string classPath) {
     instance.classAssetPath = classPath;
     instance.actorKind = role;
     instance.name = role;
-    return WorldSpawner::SpawnActorFromInstance(instance, [&role](Actor& actor) { actor.SetEngineRole(role); });
+    return WorldSpawner::SpawnActorFromInstance(instance, [&role](Actor& actor) {
+        actor.SetEngineRole(role);
+        if (role == EngineClasses::ModeActor) MakeShared(actor, EngineClasses::ModeNetId);
+    });
 }
 
 static void SpawnGameActor() {
@@ -103,7 +112,10 @@ static void SpawnMapActor(const StarMap& map) {
     instance.className = EngineClasses::Actor;
     instance.classAssetPath = classPath;
     instance.name = EngineClasses::MapActor;
-    WorldSpawner::SpawnActorFromInstance(instance, [](Actor& actor) { actor.SetEngineRole(EngineClasses::MapActor); });
+    WorldSpawner::SpawnActorFromInstance(instance, [](Actor& actor) {
+        actor.SetEngineRole(EngineClasses::MapActor);
+        MakeShared(actor, EngineClasses::MapNetId);
+    });
 }
 
 static void OpenLevel(const StarMap& map) {
@@ -114,7 +126,7 @@ static void OpenLevel(const StarMap& map) {
     const bool authority = !network || network->IsHost();
     WorldSpawner::SpawnMapActors(map, authority);
     levelModeClass = map.modeActor.empty() ? Project::Get().GetSettings().modeActorClass : map.modeActor;
-    if (authority) SpawnModeActor();
+    SpawnModeActor();
     SpawnMapActor(map);
     World::Get().BeginPlay();
     if (World::Get().IsHoldingBeginPlay()) FireJoinEvent();

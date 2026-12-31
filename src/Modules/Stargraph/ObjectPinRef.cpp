@@ -1,4 +1,5 @@
 #include "ObjectPinRef.h"
+#include "Runtime/EngineClasses.h"
 #include "ExecutionContext.h"
 #include "Core/ObjectRefRegistry.h"
 #include "Core/ObjectKindRegistry.h"
@@ -42,4 +43,15 @@ Object* ObjectPinRef::Resolve(const Node& node, const std::string& encodedValue,
     }
 
     return ObjectRefRegistry::Get().Resolve(id);
+}
+
+bool ObjectPinRef::IsMemberTarget(const std::string& nodeType, const std::string& pinName) {
+    if (pinName != "Target") return false;
+    return nodeType == "Get_Variable" || nodeType == "Set_Variable" || nodeType == "Call_Actor_Function"
+        || nodeType == "Call_Custom_Event" || nodeType == "Get_Actor_Name";
+}
+
+Actor* ObjectPinRef::ResolveMemberTarget(const Node& node, const std::string& encodedValue, ExecutionContext& ctx) {
+    const std::string kind = encodedValue.substr(0, encodedValue.find(':'));
+    return ResolveAs<Actor>(node, encodedValue, EngineClasses::IsObjectKind(kind) ? kind : std::string("Actor"), ctx);
 }

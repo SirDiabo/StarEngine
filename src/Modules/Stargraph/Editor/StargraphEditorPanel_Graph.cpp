@@ -1,3 +1,5 @@
+#include "Runtime/EngineClasses.h"
+#include "Modules/Stargraph/ObjectPinRef.h"
 #include "Runtime/ActorClassCache.h"
 #include "Editor/LevelItems.h"
 #include "Core/KeyLayout.h"
@@ -383,6 +385,7 @@ bool StargraphEditorPanel::PinsCompatible(int outputPinId, int inputPinId) const
     if (out->type == PinType::Wildcard || in->type == PinType::Wildcard) return true;
     if (out->type != in->type) return false;
     if (out->type == PinType::Object) {
+        if (ObjectPinRef::IsMemberTarget(inNode->type, in->name) && EngineClasses::IsObjectKind(EffectivePinObjectKind(outNode, *out))) return true;
         return ObjectKindRegistry::Get().IsCompatible(EffectivePinObjectKind(outNode, *out), EffectivePinObjectKind(inNode, *in));
     }
     return true;

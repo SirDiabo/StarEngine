@@ -55,6 +55,7 @@ std::vector<std::string> DevicesOf(const PlayerInfo& info) {
 }
 
 void Fire(const char* eventName, Actor* player) {
+    if (!NetworkBackendRegistry::Get().HasAuthority()) return;
     Actor* mode = World::Get().GetEngineActor(EngineClasses::ModeActor);
     if (!mode || !mode->GetBehavior()) return;
     mode->GetBehavior()->OnCustomEvent(mode, eventName, { { "Player", ObjectRefRegistry::Encode(player->GetObjectKind(), player->GetObjectId()) } });

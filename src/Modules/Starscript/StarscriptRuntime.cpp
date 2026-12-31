@@ -766,7 +766,12 @@ Value Instance::ReadExternal(const Expr& e, Frame& frame) {
 }
 
 void Instance::WriteExternal(const Expr& e, Frame& frame, const Value& value) {
-    ActorBehavior* behavior = TargetOf(e, frame)->GetBehavior();
+    Actor* target = TargetOf(e, frame);
+    if (target != owner && World::Get().IsHostOnlyCopy(target)) {
+        TraceLog(LOG_WARNING, "Networking: '%s' was not changed, only the host can set the game mode", e.name.c_str());
+        return;
+    }
+    ActorBehavior* behavior = target->GetBehavior();
     ReplicationMode mode;
     NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
     if (backend && behavior->FindReplicatedVariable(e.name, mode) && mode == ReplicationMode::ServerOnly && !backend->HasAuthority()) return;

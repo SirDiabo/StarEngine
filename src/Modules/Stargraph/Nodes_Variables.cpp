@@ -1,3 +1,4 @@
+#include "Runtime/World.h"
 #include "Nodes_Variables.h"
 #include "NodeRegistry.h"
 #include "Runtime/Networking/NetworkBackend.h"
@@ -9,7 +10,7 @@
 static Stargraph* ResolveVariableGraph(Node& node, Stargraph& graph, ExecutionContext& ctx) {
     for (const Pin& p : node.inputs) {
         if (p.name == "Target" && !p.defaultValue.empty()) {
-            Actor* target = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
+            Actor* target = ObjectPinRef::ResolveMemberTarget(node, p.defaultValue, ctx);
             if (!target) return nullptr;
             if (target == ctx.actor) return &graph;
             auto* behavior = dynamic_cast<StargraphBehavior*>(target->GetBehavior());
@@ -19,12 +20,22 @@ static Stargraph* ResolveVariableGraph(Node& node, Stargraph& graph, ExecutionCo
     return &graph;
 }
 
+bool IsReadOnlyTarget(Node& node, ExecutionContext& ctx) {
+    Actor* actor = ctx.actor;
+    for (const Pin& p : node.inputs) {
+        if (p.name == "Target" && !p.defaultValue.empty()) actor = ObjectPinRef::ResolveMemberTarget(node, p.defaultValue, ctx);
+    }
+    if (actor == ctx.actor || !World::Get().IsHostOnlyCopy(actor)) return false;
+    TraceLog(LOG_WARNING, "Networking: the variable was not changed, only the host can set the game mode");
+    return true;
+}
+
 static bool BehaviorVariable(Node& node, ExecutionContext& ctx, const std::string* setValue, std::string* getValue, void*) {
     std::string varName;
     Actor* actor = ctx.actor;
     for (const Pin& p : node.inputs) {
         if (p.name == "Variable_Name") varName = p.defaultValue;
-        if (p.name == "Target" && !p.defaultValue.empty()) actor = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
+        if (p.name == "Target" && !p.defaultValue.empty()) actor = ObjectPinRef::ResolveMemberTarget(node, p.defaultValue, ctx);
     }
     if (!actor || varName.empty() || !actor->GetBehavior()) return false;
     ActorBehavior* behavior = actor->GetBehavior();
@@ -99,6 +110,7 @@ void RegisterVariableNodes() {
         for (const Pin& p : node.inputs) {
             if (p.name == "Value") value = p.defaultValue;
         }
+        if (IsReadOnlyTarget(node, ctx)) return;
         Variable* v = ResolveVariableForNode(node, graph, ctx);
         if (v) {
             if (v->replication == ReplicationMode::ServerOnly && !NetworkBackendRegistry::Get().HasAuthority()) return;

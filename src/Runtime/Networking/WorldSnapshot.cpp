@@ -27,7 +27,7 @@ void Build(WorldSnapshot& out) {
         Actor* actor = actorPtr.get();
         if (actor->GetNetId() == 0 || world.IsPendingDestroy(actor)) continue;
         if (actor->IsRuntimeSpawned()) out.spawns.push_back(RuntimeSpawn::MakeSpawnMessage(actor));
-        else if (!actor->GetPlayerInfo()) out.levelActors.push_back({ actor->GetNetId(), actor->GetPersistentId() });
+        else if (!actor->IsEngineObject()) out.levelActors.push_back({ actor->GetNetId(), actor->GetPersistentId() });
 
         ActorBehavior* behavior = actor->GetBehavior();
         if (!behavior) continue;
