@@ -41,6 +41,7 @@ public:
     virtual ~NetworkBackend() = default;
 
     virtual bool IsHost() const = 0;
+    virtual bool IsWorldReady() const { return true; }
 
     virtual bool HasAuthority() const { return IsHost(); }
 

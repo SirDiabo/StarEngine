@@ -59,6 +59,7 @@ void RegisterEventNodes() {
         node.moduleName = "Stargraph";
         node.isEvent = true;
         node.engineBase = engineEvent.base;
+        node.otherEngineBase = engineEvent.otherBase;
         const std::string param = engineEvent.param;
         const std::string paramKind = engineEvent.paramKind;
         node.createPins = [param, paramKind](Node* created) {

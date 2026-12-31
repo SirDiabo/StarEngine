@@ -1,6 +1,7 @@
 #include <cmath>
 #include "Core/RotationMath.h"
 #include "World.h"
+#include "EngineClasses.h"
 #include "Players.h"
 #include "SpectatorActor.h"
 #include "ProfilerLabels.h"
@@ -33,7 +34,7 @@ Actor* World::SpawnActorDeferred(const std::string& className, const std::string
 }
 
 void World::FinishSpawningActor(Actor* actor) {
-    if (playing && actor && !actor->hasBegunPlay) actor->BeginPlay();
+    if (playing && actor && !actor->hasBegunPlay) BeginOrHold(actor);
 }
 
 Actor* World::SpawnActor(const std::string& className, const std::string& name) {
@@ -153,13 +154,55 @@ void World::BeginPlay() {
     ReplicationManager::Reset();
     levelSerial++;
     for (size_t i = 0; i < actors.size(); i++) {
-        if (!actors[i]->hasBegunPlay) actors[i]->BeginPlay();
+        if (!actors[i]->hasBegunPlay) BeginOrHold(actors[i].get());
     }
+}
+
+bool World::IsHoldingBeginPlay() const {
+    const NetworkBackend* network = NetworkBackendRegistry::Get().GetActive();
+    return network && !network->IsWorldReady();
+}
+
+void World::BeginOrHold(Actor* actor) {
+    if (!actor->IsKeptAcrossLevels() && (beginPlayPending || IsHoldingBeginPlay())) {
+        beginPlayPending = true;
+        return;
+    }
+    actor->BeginPlay();
+}
+
+void World::ReleaseBeginPlay() {
+    if (!playing || !beginPlayPending || IsHoldingBeginPlay()) return;
+    beginPlayPending = false;
+    const auto order = [](const Actor& actor) {
+        if (actor.GetPlayerInfo()) return 2;
+        return actor.GetEngineRole() == EngineClasses::MapActor ? 1 : 0;
+    };
+    for (int step = 0; step < 3; step++) {
+        for (size_t i = 0; i < actors.size(); i++) {
+            Actor* actor = actors[i].get();
+            if (!actor->hasBegunPlay && !IsPendingDestroy(actor) && order(*actor) == step) actor->BeginPlay();
+        }
+    }
+    std::vector<std::function<void()>> actions;
+    actions.swap(releaseActions);
+    for (const auto& action : actions) action();
+}
+
+void World::RunAfterBeginPlayRelease(std::function<void()> action) {
+    if (IsHoldingBeginPlay()) {
+        beginPlayPending = true;
+        releaseActions.push_back(std::move(action));
+        return;
+    }
+    action();
 }
 
 void World::Tick(float deltaTime) {
     if (!playing) return;
     PROFILE_SCOPE("World Tick");
+
+    ReleaseBeginPlay();
 
     {
         PROFILE_SCOPE("Replication Pre-Tick");
@@ -189,6 +232,7 @@ void World::Tick(float deltaTime) {
             if (inputFocus && inputFocus != viewTarget) viewers.points[viewers.count++] = inputFocus->position;
         }
         for (size_t i = 0; i < actors.size(); i++) {
+            if (!actors[i]->hasBegunPlay) continue;
             float step = deltaTime;
             if (!actors[i]->PrepareTick(viewers, deltaTime, step)) continue;
             PROFILE_SCOPE_DYN(ProfilerLabels::ForActor(*actors[i]));
@@ -220,7 +264,7 @@ void World::Tick(float deltaTime) {
         PROFILE_SCOPE("Mouse Cursor");
         bool shouldLockMouse = SpectatorActor::WantsCursor();
         for (const auto& actor : actors) {
-            if (actor->GetPlayerInfo() && actor->GetPlayerInfo()->isLocal && !actor->showMouseCursor) {
+            if (actor->hasBegunPlay && actor->GetPlayerInfo() && actor->GetPlayerInfo()->isLocal && !actor->showMouseCursor) {
                 shouldLockMouse = true;
                 break;
             }
@@ -281,12 +325,14 @@ void World::EndActors(bool keepPersistent) {
     bulkDestroying = true;
     for (Actor* actor : current) {
         if (keepPersistent && actor->IsKeptAcrossLevels()) continue;
-        actor->EndPlay();
+        if (actor->hasBegunPlay) actor->EndPlay();
         DestroyActor(actor);
     }
     FlushDestroyQueue();
     bulkDestroying = false;
     destroyedLevelActorIds.clear();
+    releaseActions.clear();
+    beginPlayPending = false;
     playing = false;
     Profiler::NotifyPlayState(false);
     viewTarget = nullptr;

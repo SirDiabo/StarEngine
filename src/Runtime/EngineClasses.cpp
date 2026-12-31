@@ -35,6 +35,7 @@ const std::vector<EngineEvent>& Events() {
     static const std::vector<EngineEvent> events = {
         { "Init", GameActor, "", "" },
         { "Quit", GameActor, "", "" },
+        { "Join", GameActor, "", "", MapActor },
         { "LevelLoading", GameActor, "Level", "" },
         { "LevelLoaded", GameActor, "Level", "" },
         { "PlayerJoin", ModeActor, "Player", PlayerActor },

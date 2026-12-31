@@ -46,6 +46,7 @@ public:
     void CallEventFromScript(const EventDef& event, std::vector<Value>& args);
     bool FindCustomEvent(const std::string& name, ReplicationMode& outMode) const;
     bool IsCustomEventUnreliable(const std::string& name) const;
+    std::vector<size_t> FindObjectParams(const std::string& name, const EventParams& params, bool lists) const;
 
     int FindVariable(const std::string& name) const;
     Value& GlobalAt(int index) { return globals[(size_t)index]; }

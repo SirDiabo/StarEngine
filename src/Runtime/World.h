@@ -18,6 +18,9 @@ public:
 
     void BeginPlay();
     void Tick(float deltaTime);
+    bool IsHoldingBeginPlay() const;
+    void ReleaseBeginPlay();
+    void RunAfterBeginPlayRelease(std::function<void()> action);
     void EndPlay();
     void EndLevel();
     Actor* GetEngineActor(const std::string& role) const;
@@ -69,6 +72,8 @@ private:
     std::vector<std::string> destroyedLevelActorIds;
     bool bulkDestroying = false;
     bool playing = false;
+    bool beginPlayPending = false;
+    std::vector<std::function<void()>> releaseActions;
     Actor* viewTarget = nullptr;
     const Actor* renderViewer = nullptr;
     Actor* inputFocus = nullptr;
@@ -86,6 +91,7 @@ private:
     };
     std::vector<NamedPreTickHook> preTickHooks;
 
+    void BeginOrHold(Actor* actor);
     void FlushDestroyQueue();
     void EndActors(bool keepPersistent);
 };

@@ -43,6 +43,8 @@ public:
     void SetReplicatedVariable(const std::string& name, const std::string& value) override;
     bool FindEventReplication(const std::string& eventName, ReplicationMode& outMode) override;
     bool IsEventUnreliable(const std::string& eventName) override;
+    std::vector<EventParamKind> DescribeEventParams(const std::string& eventName,
+                                                    const std::vector<std::pair<std::string, std::string>>& params) override;
 
     void OnConstruct(Widget* owner) override;
     void OnTick(Widget* owner, float deltaTime) override;

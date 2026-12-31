@@ -88,6 +88,13 @@ bool ChainedBehavior::IsEventUnreliable(const std::string& eventName) {
     return level >= 0 && levels[(size_t)level]->IsEventUnreliable(eventName);
 }
 
+std::vector<EventParamKind> ChainedBehavior::DescribeEventParams(const std::string& eventName,
+                                                                 const std::vector<std::pair<std::string, std::string>>& params) {
+    const int level = HandlerLevel(eventName, -1);
+    if (level < 0) return ActorBehavior::DescribeEventParams(eventName, params);
+    return levels[(size_t)level]->DescribeEventParams(eventName, params);
+}
+
 bool ChainedBehavior::DefinesEvent(const std::string& eventName) const {
     return HandlerLevel(eventName, -1) >= 0;
 }

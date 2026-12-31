@@ -58,6 +58,18 @@ std::string NormalizeParamName(const std::string& name) {
     return out;
 }
 
+int SelectParam(const EventDef& event, size_t index, const EventParams& params) {
+    const std::string wanted = NormalizeParamName(event.params[index].name);
+    for (size_t n = 0; n < params.size(); n++) {
+        if (NormalizeParamName(params[n].first) == wanted) return (int)n;
+    }
+    return index < params.size() ? (int)index : -1;
+}
+
+bool IsObjectType(Kind kind) {
+    return kind == Kind::Actor || kind == Kind::Element || kind == Kind::Component;
+}
+
 }
 
 Instance::Instance(std::shared_ptr<Program> programToRun) : program(std::move(programToRun)) {
@@ -127,6 +139,22 @@ bool Instance::FindCustomEvent(const std::string& name, ReplicationMode& outMode
         if (e->kind == EventKind::Custom && e->name == name) { outMode = e->replication; return true; }
     }
     return false;
+}
+
+std::vector<size_t> Instance::FindObjectParams(const std::string& name, const EventParams& params, bool lists) const {
+    std::vector<size_t> found;
+    if (!program) return found;
+    for (const auto& e : program->events) {
+        if (e->kind != EventKind::Custom || e->name != name) continue;
+        for (size_t n = 0; n < e->params.size(); n++) {
+            const SType& type = e->params[n].type;
+            const bool matches = lists ? type.kind == Kind::Array && IsObjectType(MakeType(type.elem).kind) : IsObjectType(type.kind);
+            const int chosen = matches ? SelectParam(*e, n, params) : -1;
+            if (chosen >= 0) found.push_back((size_t)chosen);
+        }
+        break;
+    }
+    return found;
 }
 
 bool Instance::IsCustomEventUnreliable(const std::string& name) const {
@@ -551,12 +579,8 @@ bool Instance::BindParams(const EventDef& event, const EventParams& params, std:
     outArgs.clear();
     for (size_t n = 0; n < event.params.size(); n++) {
         const ParamDef& declared = event.params[n];
-        const std::string wanted = NormalizeParamName(declared.name);
-        const std::string* text = nullptr;
-        for (const auto& p : params) {
-            if (NormalizeParamName(p.first) == wanted) { text = &p.second; break; }
-        }
-        if (!text && n < params.size()) text = &params[n].second;
+        const int chosen = SelectParam(event, n, params);
+        const std::string* text = chosen >= 0 ? &params[(size_t)chosen].second : nullptr;
         outArgs.push_back(text ? Deserialize(declared.type, *text) : Value::Default(declared.type));
     }
     return true;

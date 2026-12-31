@@ -42,6 +42,12 @@ static void FireGameEvent(const char* name, const BehaviorCallParams& params = {
     if (game && game->GetBehavior()) game->GetBehavior()->OnCustomEvent(game, name, params);
 }
 
+static void FireJoinEvent() {
+    FireGameEvent("Join");
+    Actor* map = World::Get().GetEngineActor(EngineClasses::MapActor);
+    if (map && map->GetBehavior()) map->GetBehavior()->OnCustomEvent(map, "Join", BehaviorCallParams{});
+}
+
 static BehaviorCallParams LevelParams(const StarMap& map) {
     const std::string relative = ContentPathResolver::MakeRelative(map.sourcePath);
     return { { "Level", relative.empty() ? map.sourcePath : relative } };
@@ -108,7 +114,8 @@ static void OpenLevel(const StarMap& map) {
     }
     SpawnMapActor(map);
     World::Get().BeginPlay();
-    FireGameEvent("LevelLoaded", LevelParams(map));
+    if (World::Get().IsHoldingBeginPlay()) FireJoinEvent();
+    World::Get().RunAfterBeginPlayRelease([params = LevelParams(map)] { FireGameEvent("LevelLoaded", params); });
     Players::SpawnForLevel(authority);
 }
 
@@ -177,8 +184,8 @@ void UpdateActiveCamera(Camera3D& camera) {
     if (actors.empty()) return;
 
     Actor* camActor = World::Get().GetViewTarget();
-    if (!camActor) camActor = SpawnFallbackSpectator(camera);
-    else unviewedFrames = 0;
+    if (camActor) unviewedFrames = 0;
+    else if (!World::Get().IsHoldingBeginPlay()) camActor = SpawnFallbackSpectator(camera);
     if (camActor) ApplyCamera(*camActor, camera);
 }
 
@@ -186,6 +193,7 @@ void RestoreLocalPlay() {
     World& world = World::Get();
     if (!world.IsPlaying() || world.HasPendingLevelLoad()) return;
     WorldSpawner::SpawnAllDeferred();
+    world.ReleaseBeginPlay();
     if (!world.GetPlayer(0)) Players::SpawnForLevel(true);
 }
 

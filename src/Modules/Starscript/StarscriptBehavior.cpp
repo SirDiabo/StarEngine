@@ -202,4 +202,12 @@ bool StarscriptBehavior::IsEventUnreliable(const std::string& eventName) {
     return instance.IsCustomEventUnreliable(eventName);
 }
 
+std::vector<EventParamKind> StarscriptBehavior::DescribeEventParams(const std::string& eventName,
+                                                                    const std::vector<std::pair<std::string, std::string>>& params) {
+    std::vector<EventParamKind> kinds(params.size(), EventParamKind::Value);
+    for (size_t n : instance.FindObjectParams(eventName, params, false)) kinds[n] = EventParamKind::Object;
+    for (size_t n : instance.FindObjectParams(eventName, params, true)) kinds[n] = EventParamKind::ObjectList;
+    return kinds;
+}
+
 }

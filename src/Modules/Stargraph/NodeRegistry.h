@@ -13,6 +13,7 @@ struct NodeTemplate {
     bool latent = false;
     std::string menuLabel;
     std::string engineBase;
+    std::string otherEngineBase;
     std::string boundComponentType;
     std::string boundComponentEvent;
     std::string boundElementClass;

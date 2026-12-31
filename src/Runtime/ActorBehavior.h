@@ -19,6 +19,12 @@ struct SavableVariable {
 
 using ReplicatedVariableVisitor = std::function<void(const std::string& name, const std::string& value, ReplicationMode mode)>;
 
+enum class EventParamKind {
+    Value,
+    Object,
+    ObjectList
+};
+
 class ActorBehavior {
 public:
     virtual ~ActorBehavior() = default;
@@ -44,6 +50,10 @@ public:
     virtual void SetReplicatedVariable(const std::string& name, const std::string& value) {}
     virtual bool FindEventReplication(const std::string& eventName, ReplicationMode& outMode) { return false; }
     virtual bool IsEventUnreliable(const std::string& eventName) { return false; }
+    virtual std::vector<EventParamKind> DescribeEventParams(const std::string& eventName,
+                                                            const std::vector<std::pair<std::string, std::string>>& params) {
+        return std::vector<EventParamKind>(params.size(), EventParamKind::Value);
+    }
     virtual bool CallActorFunctionMulti(Actor* owner, const std::string& name, const BehaviorCallParams& args,
                                         std::vector<std::pair<std::string, std::string>>& results) {
         std::string result;

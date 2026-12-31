@@ -269,6 +269,22 @@ bool StargraphBehavior::IsEventUnreliable(const std::string& eventName) {
     return eventNode && eventNode->eventUnreliable;
 }
 
+std::vector<EventParamKind> StargraphBehavior::DescribeEventParams(const std::string& eventName,
+                                                                   const std::vector<std::pair<std::string, std::string>>& params) {
+    std::vector<EventParamKind> kinds(params.size(), EventParamKind::Value);
+    const Node* eventNode = graph.FindCustomEventByName(eventName);
+    if (!eventNode) return kinds;
+    for (size_t n = 0; n < params.size(); n++) {
+        for (const Pin& pin : eventNode->outputs) {
+            if (pin.name != params[n].first) continue;
+            if (pin.type == PinType::Object) kinds[n] = EventParamKind::Object;
+            else if (pin.type == PinType::Array && pin.elementType == PinType::Object) kinds[n] = EventParamKind::ObjectList;
+            break;
+        }
+    }
+    return kinds;
+}
+
 void StargraphBehavior::OnConstruct(Widget* owner) {
     ExecutionContext ctx;
     ctx.widget = owner;

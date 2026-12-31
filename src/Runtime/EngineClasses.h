@@ -16,6 +16,7 @@ struct EngineEvent {
     std::string base;
     std::string param;
     std::string paramKind;
+    std::string otherBase = {};
 };
 
 bool IsName(const std::string& name);
