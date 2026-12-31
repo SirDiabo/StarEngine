@@ -149,6 +149,29 @@ void RegisterTimerNodes() {
     };
     NodeRegistry::Get().RegisterNode(timerByName);
 
+    NodeTemplate timerState;
+    timerState.type = "Get_Timer_By_Function_Name";
+    timerState.category = "Timers";
+    timerState.moduleName = "Stargraph";
+    timerState.createPins = [](Node* node) {
+        node->inputs.push_back({"Target", PinType::Object, true, false, 0, "", false, "Actor"});
+        node->inputs.push_back({"Function Name", PinType::String, true, false, 0, ""});
+        node->outputs.push_back({"Active", PinType::Boolean, false, true});
+        node->outputs.push_back({"Time Remaining", PinType::Float, false, true});
+    };
+    timerState.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        ResolvedTimerTarget target = ResolveTimerTarget(node, ctx);
+        std::string name;
+        for (const Pin& p : node.inputs) if (p.name == "Function Name") name = p.defaultValue;
+        const bool active = target.owner && TimerManager::Get().IsNamedTimerActive(target.owner, name);
+        const float remaining = target.owner ? TimerManager::Get().NamedTimerRemaining(target.owner, name) : 0.0f;
+        for (Pin& p : node.outputs) {
+            if (p.name == "Active") p.defaultValue = active ? "true" : "false";
+            else if (p.name == "Time Remaining") p.defaultValue = std::to_string(remaining);
+        }
+    };
+    NodeRegistry::Get().RegisterNode(timerState);
+
     NodeTemplate pauseTimer;
     pauseTimer.type = "Pause_Timer_By_Function_Name";
     pauseTimer.category = "Timers";

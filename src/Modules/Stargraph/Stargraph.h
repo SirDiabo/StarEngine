@@ -251,6 +251,8 @@ public:
     void SyncFunctionCallNodes(const std::string& functionName);
     bool HasLatentNodes() const;
     void RefreshWildcardPins(Node* node);
+    static bool IsClassTypedNode(const std::string& nodeType);
+    void ApplyClassPin(Node& node);
     void RebuildDynamicExecOutputs(Node& node);
     bool AddExecCase(Node& node, const std::string& input);
     bool RemoveExecCase(Node& node, int caseIndex);

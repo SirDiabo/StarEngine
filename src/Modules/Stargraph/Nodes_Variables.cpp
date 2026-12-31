@@ -4,6 +4,7 @@
 #include "Runtime/Actor.h"
 #include "StargraphBehavior.h"
 #include "ObjectPinRef.h"
+#include "StargraphArray.h"
 
 static Stargraph* ResolveVariableGraph(Node& node, Stargraph& graph, ExecutionContext& ctx) {
     for (const Pin& p : node.inputs) {
@@ -30,9 +31,21 @@ static bool BehaviorVariable(Node& node, ExecutionContext& ctx, const std::strin
     if (setValue) {
         ReplicationMode mode;
         if (behavior->FindReplicatedVariable(varName, mode) && mode == ReplicationMode::ServerOnly && !NetworkBackendRegistry::Get().HasAuthority()) return false;
+        std::vector<std::string> current;
+        if (behavior->GetActorArray(varName, current)) return behavior->SetActorArray(varName, StarArray::Decode(*setValue));
         return behavior->SetActorVariable(varName, *setValue);
     }
+    std::vector<std::string> items;
+    if (getValue && behavior->GetActorArray(varName, items)) {
+        *getValue = StarArray::Encode(items);
+        return true;
+    }
     return getValue && behavior->GetActorVariable(varName, *getValue);
+}
+
+void SetBehaviorArray(Node& node, ExecutionContext& ctx, const std::vector<std::string>& items) {
+    const std::string encoded = StarArray::Encode(items);
+    BehaviorVariable(node, ctx, &encoded, nullptr, nullptr);
 }
 
 Variable* ResolveVariableForNode(Node& node, Stargraph& graph, ExecutionContext& ctx) {

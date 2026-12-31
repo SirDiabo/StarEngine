@@ -126,15 +126,23 @@ static void AddSignaturePins(Stargraph& graph, Node& node, bool isOutput, const 
     }
 }
 
-static bool IsActorClassSourceNode(const std::string& nodeType) {
-    return nodeType == "Cast_To_Class" || nodeType == "Get_Actor_Of_Class" || nodeType == "For_Each_Actor_Of_Class" || nodeType == "Spawn_Actor";
+static const std::vector<std::pair<std::string, std::string>>& QueryClassPickerEntries() {
+    static const std::vector<std::pair<std::string, std::string>> entries = [] {
+        std::vector<std::pair<std::string, std::string>> list = BasicActorClassPickerEntries();
+        for (const char* base : { "Actor", "Player" }) {
+            const bool listed = std::any_of(list.begin(), list.end(), [base](const auto& entry) { return entry.second == base; });
+            if (!listed) list.emplace_back(base, base);
+        }
+        return list;
+    }();
+    return entries;
 }
 
 static std::string EffectivePinObjectKind(const Node* node, const Pin& pin) {
     if (!node) return pin.objectKind;
     if (pin.isOutput && !node->componentClass.empty()) return node->componentClass;
-    if (pin.type == PinType::Object && pin.isOutput && IsActorClassSourceNode(node->type) &&
-        (pin.name == "As" || pin.name == "Out" || pin.name == "Current Actor" || pin.name == "Spawned Actor")) {
+    if ((pin.type == PinType::Object || pin.type == PinType::Array) && pin.isOutput && Stargraph::IsClassTypedNode(node->type) &&
+        (pin.name == "As" || pin.name == "Out" || pin.name == "Current Actor" || pin.name == "Spawned Actor" || pin.name == "Actors")) {
         for (const Pin& in : node->inputs) {
             if (in.name == "Class" && !in.defaultValue.empty()) return in.defaultValue;
         }
@@ -1656,7 +1664,7 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
                         editingPinId = 0;
                         listeningForKeyPinId = 0;
                     }
-                } else if (pin.name == "Class" && (node.type == "Cast_To_Class" || node.type == "Get_Actor_Of_Class" || node.type == "For_Each_Actor_Of_Class" || node.type == "Spawn_Actor")) {
+                } else if (pin.name == "Class" && Stargraph::IsClassTypedNode(node.type)) {
                     std::string classPath = pin.defaultValue.c_str();
                     std::string display = "None";
                     if (!classPath.empty()) {
@@ -1672,7 +1680,7 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
                     if (pressedInGraph(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, fieldRect) && !nodeMenuOpen) {
                         actorClassPickerPinId = pin.id;
                         actorClassPicker.OpenWithExtras({fieldRect.x, fieldRect.y + fieldRect.height}, ".staractor",
-                                                         BasicActorClassPickerEntries());
+                                                         node.type == "Spawn_Actor" ? BasicActorClassPickerEntries() : QueryClassPickerEntries());
                         editingPinId = 0;
                     }
                     if (actorClassPickerPinId == pin.id) {
@@ -1683,6 +1691,7 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
                                 ActorClassCache::Get().GetOrLoad(pickedClass);
                                 ObjectKindRegistry::Get().RegisterKindIfUnknown(pickedClass, "Actor");
                             }
+                            ActiveGraph().ApplyClassPin(node);
                             isDirty = true;
                             actorClassPickerPinId = 0;
                         }
@@ -2043,7 +2052,7 @@ if (CheckCollisionPointCircle(mousePos, pinPos, scaledRadius + 4) && CheckCollis
         const bool variable = nodeId.rfind("Get_External_Var:", 0) == 0;
         if (variable) DrawText("(Alt=Set)", (int)(mp.x + 18), (int)(mp.y + 18), 12, { 130, 130, 140, 255 });
         if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
-            if (CheckCollisionPointRec(mp, graphArea) && nodeId.rfind("Array:", 0) != 0) {
+            if (CheckCollisionPointRec(mp, graphArea)) {
                 if (variable && alt) nodeId = "Set_External_Var:" + nodeId.substr(17);
                 nodeMenuPos = mp;
                 filterCompatibleWithPin = -1;
@@ -2372,6 +2381,7 @@ void StargraphEditorPanel::SpawnNodeFromMenu(const std::string& nodeTypeIdIn, co
             if (const SigVariable* v = inherited.FindVariable(externalVarName)) {
                 Variable typed;
                 typed.type = PinTypeOf(v->type);
+                typed.isArray = v->type.isArray;
                 typed.objectKind = v->type.objectKind;
                 for (Pin& p : isExternalSet ? node->inputs : node->outputs)
                     if (p.name == "Value") { ApplyVariableToPin(p, typed); break; }

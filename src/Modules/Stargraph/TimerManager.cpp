@@ -107,6 +107,13 @@ bool TimerManager::IsNamedTimerActive(StargraphBehavior* owner, const std::strin
     return false;
 }
 
+float TimerManager::NamedTimerRemaining(StargraphBehavior* owner, const std::string& functionName) const {
+    for (const PendingTimer& t : timers) {
+        if (t.owner == owner && t.functionName == functionName) return t.remaining;
+    }
+    return 0.0f;
+}
+
 void TimerManager::ClearAllTimersForOwner(StargraphBehavior* owner) {
     timers.erase(std::remove_if(timers.begin(), timers.end(), [owner](const PendingTimer& t) {
         return t.owner == owner;

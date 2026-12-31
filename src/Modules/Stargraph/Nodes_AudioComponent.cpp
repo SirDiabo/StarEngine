@@ -415,6 +415,25 @@ void RegisterAudioComponentNodes() {
     };
     NodeRegistry::Get().RegisterNode(currentMarker);
 
+    NodeTemplate audioTime;
+    audioTime.type = "Get_Audio_Time";
+    audioTime.category = "Audio";
+    audioTime.moduleName = "Stargraph";
+    audioTime.createPins = [](Node* node) {
+        AddTargetPin(node);
+        node->outputs.push_back({"Position", PinType::Float, false, true});
+        node->outputs.push_back({"Duration", PinType::Float, false, true});
+    };
+    audioTime.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        AudioTarget target = ResolveTarget(node, ctx);
+        const AudioSource* source = target.component ? target.component->GetSource() : target.source;
+        for (Pin& p : node.outputs) {
+            if (p.name == "Position") p.defaultValue = std::to_string(source ? source->GetPosition() : 0.0);
+            else if (p.name == "Duration") p.defaultValue = std::to_string(source ? source->GetDuration() : 0.0);
+        }
+    };
+    NodeRegistry::Get().RegisterNode(audioTime);
+
     NodeTemplate isAudioPlaying;
     isAudioPlaying.type = "Is_Audio_Playing";
     isAudioPlaying.category = "Audio";

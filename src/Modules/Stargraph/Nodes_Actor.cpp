@@ -25,6 +25,7 @@
 #include <cstdlib>
 #include <fstream>
 #include "ObjectPinRef.h"
+#include "StargraphArray.h"
 
 namespace {
 
@@ -905,16 +906,50 @@ void RegisterActorNodes() {
         std::string className;
         for (const Pin& p : node.inputs) if (p.name == "Class") className = p.defaultValue;
 
-        Actor* found = nullptr;
-        for (const auto& actorPtr : World::Get().GetActors()) {
-            if (actorPtr->IsEngineObject()) continue;
-            if (ObjectKindRegistry::Get().IsCompatible(actorPtr->GetObjectKind(), className)) { found = actorPtr.get(); break; }
-        }
+        const std::vector<Actor*> matches = World::Get().FindActorsOfClass(className);
+        Actor* found = matches.empty() ? nullptr : matches.front();
         for (Pin& p : node.outputs) {
             if (p.name == "Out") p.defaultValue = found ? ObjectPinRef::Encode(found->GetObjectKind(), found->GetObjectId()) : "";
         }
     };
     NodeRegistry::Get().RegisterNode(getActorOfClass);
+
+    NodeTemplate getActorsOfClass;
+    getActorsOfClass.type = "Get_Actors_Of_Class";
+    getActorsOfClass.category = "Actor";
+    getActorsOfClass.moduleName = "Stargraph";
+    getActorsOfClass.createPins = [](Node* node) {
+        node->inputs.push_back({"Class", PinType::String, true, false, 0, ""});
+        node->outputs.push_back({"Actors", PinType::Array, false, true, 0, "", false, "Actor", PinType::Object});
+    };
+    getActorsOfClass.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        std::string className;
+        for (const Pin& p : node.inputs) if (p.name == "Class") className = p.defaultValue;
+
+        std::vector<std::string> items;
+        for (Actor* actor : World::Get().FindActorsOfClass(className)) {
+            items.push_back(ObjectPinRef::Encode(actor->GetObjectKind(), actor->GetObjectId()));
+        }
+        for (Pin& p : node.outputs) if (p.name == "Actors") p.defaultValue = StarArray::Encode(items);
+    };
+    NodeRegistry::Get().RegisterNode(getActorsOfClass);
+
+    NodeTemplate getActorName;
+    getActorName.type = "Get_Actor_Name";
+    getActorName.category = "Actor";
+    getActorName.moduleName = "Stargraph";
+    getActorName.createPins = [](Node* node) {
+        node->inputs.push_back({"Target", PinType::Object, true, false, 0, "", false, "Actor"});
+        node->outputs.push_back({"Name", PinType::String, false, true});
+    };
+    getActorName.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+        Actor* target = ctx.actor;
+        for (const Pin& p : node.inputs) {
+            if (p.name == "Target" && !p.defaultValue.empty()) target = ObjectPinRef::ResolveAs<Actor>(node, p.defaultValue, "Actor", ctx);
+        }
+        for (Pin& p : node.outputs) if (p.name == "Name") p.defaultValue = target ? target->GetName() : std::string();
+    };
+    NodeRegistry::Get().RegisterNode(getActorName);
 
     NodeTemplate getGameActor;
     getGameActor.type = "Get_Game_Actor";
@@ -1139,12 +1174,7 @@ void RegisterActorNodes() {
         std::string className;
         for (const Pin& p : node.inputs) if (p.name == "Class") className = p.defaultValue;
 
-        std::vector<Actor*> matches;
-        for (const auto& actorPtr : World::Get().GetActors()) {
-            if (actorPtr->IsEngineObject()) continue;
-            if (ObjectKindRegistry::Get().IsCompatible(actorPtr->GetObjectKind(), className)) matches.push_back(actorPtr.get());
-        }
-        for (Actor* actor : matches) {
+        for (Actor* actor : World::Get().FindActorsOfClass(className)) {
             for (Pin& p : node.outputs) {
                 if (p.name == "Current Actor") p.defaultValue = ObjectPinRef::Encode(actor->GetObjectKind(), actor->GetObjectId());
             }

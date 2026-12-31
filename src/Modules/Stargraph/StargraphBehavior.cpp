@@ -1,4 +1,5 @@
 #include "StargraphBehavior.h"
+#include "StargraphArray.h"
 #include "Runtime/EngineClasses.h"
 #include "GraphExecutor.h"
 #include "NodeRegistry.h"
@@ -197,7 +198,7 @@ bool StargraphBehavior::DefinesFunction(const std::string& name) const {
 bool StargraphBehavior::GetActorArray(const std::string& name, std::vector<std::string>& values) {
     const Variable* variable = graph.FindVariable(name);
     if (!variable || !variable->isArray) return false;
-    values = variable->arrayValues;
+    values = StarArray::Decode(variable->value);
     return true;
 }
 
@@ -205,6 +206,7 @@ bool StargraphBehavior::SetActorArray(const std::string& name, const std::vector
     Variable* variable = graph.FindVariable(name);
     if (!variable || !variable->isArray) return false;
     variable->arrayValues = values;
+    variable->value = StarArray::Encode(values);
     return true;
 }
 

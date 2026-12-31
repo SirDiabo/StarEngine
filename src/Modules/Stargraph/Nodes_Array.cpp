@@ -117,7 +117,7 @@ int ReadIndex(const Node& node) {
     return text.empty() ? 0 : std::atoi(text.c_str());
 }
 
-Variable* FindSourceVariable(Stargraph& graph, Node& node, ExecutionContext& ctx) {
+Node* FindSourceNode(Stargraph& graph, Node& node) {
     Node* current = &node;
     for (int hop = 0; hop < 32 && current; hop++) {
         const Pin* arrayInput = nullptr;
@@ -129,7 +129,7 @@ Variable* FindSourceVariable(Stargraph& graph, Node& node, ExecutionContext& ctx
         Node* source = graph.FindNodeByPinId(link->outputPinId);
         if (!source) return nullptr;
 
-        if (source->type == "Get_Variable") return ResolveVariableForNode(*source, graph, ctx);
+        if (source->type == "Get_Variable") return source;
 
         bool passesArrayThrough = source->type.rfind("Array_", 0) == 0;
         if (!passesArrayThrough) return nullptr;
@@ -142,8 +142,14 @@ void CommitArray(Stargraph& graph, Node& node, ExecutionContext& ctx, const std:
     std::string encoded = StarArray::Encode(items);
     SetOutput(node, "Array", encoded);
 
-    Variable* variable = FindSourceVariable(graph, node, ctx);
-    if (!variable || !variable->isArray) return;
+    Node* source = FindSourceNode(graph, node);
+    if (!source) return;
+    Variable* variable = ResolveVariableForNode(*source, graph, ctx);
+    if (!variable) {
+        SetBehaviorArray(*source, ctx, items);
+        return;
+    }
+    if (!variable->isArray) return;
     if (variable->replication == ReplicationMode::ServerOnly && !NetworkBackendRegistry::Get().HasAuthority()) return;
     variable->value = encoded;
 }

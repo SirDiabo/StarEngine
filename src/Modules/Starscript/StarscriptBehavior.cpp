@@ -1,4 +1,6 @@
 #include "StarscriptBehavior.h"
+#include "Core/ObjectRefRegistry.h"
+#include "Runtime/Object.h"
 #include "Runtime/PrintMessageLog.h"
 #include "raylib.h"
 
@@ -86,13 +88,21 @@ bool StarscriptBehavior::DefinesFunction(const std::string& name) const {
     return program && program->valid && program->funcIndex.count(name) > 0;
 }
 
+static std::string SerializeShared(const Value& value) {
+    if (value.kind == Kind::Actor || value.kind == Kind::Component || value.kind == Kind::Element) {
+        const Object* object = value.objectId == 0 ? nullptr : ObjectRefRegistry::Get().Resolve(value.objectId);
+        return object ? ObjectRefRegistry::Encode(object->GetObjectKind(), value.objectId) : std::string();
+    }
+    return Serialize(value);
+}
+
 bool StarscriptBehavior::GetActorArray(const std::string& name, std::vector<std::string>& values) {
     if (!program || !program->valid) return false;
     int index = instance.FindVariable(name);
     if (index < 0 || (size_t)index >= instance.GlobalCount() || program->vars[(size_t)index]->type.kind != Kind::Array) return false;
     values.clear();
     const Value& value = instance.GlobalAt(index);
-    if (value.arr) for (const Value& element : *value.arr) values.push_back(Serialize(element));
+    if (value.arr) for (const Value& element : *value.arr) values.push_back(SerializeShared(element));
     return true;
 }
 
@@ -111,7 +121,7 @@ bool StarscriptBehavior::GetActorVariable(const std::string& name, std::string& 
     if (!program || !program->valid) return false;
     int index = instance.FindVariable(name);
     if (index < 0 || (size_t)index >= instance.GlobalCount()) return false;
-    value = Serialize(instance.GlobalAt(index));
+    value = SerializeShared(instance.GlobalAt(index));
     return true;
 }
 

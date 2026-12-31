@@ -461,6 +461,28 @@ void Stargraph::RefreshCallFunctionPins(Node& callNode, Stargraph& host) {
     for (const std::string& name : toRemoveOut) host.RemoveDynamicPin(callNode, true, name);
 }
 
+bool Stargraph::IsClassTypedNode(const std::string& nodeType) {
+    return nodeType == "Cast_To_Class" || nodeType == "Get_Actor_Of_Class" || nodeType == "Get_Actors_Of_Class"
+        || nodeType == "For_Each_Actor_Of_Class" || nodeType == "Spawn_Actor";
+}
+
+void Stargraph::ApplyClassPin(Node& node) {
+    if (!IsClassTypedNode(node.type)) return;
+    std::string className;
+    for (const Pin& p : node.inputs) if (p.name == "Class") className = p.defaultValue;
+    for (Pin& p : node.outputs) {
+        if (p.type == PinType::Object || p.type == PinType::Array) p.objectKind = className.empty() ? "Actor" : className;
+    }
+    std::vector<Node*> linked;
+    for (const Link& link : links) {
+        for (const Pin& p : node.outputs) {
+            if (link.outputPinId != p.id) continue;
+            if (Node* target = FindNodeByPinId(link.inputPinId)) linked.push_back(target);
+        }
+    }
+    for (Node* target : linked) RefreshWildcardPins(target);
+}
+
 void Stargraph::RefreshWildcardPins(Node* node) {
     if (!node) return;
 
@@ -1414,6 +1436,7 @@ bool Stargraph::LoadGraphContent(const std::vector<SectionFileIO::ParsedSection>
     }
     nextLinkId = maxLoadedLinkId + 1;
 
+    for (Node* created : createdNodes) ApplyClassPin(*created);
     for (Node* created : createdNodes) {
         if (created->type == "Reroute") RefreshWildcardPins(created);
     }

@@ -20,6 +20,7 @@ public:
     void BeginPlay();
     void Tick(float deltaTime);
     bool IsHoldingBeginPlay() const;
+    std::vector<Actor*> FindActorsOfClass(const std::string& className) const;
     void ReleaseBeginPlay();
     void RunAfterBeginPlayRelease(std::function<void()> action);
     void EndPlay();

@@ -26,6 +26,7 @@ public:
     void ResumeNamedTimer(StargraphBehavior* owner, const std::string& functionName);
     void ClearNamedTimer(StargraphBehavior* owner, const std::string& functionName);
     bool IsNamedTimerActive(StargraphBehavior* owner, const std::string& functionName) const;
+    float NamedTimerRemaining(StargraphBehavior* owner, const std::string& functionName) const;
 
     void ClearAllTimersForOwner(StargraphBehavior* owner);
 

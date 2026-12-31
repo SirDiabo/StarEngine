@@ -199,6 +199,24 @@ void RegisterUtilityNodes() {
     };
     NodeRegistry::Get().RegisterNode(strConcat);
 
+    for (const bool upper : { true, false }) {
+        NodeTemplate strCase;
+        strCase.type = upper ? "String_To_Upper" : "String_To_Lower";
+        strCase.category = "String";
+        strCase.moduleName = "Stargraph";
+        strCase.createPins = [](Node* node) {
+            node->inputs.push_back({"In", PinType::String, true, false, 0, ""});
+            node->outputs.push_back({"Result", PinType::String, false, true});
+        };
+        strCase.execute = [upper](Node& node, Stargraph& graph, ExecutionContext& ctx) {
+            std::string text;
+            for (const Pin& p : node.inputs) if (p.name == "In") text = p.defaultValue;
+            for (char& c : text) c = (char)(upper ? std::toupper((unsigned char)c) : std::tolower((unsigned char)c));
+            for (Pin& p : node.outputs) if (p.name == "Result") p.defaultValue = text;
+        };
+        NodeRegistry::Get().RegisterNode(strCase);
+    }
+
     NodeTemplate strLength;
     strLength.type = "String_Length";
     strLength.category = "String";

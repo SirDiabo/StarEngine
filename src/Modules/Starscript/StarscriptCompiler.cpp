@@ -27,6 +27,17 @@ std::string NormalizeEventName(const std::string& name) {
 
 namespace {
 
+SType ActorListType(const std::string& className) {
+    SType type = MakeArrayType(Kind::Actor);
+    type.objectKind = className;
+    return type;
+}
+
+SType ListElementType(const SType& list) {
+    if (list.elem == Kind::Actor && !list.objectKind.empty()) return MakeObjectType(Kind::Actor, list.objectKind);
+    return ElementType(list.elem);
+}
+
 SType EventTypeToScript(const ComponentEventParam& param) {
     switch (param.type) {
         case EventValueType::Bool: return MakeType(Kind::Bool);
@@ -587,7 +598,7 @@ private:
             if (t.kind != Kind::Array) {
                 if (t.kind != Kind::Void) Error(it.line, it.column, "Can only loop over range() or an array, got " + t.ToString());
             } else {
-                loopType = ElementType(t.elem);
+                loopType = ListElementType(t);
             }
         }
         PushScope();
@@ -787,7 +798,7 @@ private:
         SType base = CheckExpr(*e.a, nullptr);
         SType idx = CheckExpr(*e.b, nullptr);
         if (idx.kind != Kind::Int && idx.kind != Kind::Void) Error(e.b->line, e.b->column, "Index must be int");
-        if (base.kind == Kind::Array) { e.resolution = Resolution::ArrayIndex; return ElementType(base.elem); }
+        if (base.kind == Kind::Array) { e.resolution = Resolution::ArrayIndex; return ListElementType(base); }
         if (base.kind == Kind::String) { e.resolution = Resolution::StringIndex; return MakeType(Kind::String); }
         if (base.kind != Kind::Void) Error(e.line, e.column, "Cannot index " + base.ToString());
         return MakeType(Kind::Void);
@@ -915,11 +926,20 @@ private:
                         return MakeObjectType(Kind::Actor, gameClass);
                     }
                 }
-                if (name == "get_actor_of_class" && e.args.size() == 1 && e.args[0]->kind == ExprKind::Literal &&
-                    ActorClassCache::IsClassPath(e.args[0]->literal.s)) {
+                if ((name == "get_actor_of_class" || name == "get_actors_of_class") && e.args.size() == 1 &&
+                    e.args[0]->kind == ExprKind::Literal && ActorClassCache::IsClassPath(e.args[0]->literal.s)) {
                     referencedClasses.insert(e.args[0]->literal.s);
                     if (!declarationsOnly && !inInitializer) ActorClassCache::Get().GetOrLoad(e.args[0]->literal.s);
-                    return MakeObjectType(Kind::Actor, e.args[0]->literal.s);
+                    const SType actorType = MakeObjectType(Kind::Actor, e.args[0]->literal.s);
+                    return name == "get_actor_of_class" ? actorType : ActorListType(e.args[0]->literal.s);
+                }
+                if (name == "get_players" || name == "local_players") {
+                    const std::string& playerClass = Project::Get().GetSettings().playerActorClass;
+                    if (ActorClassCache::IsClassPath(playerClass)) {
+                        referencedClasses.insert(playerClass);
+                        if (!declarationsOnly && !inInitializer) ActorClassCache::Get().GetOrLoad(playerClass);
+                        return ActorListType(playerClass);
+                    }
                 }
                 return result;
             }
@@ -971,7 +991,7 @@ private:
                 if (got.kind != Kind::Void && !IsAssignable(want, got))
                     Error(e.args[n]->line, e.args[n]->column, "Argument " + std::to_string(n + 1) + " should be " + want.ToString() + ", got " + got.ToString());
             }
-            if (m->rule == RetRule::ElemType) return ElementType(recv.elem);
+            if (m->rule == RetRule::ElemType) return ListElementType(recv);
             return m->ret;
         }
 

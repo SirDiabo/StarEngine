@@ -1,6 +1,8 @@
 #include <cmath>
 #include "Core/RotationMath.h"
 #include "World.h"
+#include "ActorClassCache.h"
+#include "Core/ObjectKindRegistry.h"
 #include "ActorBehavior.h"
 #include "EngineClasses.h"
 #include "Players.h"
@@ -157,6 +159,22 @@ void World::BeginPlay() {
     for (size_t i = 0; i < actors.size(); i++) {
         if (!actors[i]->hasBegunPlay) BeginOrHold(actors[i].get());
     }
+}
+
+std::vector<Actor*> World::FindActorsOfClass(const std::string& className) const {
+    const ObjectKindRegistry& kinds = ObjectKindRegistry::Get();
+    const bool players = ActorClassCache::Get().EngineBaseOf(className) == EngineClasses::PlayerActor;
+    std::vector<Actor*> matches;
+    if (players) {
+        for (Actor* player : GetPlayers()) {
+            if (className == EngineClasses::PlayerActor || kinds.IsCompatible(player->GetObjectKind(), className)) matches.push_back(player);
+        }
+        return matches;
+    }
+    for (const auto& actor : actors) {
+        if (!actor->IsEngineObject() && kinds.IsCompatible(actor->GetObjectKind(), className)) matches.push_back(actor.get());
+    }
+    return matches;
 }
 
 bool World::IsHoldingBeginPlay() const {

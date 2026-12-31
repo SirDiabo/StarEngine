@@ -367,7 +367,7 @@ void StargraphEditorPanel::RenderLeftPanel(Rectangle panel) {
             const PinType type = v.type.kind == SigKind::Bool ? PinType::Boolean : v.type.kind == SigKind::Int ? PinType::Integer
                 : v.type.kind == SigKind::String ? PinType::String : v.type.kind == SigKind::Vec3 ? PinType::Vec3
                 : v.type.kind == SigKind::Rotator ? PinType::Rotator : v.type.kind == SigKind::Object ? PinType::Object : PinType::Float;
-            add(variables, (v.type.isArray ? "Array:" : "Get_External_Var:") + v.name,
+            add(variables, "Get_External_Var:" + v.name,
                 v.name + (v.type.isArray ? " [] (inherited)" : " (inherited)"), Fade(GetPinColor(type), 0.4f));
         }
         auto showInherited = [&](TreeListElement* list, const std::vector<TreeListElement::Entry>& entries) {

@@ -311,10 +311,7 @@ Value Fn_get_level_actor(Runtime&, std::vector<Value>& a) {
 
 Value Fn_get_actors_of_class(Runtime&, std::vector<Value>& a) {
     Value result = Value::Array();
-    for (const auto& actorPtr : World::Get().GetActors()) {
-        if (actorPtr->IsEngineObject()) continue;
-        if (ObjectKindRegistry::Get().IsCompatible(actorPtr->GetObjectKind(), a[0].s)) result.arr->push_back(MakeActorValue(actorPtr.get()));
-    }
+    for (Actor* actor : World::Get().FindActorsOfClass(a[0].s)) result.arr->push_back(MakeActorValue(actor));
     return result;
 }
 
