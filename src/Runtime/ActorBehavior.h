@@ -50,6 +50,8 @@ public:
     virtual void SetReplicatedVariable(const std::string& name, const std::string& value) {}
     virtual bool FindEventReplication(const std::string& eventName, ReplicationMode& outMode) { return false; }
     virtual bool IsEventUnreliable(const std::string& eventName) { return false; }
+    virtual bool IsEventAnyone(const std::string& eventName) { return false; }
+    virtual bool HasNetworkMembers() { return false; }
     virtual std::vector<EventParamKind> DescribeEventParams(const std::string& eventName,
                                                             const std::vector<std::pair<std::string, std::string>>& params) {
         return std::vector<EventParamKind>(params.size(), EventParamKind::Value);

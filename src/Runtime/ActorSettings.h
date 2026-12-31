@@ -7,7 +7,7 @@ constexpr float MovementSpeed = 600.0f;
 constexpr float Acceleration = 4000.0f;
 constexpr float BrakingDeceleration = 6000.0f;
 constexpr float Mass = 1.0f;
-constexpr bool ShowMouseCursor = true;
+constexpr bool ShowMouseCursor = false;
 constexpr bool UseControlYaw = true;
 constexpr bool UseControlPitch = false;
 constexpr bool UseControlRoll = false;
@@ -33,7 +33,7 @@ struct ActorSettings {
     float maxDrawDistance = ActorDefaults::MaxDrawDistance;
     std::string playerClass;
     bool replicates = false;
-    bool replicateMovement = false;
+    bool replicateMovement = true;
 
     bool operator==(const ActorSettings& o) const {
         return movementSpeed == o.movementSpeed && acceleration == o.acceleration

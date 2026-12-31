@@ -144,6 +144,7 @@ struct EventDef {
     std::vector<Annotation> annotations;
     ReplicationMode replication = ReplicationMode::Local;
     bool unreliable = false;
+    bool anyone = false;
     bool hasAwait = false;
     int line = 0;
     int column = 0;

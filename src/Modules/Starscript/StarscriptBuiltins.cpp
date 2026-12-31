@@ -299,6 +299,7 @@ Value Fn_get_game(Runtime&, std::vector<Value>&) { return ObjectOrNone(World::Ge
 Value Fn_get_mode(Runtime&, std::vector<Value>&) { return ObjectOrNone(World::Get().GetEngineActor(EngineClasses::ModeActor)); }
 Value Fn_get_player(Runtime&, std::vector<Value>& a) { return ObjectOrNone(World::Get().GetPlayer(a.empty() ? 0 : (int)a[0].i)); }
 Value Fn_get_players(Runtime&, std::vector<Value>&);
+Value Fn_local_players(Runtime&, std::vector<Value>&);
 Value Fn_get_map_name(Runtime&, std::vector<Value>&) {
     return Value::String(std::filesystem::path(World::Get().GetCurrentLevelPath()).stem().string());
 }
@@ -326,6 +327,14 @@ Value Fn_get_all_actors(Runtime&, std::vector<Value>&) {
 Value Fn_get_players(Runtime&, std::vector<Value>&) {
     Value result = Value::Array();
     for (Actor* player : World::Get().GetPlayers()) result.arr->push_back(MakeActorValue(player));
+    return result;
+}
+
+Value Fn_local_players(Runtime&, std::vector<Value>&) {
+    Value result = Value::Array();
+    for (Actor* player : World::Get().GetPlayers()) {
+        if (player->GetPlayerInfo() && player->GetPlayerInfo()->isLocal) result.arr->push_back(MakeActorValue(player));
+    }
     return result;
 }
 
@@ -857,6 +866,7 @@ const std::vector<BuiltinDef>& Builtins() {
         { "get_actors_of_class", { T(Kind::String) }, 1, MakeArrayType(Kind::Actor), RetRule::Fixed, false, Fn_get_actors_of_class },
         { "get_all_actors", {}, 0, MakeArrayType(Kind::Actor), RetRule::Fixed, false, Fn_get_all_actors },
         { "get_players", {}, 0, MakeArrayType(Kind::Actor), RetRule::Fixed, false, Fn_get_players },
+        { "local_players", {}, 0, MakeArrayType(Kind::Actor), RetRule::Fixed, false, Fn_local_players },
         { "quit_game", {}, 0, T(Kind::Void), RetRule::Fixed, false, Fn_quit_game },
         { "line_trace", { T(Kind::Vec3), T(Kind::Vec3), T(Kind::Bool), T(Kind::String), T(Kind::Bool), T(Kind::Bool) }, 2, T(Kind::Hit), RetRule::Fixed, false, Fn_line_trace },
     };

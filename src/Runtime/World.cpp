@@ -1,6 +1,7 @@
 #include <cmath>
 #include "Core/RotationMath.h"
 #include "World.h"
+#include "ActorBehavior.h"
 #include "EngineClasses.h"
 #include "Players.h"
 #include "SpectatorActor.h"
@@ -163,7 +164,18 @@ bool World::IsHoldingBeginPlay() const {
     return network && !network->IsWorldReady();
 }
 
+void World::WarnIfNotReplicating(Actor& actor) {
+    ActorBehavior* behavior = actor.GetBehavior();
+    if (actor.replicates || !behavior || !behavior->HasNetworkMembers()) return;
+    const std::string name = actor.GetActorClass().empty() ? actor.GetName() : actor.GetActorClass();
+    if (!warnedClasses.insert(name).second) return;
+    const char* advice = actor.IsEngineObject() ? "this kind of actor cannot replicate" : "turn on Actor Replicates";
+    TraceLog(LOG_WARNING, "Networking: '%s' has replicated variables or networked events but does not replicate, %s",
+             name.c_str(), advice);
+}
+
 void World::BeginOrHold(Actor* actor) {
+    WarnIfNotReplicating(*actor);
     if (!actor->IsKeptAcrossLevels() && (beginPlayPending || IsHoldingBeginPlay())) {
         beginPlayPending = true;
         return;
@@ -332,6 +344,7 @@ void World::EndActors(bool keepPersistent) {
     bulkDestroying = false;
     destroyedLevelActorIds.clear();
     releaseActions.clear();
+    warnedClasses.clear();
     beginPlayPending = false;
     playing = false;
     Profiler::NotifyPlayState(false);

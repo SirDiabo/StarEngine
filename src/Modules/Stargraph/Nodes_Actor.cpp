@@ -1058,7 +1058,7 @@ void RegisterActorNodes() {
     NodeTemplate addLocalPlayer = playerNode("Add_Local_Player");
     addLocalPlayer.createPins = [](Node* node) {
         node->inputs.push_back({"In", PinType::Exec, true, false});
-        node->inputs.push_back({"Device", PinType::String, true, false, 0, "Gamepad 1"});
+        node->inputs.push_back({"Device", PinType::String, true, false, 0, "Gamepad 0"});
         node->outputs.push_back({"Out", PinType::Exec, false, true});
         node->outputs.push_back({"Player", PinType::Object, false, true, 0, "", false, "Player"});
     };

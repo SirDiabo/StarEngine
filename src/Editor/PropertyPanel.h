@@ -64,6 +64,7 @@ struct PropertyRow {
     Color colorValue{ 255, 255, 255, 255 };
     bool colorHasAlpha = true;
     std::vector<std::string> enumOptions;
+    std::vector<std::string> enumDetails;
     bool dropdown = false;
     std::string assetExtension;
     Color iconColor{ 0, 0, 0, 0 };

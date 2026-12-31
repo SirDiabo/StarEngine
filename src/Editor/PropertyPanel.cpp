@@ -151,7 +151,7 @@ bool RowsShapeEqual(const std::vector<PropertyRow>& a, const std::vector<Propert
     if (a.size() != b.size()) return false;
     for (size_t i = 0; i < a.size(); i++) {
         if (a[i].id != b[i].id || a[i].kind != b[i].kind || a[i].label != b[i].label ||
-            a[i].enumOptions != b[i].enumOptions || a[i].indent != b[i].indent ||
+            a[i].enumOptions != b[i].enumOptions || a[i].enumDetails != b[i].enumDetails || a[i].indent != b[i].indent ||
             a[i].trailingLabel.empty() != b[i].trailingLabel.empty() || a[i].integer != b[i].integer ||
             a[i].commitOnly != b[i].commitOnly || a[i].cells.size() != b[i].cells.size()) {
             return false;
@@ -698,11 +698,13 @@ void PropertyPanel::RebuildRows() {
                     if (current.enumOptions.empty() || !current.setString) return;
                     if (current.dropdown) {
                         std::vector<ChoiceOption> choices;
-                        for (const std::string& option : current.enumOptions) choices.push_back({ option, true, "" });
+                        for (size_t o = 0; o < current.enumOptions.size(); o++) {
+                            choices.push_back({ current.enumOptions[o], true, "", o < current.enumDetails.size() ? current.enumDetails[o] : std::string() });
+                        }
                         const Rectangle r = rowWidgets[i].assetOrEnumButton ? rowWidgets[i].assetOrEnumButton->lastResolvedRect : Rectangle{ GetMousePosition().x, GetMousePosition().y, 160.0f, 0.0f };
                         enumDropdownOptions = current.enumOptions;
                         enumDropdownRowId = current.id;
-                        enumDropdown.Open({ r.x, r.y + r.height }, std::max(r.width, 140.0f), choices);
+                        enumDropdown.Open({ r.x, r.y + r.height }, std::max(r.width, current.enumDetails.empty() ? 140.0f : 300.0f), choices);
                         return;
                     }
                     long idx = -1;

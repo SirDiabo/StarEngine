@@ -16,6 +16,7 @@ public:
         bool enabled = true;
         std::string disabledReason;
         bool isCurrent = false;
+        std::string detail = {};
     };
 
     SearchListElement();

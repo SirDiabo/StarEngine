@@ -627,6 +627,7 @@ struct ClipNode {
     std::string componentClass;
     ReplicationMode replication = ReplicationMode::Local;
     bool unreliable = false;
+    bool anyone = false;
     bool hasExecCases = false;
     std::vector<std::string> execCases;
     std::vector<ClipPin> pins;
@@ -697,6 +698,7 @@ ClipNode CaptureNode(const Node& node) {
     clip.componentClass = node.componentClass;
     clip.replication = node.eventReplication;
     clip.unreliable = node.eventUnreliable;
+    clip.anyone = node.eventAnyone;
     const NodeTemplate* captureTemplate = NodeRegistry::Get().GetTemplate(node.type);
     if (captureTemplate && captureTemplate->dynamicExecOutputs) {
         clip.hasExecCases = true;
@@ -733,6 +735,7 @@ Node* InstantiateNode(Stargraph& graph, const ClipNode& clip) {
     node->componentClass = clip.componentClass;
     node->eventReplication = clip.replication;
     node->eventUnreliable = clip.unreliable;
+    node->eventAnyone = clip.anyone;
     if (clip.hasExecCases) {
         node->execCases = clip.execCases;
         graph.RebuildDynamicExecOutputs(*node);
@@ -815,6 +818,7 @@ std::string SerializeClipNode(const ClipNode& clip, float originX, float originY
     if (!clip.componentClass.empty()) text += "ComponentClass=" + clip.componentClass + "\n";
     if (clip.replication != ReplicationMode::Local) text += "Replication=" + ReplicationModeToString(clip.replication) + "\n";
     if (clip.unreliable) text += "Unreliable=true\n";
+    if (clip.anyone) text += "Anyone=true\n";
     if (clip.hasExecCases) {
         text += "ExecCaseCount=" + std::to_string(clip.execCases.size()) + "\n";
         for (size_t i = 0; i < clip.execCases.size(); i++) {
@@ -890,6 +894,7 @@ void ParseClipboardText(const std::string& text, std::vector<ClipNode>& nodes, s
             else if (key == "ComponentClass") currentNode.componentClass = value;
             else if (key == "Replication") currentNode.replication = ReplicationModeFromString(value);
             else if (key == "Unreliable") currentNode.unreliable = (value == "true");
+            else if (key == "Anyone") currentNode.anyone = (value == "true");
             else if (key == "ExecCaseCount") {
                 currentNode.hasExecCases = true;
                 currentNode.execCases.assign((size_t)std::max(0, std::min(SafeParse::ToInt(value, 0), 4096)), std::string());

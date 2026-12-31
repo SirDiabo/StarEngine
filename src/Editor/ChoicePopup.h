@@ -8,6 +8,7 @@ struct ChoiceOption {
     std::string label;
     bool enabled = true;
     std::string disabledReason;
+    std::string detail = {};
 };
 
 class ChoicePopup {

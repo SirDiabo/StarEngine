@@ -91,6 +91,34 @@ const std::vector<std::string>& ReplicationOptions() {
     return options;
 }
 
+const std::vector<std::string>& ReplicationDetails() {
+    static const std::vector<std::string> details = {
+        "Stays on this machine",
+        "The host's value is sent to every client",
+        "Kept on the host, never sent to clients"
+    };
+    return details;
+}
+
+const std::vector<std::string>& EventReplicationDetails() {
+    static const std::vector<std::string> details = {
+        "Runs on this machine only",
+        "A client asks the host to run it",
+        "Runs on the host and every client",
+        "Runs on the machine of the owning player"
+    };
+    return details;
+}
+
+PropertyRow DescribedEnumRow(const std::string& id, const std::string& label, const std::string& value,
+                             const std::vector<std::string>& options, const std::vector<std::string>& details,
+                             std::function<void(const std::string&)> setter) {
+    PropertyRow row = EnumRow(id, label, value, options, std::move(setter));
+    row.dropdown = true;
+    row.enumDetails = details;
+    return row;
+}
+
 const std::vector<std::string>& EventReplicationOptions() {
     static const std::vector<std::string> options = { "Local", "Run on Server", "Run on All", "Run on Owner" };
     return options;
@@ -394,7 +422,7 @@ void StargraphEditorPanel::BuildVariableRows(std::vector<PropertyRow>& rows, int
 
     if (isLocal) return;
 
-    rows.push_back(EnumRow(prefix + "repl", "Replication", ReplicationOptions()[(int)var.replication], ReplicationOptions(),
+    rows.push_back(DescribedEnumRow(prefix + "repl", "Replication", ReplicationOptions()[(int)var.replication], ReplicationOptions(), ReplicationDetails(),
         [this, idx](const std::string& name) {
             if (Variable* v = DetailVariable(idx, false)) {
                 v->replication = (ReplicationMode)ReplicationIndex(name);
@@ -501,13 +529,16 @@ void StargraphEditorPanel::BuildCustomEventRows(std::vector<PropertyRow>& rows, 
     rows.push_back(StringRow("ev.name", "Event Name", node->title, [this, nodeId](const std::string& value) {
         if (Node* n = DetailNode(nodeId)) { n->title = value; isDirty = true; }
     }));
-    rows.push_back(EnumRow("ev.repl", "Replication", EventReplicationOptions()[EventReplicationIndex(node->eventReplication)], EventReplicationOptions(),
+    rows.push_back(DescribedEnumRow("ev.repl", "Replication", EventReplicationOptions()[EventReplicationIndex(node->eventReplication)], EventReplicationOptions(), EventReplicationDetails(),
         [this, nodeId](const std::string& name) {
             if (Node* n = DetailNode(nodeId)) { n->eventReplication = EventReplicationFromName(name); isDirty = true; }
         }));
     if (node->eventReplication != ReplicationMode::Local) {
         rows.push_back(BoolRow("ev.unrel", "Unreliable", node->eventUnreliable, [this, nodeId](bool value) {
             if (Node* n = DetailNode(nodeId)) { n->eventUnreliable = value; isDirty = true; }
+        }));
+        rows.push_back(BoolRow("ev.anyone", "Any Client Can Call", node->eventAnyone, [this, nodeId](bool value) {
+            if (Node* n = DetailNode(nodeId)) { n->eventAnyone = value; isDirty = true; }
         }));
     }
 

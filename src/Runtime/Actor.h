@@ -79,7 +79,7 @@ public:
     bool hasBegunPlay = false;
 
     bool replicates = false;
-    bool replicateMovement = false;
+    bool replicateMovement = true;
     bool netDriven = false;
 
     struct PlayerControl {

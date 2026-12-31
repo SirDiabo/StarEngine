@@ -25,6 +25,8 @@ public:
     void SetReplicatedVariable(const std::string& name, const std::string& value) override;
     bool FindEventReplication(const std::string& eventName, ReplicationMode& outMode) override;
     bool IsEventUnreliable(const std::string& eventName) override;
+    bool IsEventAnyone(const std::string& eventName) override;
+    bool HasNetworkMembers() override;
     std::vector<EventParamKind> DescribeEventParams(const std::string& eventName,
                                                     const std::vector<std::pair<std::string, std::string>>& params) override;
 

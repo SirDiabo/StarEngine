@@ -269,6 +269,21 @@ bool StargraphBehavior::IsEventUnreliable(const std::string& eventName) {
     return eventNode && eventNode->eventUnreliable;
 }
 
+bool StargraphBehavior::IsEventAnyone(const std::string& eventName) {
+    const Node* eventNode = graph.FindCustomEventByName(eventName);
+    return eventNode && eventNode->eventAnyone;
+}
+
+bool StargraphBehavior::HasNetworkMembers() {
+    for (const Variable& var : graph.GetVariables()) {
+        if (var.replication == ReplicationMode::Replicated) return true;
+    }
+    for (const Node& node : graph.GetNodes()) {
+        if (node.type == "Custom_Event" && IsEventMode(node.eventReplication)) return true;
+    }
+    return false;
+}
+
 std::vector<EventParamKind> StargraphBehavior::DescribeEventParams(const std::string& eventName,
                                                                    const std::vector<std::pair<std::string, std::string>>& params) {
     std::vector<EventParamKind> kinds(params.size(), EventParamKind::Value);

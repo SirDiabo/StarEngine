@@ -19,7 +19,8 @@ bool EntriesEqual(const std::vector<SearchListElement::Entry>& a, const std::vec
     if (a.size() != b.size()) return false;
     for (size_t i = 0; i < a.size(); i++) {
         if (a[i].id != b[i].id || a[i].label != b[i].label || a[i].category != b[i].category ||
-            a[i].enabled != b[i].enabled || a[i].disabledReason != b[i].disabledReason || a[i].isCurrent != b[i].isCurrent) {
+            a[i].enabled != b[i].enabled || a[i].disabledReason != b[i].disabledReason || a[i].isCurrent != b[i].isCurrent ||
+            a[i].detail != b[i].detail) {
             return false;
         }
     }
@@ -156,8 +157,8 @@ void SearchListElement::RebuildRows() {
         bool showAsCurrent = entry.isCurrent || (!anyExplicitCurrent && highlightedEntryId.empty() && entry.enabled);
         if (showAsCurrent && highlightedEntryId.empty()) highlightedEntryId = entry.id;
 
-        bool hasReason = !entry.enabled && !entry.disabledReason.empty();
-        float thisRowHeight = hasReason ? rowHeight + 14.0f : rowHeight;
+        const std::string secondLine = !entry.enabled && !entry.disabledReason.empty() ? entry.disabledReason : entry.detail;
+        float thisRowHeight = secondLine.empty() ? rowHeight : rowHeight + 14.0f;
 
         auto* row = new ButtonElement();
         row->selectionKey = std::to_string(reinterpret_cast<uintptr_t>(this)) + ":" + entry.id;
@@ -183,9 +184,9 @@ void SearchListElement::RebuildRows() {
         label->size = { 0.0f, 18.0f };
         row->AddChild(label);
 
-        if (hasReason) {
+        if (!secondLine.empty()) {
             auto* reasonLabel = new TextElement();
-            reasonLabel->text = entry.disabledReason;
+            reasonLabel->text = secondLine;
             reasonLabel->color = rowDisabledReasonColor;
             reasonLabel->fontSize = 10.0f;
             reasonLabel->anchor = { 0.0f, 0.0f };

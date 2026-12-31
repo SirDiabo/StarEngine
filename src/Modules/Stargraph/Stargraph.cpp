@@ -1041,6 +1041,7 @@ void Stargraph::SaveGraphContent(std::ostream& out, const std::string& prefix) c
             if (node.eventReplication != ReplicationMode::Local)
                 out << "Replication=" << ReplicationModeToString(node.eventReplication) << "\n";
             if (node.eventUnreliable) out << "Unreliable=true\n";
+            if (node.eventAnyone) out << "Anyone=true\n";
         }
 
         Node templateNode;
@@ -1246,6 +1247,7 @@ bool Stargraph::LoadGraphContent(const std::vector<SectionFileIO::ParsedSection>
                     node->eventReplication = ReplicationMode::RunOnAll;
             }
             if (const std::string* v = FindEntry(section, "Unreliable")) node->eventUnreliable = (*v == "true");
+            if (const std::string* v = FindEntry(section, "Anyone")) node->eventAnyone = (*v == "true");
             if (const std::string* v = FindEntry(section, "ComponentClass")) node->componentClass = *v;
             if (node->type == "Get_Level_Actor" && !node->componentClass.empty()) {
                 for (Pin& p : node->outputs) if (p.name == "Out") p.objectKind = node->componentClass;

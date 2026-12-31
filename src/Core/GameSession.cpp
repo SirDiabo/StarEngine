@@ -74,6 +74,11 @@ static void SpawnGameActor() {
 }
 
 static std::string mapActorClass;
+static std::string levelModeClass;
+
+static void SpawnModeActor() {
+    SpawnEngineActor(EngineClasses::ModeActor, levelModeClass);
+}
 
 static void ReleaseMapActorClass() {
     if (!mapActorClass.empty()) ActorClassCache::Get().UnregisterVirtual(mapActorClass);
@@ -108,10 +113,8 @@ static void OpenLevel(const StarMap& map) {
     const NetworkBackend* network = NetworkBackendRegistry::Get().GetActive();
     const bool authority = !network || network->IsHost();
     WorldSpawner::SpawnMapActors(map, authority);
-    if (authority) {
-        SpawnEngineActor(EngineClasses::ModeActor,
-                         map.modeActor.empty() ? Project::Get().GetSettings().modeActorClass : map.modeActor);
-    }
+    levelModeClass = map.modeActor.empty() ? Project::Get().GetSettings().modeActorClass : map.modeActor;
+    if (authority) SpawnModeActor();
     SpawnMapActor(map);
     World::Get().BeginPlay();
     if (World::Get().IsHoldingBeginPlay()) FireJoinEvent();
@@ -193,8 +196,9 @@ void RestoreLocalPlay() {
     World& world = World::Get();
     if (!world.IsPlaying() || world.HasPendingLevelLoad()) return;
     WorldSpawner::SpawnAllDeferred();
+    if (!world.GetEngineActor(EngineClasses::ModeActor)) SpawnModeActor();
     world.ReleaseBeginPlay();
-    if (!world.GetPlayer(0)) Players::SpawnForLevel(true);
+    Players::SpawnForLevel(true);
 }
 
 void ApplyCamera(const Actor& camActor, Camera3D& camera) {

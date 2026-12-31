@@ -165,6 +165,25 @@ bool Instance::IsCustomEventUnreliable(const std::string& name) const {
     return false;
 }
 
+bool Instance::IsCustomEventAnyone(const std::string& name) const {
+    if (!program) return false;
+    for (const auto& e : program->events) {
+        if (e->kind == EventKind::Custom && e->name == name) return e->anyone;
+    }
+    return false;
+}
+
+bool Instance::HasNetworkMembers() const {
+    if (!program) return false;
+    for (const auto& var : program->vars) {
+        if (var->replication == ReplicationMode::Replicated) return true;
+    }
+    for (const auto& e : program->events) {
+        if (e->kind == EventKind::Custom && IsEventMode(e->replication)) return true;
+    }
+    return false;
+}
+
 void Instance::RunEventBody(const EventDef& event, std::vector<Value>& args) {
     if (event.hasAwait) { StartCoroutine(event, args); return; }
     if (callDepth >= kDepthLimit) throw ScriptError{ "Call depth limit exceeded (runaway recursion?)" };

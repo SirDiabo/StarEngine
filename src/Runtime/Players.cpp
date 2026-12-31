@@ -307,7 +307,6 @@ void GoOffline() {
         mirrored = false;
         nextId = 0;
         ReservePrimary(true);
-        if (World::Get().IsPlaying()) Spawn(roster.front());
         return;
     }
     std::vector<uint64_t> remote;

@@ -103,6 +103,7 @@ ClassSignature DescribeProgram(const Program& program) {
         event.params = ToSigParams(def->params);
         event.replication = def->replication;
         event.unreliable = def->unreliable;
+        event.anyone = def->anyone;
         signature.events.push_back(std::move(event));
     }
     return signature;

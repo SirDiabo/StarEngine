@@ -154,7 +154,7 @@ static std::string InheritanceKey(const ClassSignature& signature, const std::ve
     for (const SigVariable& v : signature.variables) key += "v " + v.name + ':' + v.type.ToText() + '\n';
     for (const SigFunction& f : signature.functions) { key += "f " + f.name + ' '; params(f.params); params(f.returns); key += '\n'; }
     for (const SigEvent& e : signature.events) {
-        key += "e " + e.name + ' ' + std::to_string((int)e.replication) + (e.unreliable ? "r " : " ");
+        key += "e " + e.name + ' ' + std::to_string((int)e.replication) + (e.unreliable ? "r" : "") + (e.anyone ? "a " : " ");
         params(e.params);
         key += '\n';
     }

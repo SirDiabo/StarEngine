@@ -11,7 +11,7 @@ void ChoicePopup::Open(Vector2 anchorPos, float width, const std::vector<ChoiceO
 
     float height = 4.0f;
     for (const ChoiceOption& opt : options) {
-        height += (!opt.enabled && !opt.disabledReason.empty()) ? 34.0f : 20.0f;
+        height += (!opt.detail.empty() || (!opt.enabled && !opt.disabledReason.empty())) ? 34.0f : 20.0f;
     }
     area = { anchorPos.x, anchorPos.y, width, height };
 
@@ -33,6 +33,7 @@ void ChoicePopup::Open(Vector2 anchorPos, float width, const std::vector<ChoiceO
         entry.label = options[i].label;
         entry.enabled = options[i].enabled;
         entry.disabledReason = options[i].disabledReason;
+        entry.detail = options[i].detail;
         entries.push_back(entry);
     }
     list->SetEntries(entries);

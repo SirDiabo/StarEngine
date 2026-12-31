@@ -154,6 +154,7 @@ struct Node {
 
     ReplicationMode eventReplication = ReplicationMode::Local;
     bool eventUnreliable = false;
+    bool eventAnyone = false;
 
     std::vector<std::string> execCases;
 

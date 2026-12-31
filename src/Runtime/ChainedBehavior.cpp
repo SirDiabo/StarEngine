@@ -88,6 +88,18 @@ bool ChainedBehavior::IsEventUnreliable(const std::string& eventName) {
     return level >= 0 && levels[(size_t)level]->IsEventUnreliable(eventName);
 }
 
+bool ChainedBehavior::IsEventAnyone(const std::string& eventName) {
+    const int level = HandlerLevel(eventName, -1);
+    return level >= 0 && levels[(size_t)level]->IsEventAnyone(eventName);
+}
+
+bool ChainedBehavior::HasNetworkMembers() {
+    for (auto& level : levels) {
+        if (level->HasNetworkMembers()) return true;
+    }
+    return false;
+}
+
 std::vector<EventParamKind> ChainedBehavior::DescribeEventParams(const std::string& eventName,
                                                                  const std::vector<std::pair<std::string, std::string>>& params) {
     const int level = HandlerLevel(eventName, -1);

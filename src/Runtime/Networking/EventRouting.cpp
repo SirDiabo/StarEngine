@@ -153,10 +153,10 @@ bool Route(Actor* target, const std::string& eventName, ReplicationMode mode, bo
         return false;
     }
 
-    if (mode == ReplicationMode::RunOnOwner) {
-        const Actor* owner = target->GetOwnerPlayer();
-        if (owner && owner->GetPlayerInfo() && owner->GetPlayerInfo()->isLocal) return true;
-    } else if (Players::IsOwnedLocally(target)) {
+    const Actor* ownerPlayer = target->GetOwnerPlayer();
+    if (mode == ReplicationMode::RunOnOwner && ownerPlayer && ownerPlayer->GetPlayerInfo() && ownerPlayer->GetPlayerInfo()->isLocal) return true;
+    const bool anyone = target->GetBehavior() && target->GetBehavior()->IsEventAnyone(eventName);
+    if (anyone || (mode != ReplicationMode::RunOnOwner && Players::IsOwnedLocally(target))) {
         Send(*backend, *target, eventName, unreliable, wire(), 0);
         return false;
     }
@@ -175,7 +175,7 @@ void Receive(const ReplicatedEventCall& call, bool isHost) {
     if (!behavior || !behavior->FindEventReplication(call.eventName, mode) || !IsEventMode(mode)) return;
 
     if (isHost) {
-        if (!Players::IsOwnedBy(actor, call.sourceConnectionId)) return;
+        if (!behavior->IsEventAnyone(call.eventName) && !Players::IsOwnedBy(actor, call.sourceConnectionId)) return;
         NetworkBackend* backend = NetworkBackendRegistry::Get().GetActive();
         if (!backend) return;
         const bool unreliable = behavior->IsEventUnreliable(call.eventName);

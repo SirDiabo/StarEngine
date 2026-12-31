@@ -1,4 +1,5 @@
 #pragma once
+#include <set>
 #include <vector>
 #include <string>
 #include <memory>
@@ -73,6 +74,7 @@ private:
     bool bulkDestroying = false;
     bool playing = false;
     bool beginPlayPending = false;
+    std::set<std::string> warnedClasses;
     std::vector<std::function<void()>> releaseActions;
     Actor* viewTarget = nullptr;
     const Actor* renderViewer = nullptr;
@@ -92,6 +94,7 @@ private:
     std::vector<NamedPreTickHook> preTickHooks;
 
     void BeginOrHold(Actor* actor);
+    void WarnIfNotReplicating(Actor& actor);
     void FlushDestroyQueue();
     void EndActors(bool keepPersistent);
 };

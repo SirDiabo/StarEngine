@@ -310,7 +310,7 @@ private:
                 continue;
             }
             const bool isMode = a.name == "server" || a.name == "all" || a.name == "owner";
-            if (!isMode && a.name != "unreliable") {
+            if (!isMode && a.name != "unreliable" && a.name != "anyone") {
                 Error(a.line, a.column, "Unknown event annotation '@" + a.name + "'");
                 continue;
             }
@@ -318,12 +318,14 @@ private:
                 Error(a.line, a.column, "Widget events cannot be replicated");
                 continue;
             }
-            if (!isMode) e.unreliable = true;
+            if (a.name == "unreliable") e.unreliable = true;
+            else if (a.name == "anyone") e.anyone = true;
             else if (IsEventMode(e.replication)) Error(a.line, a.column, "An event can only have one of @server, @all and @owner");
             else if (a.name == "server") e.replication = ReplicationMode::RunOnServer;
             else if (a.name == "all") e.replication = ReplicationMode::RunOnAll;
             else e.replication = ReplicationMode::RunOnOwner;
         }
+        if (e.anyone && !IsEventMode(e.replication)) Error(e.line, 1, "'@anyone' needs @server, @all or @owner on the same event");
     }
 
     const std::vector<std::string>* FindElementEvents(const std::string& className) const {
