@@ -5,6 +5,8 @@
 #include "Runtime/EngineClasses.h"
 #include "Core/RotationMath.h"
 #include "ViewportPanel.h"
+#include "Runtime/Networking/NetEmulation.h"
+#include "Runtime/Networking/PlayTest.h"
 #include "Core/ProfilerRender.h"
 #include "Runtime/World.h"
 #include "Runtime/Actor.h"
@@ -1065,19 +1067,8 @@ void ViewportPanel::RenderToolbar() {
 
         if (playRequested && !IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) {
             playRequested = false;
-            playing = true;
-            ResetFpsStats();
-            savedYaw = yaw;
-            savedPitch = pitch;
-            savedOrbitRadius = orbitRadius;
-            savedCameraTarget = cameraTarget;
-            if (flying) { flying = false; ShowCursor(); }
-            SaveSlots::OnPlayBegin();
-            EngineActorAssets::Refresh(starMap);
-            playOptions.Close();
-            GameSession::BeginSession(starMap);
-            playOptions.Options().AddPlayers();
-            }
+            StartPlay();
+        }
         btnRight -= 26;
         }
 
@@ -1093,18 +1084,8 @@ void ViewportPanel::RenderToolbar() {
         const bool quitRequested = World::Get().ConsumeQuitRequest();
         if (stopClicked || escapePressed || quitRequested) {
             TraceLog(LOG_INFO, "PIE stopped: %s", stopClicked ? "stop button" : escapePressed ? "escape key" : "quit request");
-            GameSession::EndSession();
-            yaw = savedYaw;
-            pitch = savedPitch;
-            orbitRadius = savedOrbitRadius;
-            cameraTarget = savedCameraTarget;
-            camera.up = {0, 1, 0};
-            camera.fovy = 50.0f;
-            camera.projection = CAMERA_PERSPECTIVE;
-            UpdateOrbitPosition(camera, yaw, pitch, orbitRadius, cameraTarget);
-            if (flying) { flying = false; ShowCursor(); }
-            playing = false;
-            }
+            StopPlay();
+        }
         btnRight -= 26;
     }
 
@@ -1230,13 +1211,102 @@ std::string ViewportPanel::OpenMapActorPath() {
     return EngineActorAssets::OpenMapActor(starMap);
 }
 
+void ViewportPanel::StartPlay() {
+    playing = true;
+    ResetFpsStats();
+    savedYaw = yaw;
+    savedPitch = pitch;
+    savedOrbitRadius = orbitRadius;
+    savedCameraTarget = cameraTarget;
+    if (flying) { flying = false; ShowCursor(); }
+    SaveSlots::OnPlayBegin();
+    EngineActorAssets::Refresh(starMap);
+    playOptions.Close();
+    if (gameOnly) {
+        GameSession::BeginSession(starMap);
+        return;
+    }
+    const PlayOptions options = playOptions.Options();
+    if (options.clients > 0 && PlayTest::Get() && !mapPath.empty()) SaveMap();
+    NetEmulation::Set(PlayTest::Get() ? options.Emulation(true) : NetEmulationSettings());
+    GameSession::BeginSession(starMap);
+    options.AddPlayers();
+    StartTestClients(options);
+}
+
+void ViewportPanel::StartTestClients(const PlayOptions& options) {
+    PlayTestProvider* provider = PlayTest::Get();
+    if (options.clients == 0 || !provider) return;
+    if (mapPath.empty()) {
+        TraceLog(LOG_WARNING, "Play: save the map before testing with clients");
+        return;
+    }
+    if (EngineActorAssets::HasUnsaved()) TraceLog(LOG_WARNING, "Play: clients load the saved version of assets with unsaved changes");
+    std::string address;
+    testHosting = provider->StartTestHost(address);
+    if (!testHosting) {
+        TraceLog(LOG_WARNING, "Play: the test session could not be hosted, no clients were started");
+        return;
+    }
+#ifdef _WIN32
+    const std::string executable = std::string(GetApplicationDirectory()) + "StarEngine.exe";
+#else
+    const std::string executable = std::string(GetApplicationDirectory()) + "StarEngine";
+#endif
+    for (int n = 0; n < options.clients; n++) {
+        auto process = std::make_unique<ChildProcess>();
+        const std::vector<std::string> arguments = {
+            executable, Project::Get().GetProjectFilePath(), "--play-client", mapPath, address,
+            std::to_string(n + 1), options.Emulation(false).ToText()
+        };
+        if (process->Start(arguments)) testClients.push_back(std::move(process));
+        else TraceLog(LOG_WARNING, "Play: client %d could not be started", n + 1);
+    }
+}
+
+void ViewportPanel::StopPlay() {
+    testClients.clear();
+    if (testHosting && PlayTest::Get()) PlayTest::Get()->StopTestSession();
+    testHosting = false;
+    GameSession::EndSession();
+    NetEmulation::Set({});
+    yaw = savedYaw;
+    pitch = savedPitch;
+    orbitRadius = savedOrbitRadius;
+    cameraTarget = savedCameraTarget;
+    camera.up = {0, 1, 0};
+    camera.fovy = 50.0f;
+    camera.projection = CAMERA_PERSPECTIVE;
+    UpdateOrbitPosition(camera, yaw, pitch, orbitRadius, cameraTarget);
+    if (flying) { flying = false; ShowCursor(); }
+    playing = false;
+}
+
+bool ViewportPanel::StartPlayClient(const std::string& path, const std::string& address) {
+    gameOnly = true;
+    LoadMap(path);
+    PlayTestProvider* provider = PlayTest::Get();
+    if (!mapLoaded || !provider) return false;
+    StartPlay();
+    return provider->JoinTestHost(address);
+}
+
+void ViewportPanel::UpdatePlayClient() {
+    GameSession::UpdateLevelChange(playMap);
+    const PlayTestProvider* provider = PlayTest::Get();
+    if (World::Get().ConsumeQuitRequest() || IsKeyPressed(KEY_ESCAPE) || !provider || !provider->IsTestSessionActive()) {
+        clientFinished = true;
+    }
+}
+
 void ViewportPanel::Render() {
     const Panel* focusOwner = static_cast<const Panel*>(this);
     if (playing) WidgetInput::PushModal(focusOwner, WidgetInput::kEditorDevice);
     else WidgetInput::PopModal(focusOwner, WidgetInput::kEditorDevice);
 
     Rectangle toolbar = {bounds.x, bounds.y, bounds.width, toolbarHeight};
-    Rectangle client  = {bounds.x, toolbar.y + toolbarHeight, bounds.width, bounds.height - toolbarHeight};
+    const float barHeight = gameOnly ? 0.0f : toolbarHeight;
+    Rectangle client  = {bounds.x, toolbar.y + barHeight, bounds.width, bounds.height - barHeight};
     int clientWidth   = (int)client.width;
     int clientHeight  = (int)client.height;
 
@@ -1314,6 +1384,11 @@ void ViewportPanel::Render() {
         Rectangle source = {0, 0, (float)renderTarget.texture.width, -(float)renderTarget.texture.height};
         PROFILE_RENDER_SCOPE("Blit Viewport");
         DrawTextureRec(renderTarget.texture, source, {client.x, client.y}, WHITE);
+    }
+
+    if (gameOnly) {
+        UpdatePlayClient();
+        return;
     }
 
     const UIPalette& theme = UITheme::Get();

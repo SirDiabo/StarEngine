@@ -15,6 +15,8 @@
 #include <unordered_map>
 #include <vector>
 #include <functional>
+#include <memory>
+#include "Core/ChildProcess.h"
 
 struct SceneSnapshot;
 
@@ -34,6 +36,8 @@ public:
     ~ViewportPanel() override;
 
     void LoadMap(const std::string& path);
+    bool StartPlayClient(const std::string& path, const std::string& address);
+    bool ClientFinished() const { return clientFinished; }
     void UnloadMap();
     void SaveMap();
     void MarkDirty() { mapDirty = true; }
@@ -118,6 +122,14 @@ private:
 
     bool playing = false;
     PlayOptionsMenu playOptions;
+    std::vector<std::unique_ptr<ChildProcess>> testClients;
+    bool gameOnly = false;
+    bool clientFinished = false;
+    bool testHosting = false;
+    void StartPlay();
+    void StopPlay();
+    void StartTestClients(const PlayOptions& options);
+    void UpdatePlayClient();
     bool playRequested = false;
     LogPanel* logPanel = nullptr;
 

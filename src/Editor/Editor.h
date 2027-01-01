@@ -13,6 +13,8 @@ class AboutPanel;
 
 class Editor {
 public:
+    bool StartPlayClient(const std::string& mapPath, const std::string& address);
+    bool ClientFinished() const;
     void Initialize();
     ~Editor();
     void Render();
@@ -67,6 +69,7 @@ private:
     int activeEditorTab = 0;
 
     LevelEditorTab* levelTab = nullptr;
+    bool playClient = false;
     MenuBar*        menuBar  = nullptr;
     ProjectBrowser* projectBrowser = nullptr;
 };

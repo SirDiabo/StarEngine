@@ -1,4 +1,5 @@
 #include <functional>
+#include "Runtime/Networking/NetEmulation.h"
 #include "Application.h"
 #include "MainThreadQueue.h"
 #include "UndoManager.h"
@@ -215,6 +216,18 @@ bool Application::Initialize(int argc, char* argv[]) {
     SetCollisionDebugEnabled(true);
     DebugDraw::LoadSettings();
 
+    if (argc > 6 && std::string(argv[2]) == "--play-client") {
+        const std::string title = std::string("StarEngine - Client ") + argv[5];
+        SetWindowTitle(title.c_str());
+        SetWindowSize(960, 540);
+        const int offset = 60 * std::atoi(argv[5]);
+        SetWindowPosition(offset, offset);
+        NetEmulation::Set(NetEmulationSettings::FromText(argv[6]));
+        running = editor->StartPlayClient(argv[3], argv[4]);
+        if (!running) TraceLog(LOG_ERROR, "Play client: could not join %s", argv[4]);
+        return running;
+    }
+
     editor->RestoreState();
 
     if (argc > 1) {
@@ -286,6 +299,8 @@ void Application::Run() {
             Project::Get().Save();
             editor->ResetSaveProjectFlag();
         }
+
+        if (editor->ClientFinished()) running = false;
 
         if (editor->WantsCancel()) {
             if (Project::Get().GetRootPath().empty()) {

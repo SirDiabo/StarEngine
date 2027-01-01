@@ -48,9 +48,18 @@ namespace fs = std::filesystem;
 const float Editor::EDITOR_TAB_BAR_H = 28.0f;
 const float Editor::MENU_BAR_H       = 20.0f;
 
+bool Editor::StartPlayClient(const std::string& mapPath, const std::string& address) {
+    playClient = true;
+    return levelTab->GetViewport()->StartPlayClient(mapPath, address);
+}
+
+bool Editor::ClientFinished() const { return levelTab->GetViewport()->ClientFinished(); }
+
 Editor::~Editor() {
-    SaveLayout();
-    UITheme::Save();
+    if (!playClient) {
+        SaveLayout();
+        UITheme::Save();
+    }
     delete menuBar;
     delete projectBrowser;
 }
@@ -103,6 +112,16 @@ LogPanel* Editor::GetLogPanel() const {
 }
 
 void Editor::Render() {
+    if (playClient) {
+        WidgetInput::BeginFrame();
+        ViewportPanel* viewport = levelTab->GetViewport();
+        const Rectangle window = { 0.0f, 0.0f, (float)GetScreenWidth(), (float)GetScreenHeight() };
+        viewport->bounds = window;
+        viewport->Render();
+        WidgetOverlay::TickAndDraw(GetFrameTime(), window);
+        return;
+    }
+
     {
         EngineActorAssets::Sync();
         std::vector<std::string> unsaved;
@@ -494,6 +513,7 @@ void Editor::HandleWindowMenuAction(const std::string& item) {
 }
 
 void Editor::SaveLayout() const {
+    if (playClient) return;
     for (const auto& tab : editorTabs)
         tab->SaveLayout(GetLayoutPath());
 }
@@ -603,6 +623,7 @@ void Editor::CloseAllAssetEditorTabs() {
 }
 
 void Editor::SaveState() const {
+    if (playClient) return;
     fs::path dir = fs::path(GetLayoutPath()).parent_path();
     fs::create_directories(dir);
     fs::path statePath = dir / "state.cfg";

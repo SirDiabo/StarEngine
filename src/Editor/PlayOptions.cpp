@@ -24,8 +24,24 @@ std::vector<std::string> PlayOptions::DeviceChoices(int slot) const {
     return choices;
 }
 
+void PlayOptions::ApplyPreset(const std::string& name) {
+    preset = name;
+    if (name == "Good") { pingMs = 40.0f; jitterMs = 5.0f; lossPercent = 0.0f; }
+    else if (name == "Average") { pingMs = 100.0f; jitterMs = 20.0f; lossPercent = 1.0f; }
+    else if (name == "Bad") { pingMs = 200.0f; jitterMs = 50.0f; lossPercent = 5.0f; }
+}
+
+NetEmulationSettings PlayOptions::Emulation(bool host) const {
+    if (!emulate || emulationTarget == (host ? "Clients" : "Host")) return {};
+    return { pingMs, jitterMs, lossPercent };
+}
+
 void PlayOptions::Normalize() {
     localPlayers = std::clamp(localPlayers, 1, Players::MaxLocal);
+    clients = std::clamp(clients, 0, MaxClients);
+    pingMs = std::clamp(pingMs, 0.0f, 1000.0f);
+    jitterMs = std::clamp(jitterMs, 0.0f, 500.0f);
+    lossPercent = std::clamp(lossPercent, 0.0f, 50.0f);
     if (!devices[0].empty() && !Players::IsKnownDevice(devices[0])) devices[0].clear();
     for (int slot = 1; slot < localPlayers; slot++) {
         const auto earlier = devices.begin() + slot;
@@ -49,6 +65,13 @@ bool PlayOptions::Load(const std::string& path) {
         const std::string key = line.substr(0, split);
         const std::string value = line.substr(split + 1);
         if (key == "players") localPlayers = std::atoi(value.c_str());
+        else if (key == "clients") clients = std::atoi(value.c_str());
+        else if (key == "emulate") emulate = value == "1";
+        else if (key == "preset") preset = value;
+        else if (key == "ping") pingMs = (float)std::atof(value.c_str());
+        else if (key == "jitter") jitterMs = (float)std::atof(value.c_str());
+        else if (key == "loss") lossPercent = (float)std::atof(value.c_str());
+        else if (key == "target") emulationTarget = value;
         for (int slot = 0; slot < Players::MaxLocal; slot++) {
             if (key == "device" + std::to_string(slot + 1)) devices[slot] = value;
         }
@@ -64,6 +87,8 @@ bool PlayOptions::Save(const std::string& path) const {
     if (!out) return false;
     out << "players=" << localPlayers << "\n";
     for (int slot = 0; slot < Players::MaxLocal; slot++) out << "device" << slot + 1 << "=" << devices[slot] << "\n";
+    out << "clients=" << clients << "\nemulate=" << (emulate ? 1 : 0) << "\npreset=" << preset << "\nping=" << pingMs
+        << "\njitter=" << jitterMs << "\nloss=" << lossPercent << "\ntarget=" << emulationTarget << "\n";
     return out.good();
 }
 

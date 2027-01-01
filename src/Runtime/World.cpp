@@ -311,7 +311,7 @@ void World::Tick(float deltaTime) {
                 break;
             }
         }
-        if (shouldLockMouse) {
+        if (shouldLockMouse && IsWindowFocused()) {
             if (!IsCursorHidden()) HideCursor();
             const int centerX = GetScreenWidth() / 2;
             const int centerY = GetScreenHeight() / 2;
