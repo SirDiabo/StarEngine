@@ -3,6 +3,7 @@
 #include "Editor/ConfirmPopup.h"
 #include "Editor/PropertyPanel.h"
 #include "Editor/ChoicePopup.h"
+#include "Editor/PlayOptionsMenu.h"
 #include "Core/Panel.h"
 #include "Runtime/StarMap.h"
 #include "Runtime/ActorAsset.h"
@@ -116,6 +117,7 @@ private:
     int selectedActorIndex = -1;
 
     bool playing = false;
+    PlayOptionsMenu playOptions;
     bool playRequested = false;
     LogPanel* logPanel = nullptr;
 

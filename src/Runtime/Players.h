@@ -53,6 +53,7 @@ Actor* Join(const PlayerInfo& info);
 void Leave(int id);
 Actor* AddLocal(const std::string& device);
 bool RemoveLocal(Actor* player);
+void SetPrimaryDevice(const std::string& device);
 
 inline bool IsKnownDevice(const std::string& device) {
     if (device == "Keyboard+Mouse") return true;

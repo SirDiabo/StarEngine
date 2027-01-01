@@ -1043,7 +1043,20 @@ void ViewportPanel::RenderToolbar() {
     }
     btnRight -= 22 + 6;
 
+    playOptions.Update();
+
     if (!playing) {
+        Rectangle optionsBtn = {btnRight - 14, btnY, 14, 22};
+        const bool optionsHovered = !WidgetInput::IsMouseBlocked() && CheckCollisionPointRec(GetMousePosition(), optionsBtn);
+        DrawRectangleRec(optionsBtn, optionsHovered ? theme.buttonHover : theme.buttonBg);
+        DrawRectangleLinesEx(optionsBtn, 1, theme.buttonBorder);
+        DrawTriangle({optionsBtn.x + 3, optionsBtn.y + 9}, {optionsBtn.x + 7, optionsBtn.y + 14},
+                     {optionsBtn.x + 11, optionsBtn.y + 9}, theme.textPrimary);
+        if (optionsHovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            playOptions.Open({optionsBtn.x + optionsBtn.width - 260.0f, optionsBtn.y + optionsBtn.height + 2.0f});
+        }
+        btnRight -= 15;
+
     Rectangle playBtn = {btnRight - 22, btnY, 22, 22};
         DrawRectangleRec(playBtn, theme.success);
         DrawText(">", (int)playBtn.x + 7, (int)playBtn.y + 4, 13, WHITE);
@@ -1061,7 +1074,9 @@ void ViewportPanel::RenderToolbar() {
             if (flying) { flying = false; ShowCursor(); }
             SaveSlots::OnPlayBegin();
             EngineActorAssets::Refresh(starMap);
+            playOptions.Close();
             GameSession::BeginSession(starMap);
+            playOptions.Options().AddPlayers();
             }
         btnRight -= 26;
         }

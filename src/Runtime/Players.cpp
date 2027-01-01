@@ -19,6 +19,7 @@ namespace Players {
 namespace {
 
 std::vector<PlayerInfo> roster;
+std::string primaryDevice;
 std::vector<Actor*> spawned;
 int nextId = 0;
 uint64_t nextPossession = 1;
@@ -46,6 +47,12 @@ bool IsPrimaryInfo(const PlayerInfo& info) {
 
 std::vector<std::string> DevicesOf(const PlayerInfo& info) {
     if (!info.device.empty()) return { info.device };
+    if (!primaryDevice.empty()) {
+        const bool claimed = std::any_of(roster.begin(), roster.end(), [](const PlayerInfo& other) {
+            return other.isLocal && other.device == primaryDevice;
+        });
+        if (!claimed) return { primaryDevice };
+    }
     std::vector<std::string> devices{ "Keyboard+Mouse" };
     for (int pad = 0; pad < MaxLocal; pad++) devices.push_back("Gamepad " + std::to_string(pad));
     for (const PlayerInfo& other : roster) {
@@ -99,7 +106,12 @@ void DropAll() {
 
 }
 
+void SetPrimaryDevice(const std::string& device) {
+    primaryDevice = device.empty() || IsKnownDevice(device) ? device : std::string();
+}
+
 void Reset() {
+    primaryDevice.clear();
     splitscreen = true;
     mirrored = false;
     mirroredView.clear();
