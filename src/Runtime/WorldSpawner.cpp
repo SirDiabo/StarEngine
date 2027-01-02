@@ -116,6 +116,7 @@ Actor* WorldSpawner::SpawnActorFromInstance(const ActorInstance& inst, const std
 
     if (inst.replicates >= 0) actor->replicates = inst.replicates == 1;
     if (inst.replicateMovement >= 0) actor->replicateMovement = inst.replicateMovement == 1;
+    if (inst.extrapolateMovement >= 0) actor->extrapolateMovement = inst.extrapolateMovement == 1;
     if (configure) configure(*actor);
     World::Get().FinishSpawningActor(actor);
     return actor;

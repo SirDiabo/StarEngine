@@ -287,6 +287,10 @@ star_add_test(test_package_bundle
 
 star_add_test(test_panel_cache)
 
+star_add_test(test_movement_buffer
+    SOURCES
+        "${STAR_SRC}/Runtime/Networking/MovementBuffer.cpp")
+
 star_add_test(test_script_api
     SOURCES
         "${STAR_SRC}/Core/ScriptApi.cpp"

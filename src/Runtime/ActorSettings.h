@@ -34,6 +34,7 @@ struct ActorSettings {
     std::string playerClass;
     bool replicates = false;
     bool replicateMovement = true;
+    bool extrapolateMovement = false;
 
     bool operator==(const ActorSettings& o) const {
         return movementSpeed == o.movementSpeed && acceleration == o.acceleration
@@ -43,7 +44,8 @@ struct ActorSettings {
             && tickRate == o.tickRate && maxTickDistance == o.maxTickDistance
             && farTickRate == o.farTickRate && maxDrawDistance == o.maxDrawDistance
             && playerClass == o.playerClass && replicates == o.replicates
-            && replicateMovement == o.replicateMovement;
+            && replicateMovement == o.replicateMovement
+            && extrapolateMovement == o.extrapolateMovement;
     }
     bool operator!=(const ActorSettings& o) const { return !(*this == o); }
 };

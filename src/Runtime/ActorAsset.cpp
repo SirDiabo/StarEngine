@@ -45,6 +45,7 @@ void WriteSettings(std::ostream& out, const ActorSettings& settings) {
     if (settings.useControlRoll != defaults.useControlRoll) out << "UseControlRoll=" << (settings.useControlRoll ? "true" : "false") << "\n";
     if (settings.replicates != defaults.replicates) out << "ActorReplicates=" << (settings.replicates ? "true" : "false") << "\n";
     if (settings.replicateMovement != defaults.replicateMovement) out << "ReplicateMovement=" << (settings.replicateMovement ? "true" : "false") << "\n";
+    if (settings.extrapolateMovement != defaults.extrapolateMovement) out << "ExtrapolateMovement=" << (settings.extrapolateMovement ? "true" : "false") << "\n";
     if (settings.tickRate != defaults.tickRate) out << "TickRate=" << settings.tickRate << "\n";
     if (settings.maxTickDistance != defaults.maxTickDistance) out << "MaxTickDistance=" << settings.maxTickDistance << "\n";
     if (settings.farTickRate != defaults.farTickRate) out << "FarTickRate=" << settings.farTickRate << "\n";
@@ -159,6 +160,7 @@ ActorSettings ReadSettings(const std::vector<ParsedSection>& sections) {
         settings.useControlRoll = ReadSettingBool(section, "UseControlRoll", settings.useControlRoll);
         settings.replicates = ReadSettingBool(section, "ActorReplicates", settings.replicates);
         settings.replicateMovement = ReadSettingBool(section, "ReplicateMovement", settings.replicateMovement);
+        settings.extrapolateMovement = ReadSettingBool(section, "ExtrapolateMovement", settings.extrapolateMovement);
         settings.tickRate = ReadSettingFloat(section, "TickRate", settings.tickRate);
         settings.maxTickDistance = ReadSettingFloat(section, "MaxTickDistance", settings.maxTickDistance);
         settings.farTickRate = ReadSettingFloat(section, "FarTickRate", settings.farTickRate);
@@ -248,7 +250,8 @@ static const std::pair<const char*, float ActorSettings::*> kFloatSettings[] = {
 static const std::pair<const char*, bool ActorSettings::*> kBoolSettings[] = {
     { "ShowMouseCursor", &ActorSettings::showMouseCursor }, { "UseControlYaw", &ActorSettings::useControlYaw },
     { "UseControlPitch", &ActorSettings::useControlPitch }, { "UseControlRoll", &ActorSettings::useControlRoll },
-    { "ActorReplicates", &ActorSettings::replicates }, { "ReplicateMovement", &ActorSettings::replicateMovement } };
+    { "ActorReplicates", &ActorSettings::replicates }, { "ReplicateMovement", &ActorSettings::replicateMovement },
+    { "ExtrapolateMovement", &ActorSettings::extrapolateMovement } };
 
 static std::string Escape(const std::string& text) {
     std::string out;

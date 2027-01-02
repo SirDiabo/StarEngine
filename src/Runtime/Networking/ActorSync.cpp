@@ -1,4 +1,7 @@
 #include "ActorSync.h"
+#include "MovementBuffer.h"
+#include "NetworkProjectSettings.h"
+#include <algorithm>
 
 #include <cmath>
 #include <string>
@@ -16,13 +19,17 @@ namespace ActorSync {
 
 namespace {
 
-constexpr float SnapDistance = 500.0f;
 constexpr float Smoothing = 15.0f;
+constexpr float BufferedSmoothing = 30.0f;
+constexpr double SmoothedAhead = 0.25;
+constexpr double ExtrapolatedAhead = 0.5;
+constexpr size_t kMaxRelayed = 4;
 constexpr double ResendSeconds = 0.5;
 
 struct Target {
-    ActorTransform transform;
-    uint32_t sequence = 0;
+    MovementBuffer buffer;
+    std::vector<ActorTransform> relay;
+    int owner = -1;
 };
 
 struct Sent {
@@ -33,6 +40,7 @@ struct Sent {
 std::unordered_map<uint32_t, Target> targets;
 std::unordered_map<uint32_t, Sent> sent;
 std::unordered_set<std::string> warned;
+double clock = 0.0;
 
 bool Moves(const Actor& actor) {
     return actor.replicates && actor.replicateMovement && actor.GetNetId() != 0
@@ -68,6 +76,25 @@ bool Same(const ActorTransform& a, const ActorTransform& b) {
         && a.controlRotation == b.controlRotation && a.velocity == b.velocity && a.grounded == b.grounded;
 }
 
+double SendInterval() {
+    return 1.0 / NetworkProjectSettings::SendRate();
+}
+
+float LocalPing() {
+    for (const auto& actor : World::Get().GetActors()) {
+        const PlayerInfo* info = actor->GetPlayerInfo();
+        if (info && info->isLocal) return (float)info->ping;
+    }
+    return 0.0f;
+}
+
+double Lead(const Actor& actor, bool isHost, float localPing) {
+    const PlayerInfo* owner = OwnerInfo(actor);
+    const float ownerPing = owner && !owner->isLocal ? (float)owner->ping : 0.0f;
+    const float total = (isHost ? 0.0f : localPing) + ownerPing;
+    return std::clamp(total * 0.0005f, 0.0f, 0.5f);
+}
+
 Vector3 TurnToward(Vector3 from, Vector3 to, float fraction) {
     return {
         from.x + AngleDeltaDegrees(from.x, to.x) * fraction,
@@ -90,6 +117,7 @@ void Reset() {
     targets.clear();
     sent.clear();
     warned.clear();
+    clock = 0.0;
 }
 
 std::vector<ActorTransform> Capture(bool isHost, double now) {
@@ -97,9 +125,17 @@ std::vector<ActorTransform> Capture(bool isHost, double now) {
     for (const auto& actor : World::Get().GetActors()) {
         if (!Moves(*actor) || World::Get().IsPendingDestroy(actor.get())) continue;
         if (!isHost && OwnedElsewhere(*actor, false)) continue;
+        const uint32_t stamp = (uint32_t)(now * 1000.0);
+        if (isHost && OwnedElsewhere(*actor, true)) {
+            const auto found = targets.find(actor->GetNetId());
+            if (found == targets.end()) continue;
+            for (const ActorTransform& relayed : found->second.relay) transforms.push_back(relayed);
+            found->second.relay.clear();
+            continue;
+        }
         const PhysicsComponent* physics = actor->GetPhysicsComponent();
         const ActorTransform current{ actor->GetNetId(), Pack(actor->position), Pack(actor->rotation),
-                                      Pack(actor->controlRotation), Pack(actor->velocity), physics && physics->grounded };
+                                      Pack(actor->controlRotation), Pack(actor->velocity), physics && physics->grounded, stamp };
         Sent& last = sent[current.netId];
         if (last.time > 0.0 && now - last.time < ResendSeconds && Same(last.transform, current)) continue;
         last = { current, now };
@@ -119,13 +155,24 @@ void Receive(const std::vector<ActorTransform>& transforms, uint64_t fromConnect
         if (!Usable(transform.position) || !Usable(transform.rotation)
             || !Usable(transform.controlRotation) || !Usable(transform.velocity)) continue;
         Target& target = targets[transform.netId];
-        if (target.sequence != 0 && (int32_t)(sequence - target.sequence) <= 0) continue;
-        target = { transform, sequence };
+        const PlayerInfo* owner = OwnerInfo(*actor);
+        const int ownerId = owner ? owner->id : -1;
+        if (target.owner != ownerId) target = { MovementBuffer(), {}, ownerId };
+        target.buffer.Push(transform, clock, SendInterval());
+        if (isHost) {
+            if (target.relay.size() >= kMaxRelayed) target.relay.erase(target.relay.begin());
+            target.relay.push_back(transform);
+        }
     }
 }
 
 void Update(float deltaTime, bool isHost) {
-    const float fraction = 1.0f - std::exp(-deltaTime * Smoothing);
+    clock += deltaTime;
+    const float localPing = LocalPing();
+    const double interval = SendInterval();
+    const float snapDistance = NetworkProjectSettings::SnapDistance();
+    const bool automatic = NetworkProjectSettings::AutomaticDelay();
+    const double fixedDelay = NetworkProjectSettings::DelayMs() / 1000.0;
     for (const auto& actor : World::Get().GetActors()) {
         actor->netDriven = Moves(*actor) && OwnedElsewhere(*actor, isHost);
         if (!actor->netDriven) {
@@ -134,9 +181,15 @@ void Update(float deltaTime, bool isHost) {
         }
         const auto found = targets.find(actor->GetNetId());
         if (found == targets.end()) continue;
-        const ActorTransform& to = found->second.transform;
+        MovementBuffer& buffer = found->second.buffer;
+        const bool extrapolate = actor->extrapolateMovement;
+        const double time = extrapolate ? buffer.SourceTime(clock) + Lead(*actor, isHost, localPing)
+                                        : buffer.SourceTime(clock) - (automatic ? buffer.AutomaticDelay(interval) : fixedDelay);
+        ActorTransform to;
+        if (!buffer.Sample(time, snapDistance, extrapolate ? ExtrapolatedAhead : SmoothedAhead, to)) continue;
         const Vector3 position = Unpack(to.position);
-        const bool snap = Vector3Distance(actor->position, position) > SnapDistance;
+        const float fraction = 1.0f - std::exp(-deltaTime * (extrapolate ? Smoothing : BufferedSmoothing));
+        const bool snap = Vector3Distance(actor->position, position) > snapDistance;
         actor->position = snap ? position : Vector3Lerp(actor->position, position, fraction);
         actor->rotation = snap ? Unpack(to.rotation) : TurnToward(actor->rotation, Unpack(to.rotation), fraction);
         actor->controlRotation = snap ? Unpack(to.controlRotation) : TurnToward(actor->controlRotation, Unpack(to.controlRotation), fraction);

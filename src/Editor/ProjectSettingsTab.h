@@ -29,7 +29,7 @@ class WrappedTextElement;
 
 class ProjectSettingsTab : public EditorTab {
 public:
-    static constexpr int kBuiltInCategoryCount = 6;
+    static constexpr int kBuiltInCategoryCount = 7;
 
     ~ProjectSettingsTab() override;
     void Initialize() override;
@@ -49,7 +49,9 @@ private:
     void BuildSaveFilesPage(SettingsUI::Page& page);
     void BuildMigrationSection(SettingsUI::Page& page);
     void BuildCollisionPage(SettingsUI::Page& page);
-    void BuildModuleRows(SettingsUI::Page& page);
+    void BuildModuleRows(SettingsUI::Page& page, int firstRow = 0);
+    void BuildNetworkingPage(SettingsUI::Page& page);
+    void BuildHostedRows(SettingsUI::Page& page, const std::string& tab);
     void BuildModulePage(SettingsUI::Page& page, int pageIndex);
     void BuildModuleList(SettingsUI::Page& page, int rowIndex);
     std::string ApplyModuleList(const ModuleSettingRow& row, const ModuleSettingRow::ListEntries& entries);
@@ -135,6 +137,8 @@ private:
     std::vector<CheckBoxElement*> moduleToggleBoxes;
     std::vector<TextElement*> moduleTextFields;
     std::vector<ModuleSettingsPage> modulePages;
+    std::vector<ModuleSettingsPage> hostedPages;
+    std::vector<std::string> categoryNames;
     int moduleChoiceRow = -1;
     std::vector<std::pair<std::string, std::string>> moduleListDrafts;
     std::string moduleListError;

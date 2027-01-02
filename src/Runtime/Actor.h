@@ -80,6 +80,7 @@ public:
 
     bool replicates = false;
     bool replicateMovement = true;
+    bool extrapolateMovement = false;
     bool netDriven = false;
 
     struct PlayerControl {

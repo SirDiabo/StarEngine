@@ -871,6 +871,7 @@ std::vector<PropertyRow> BuildActorPropertyRows(
     };
     netRow("replicates", "Actor Replicates", &ActorInstance::replicates, classSettings.replicates);
     netRow("replicateMovement", "Replicate Movement", &ActorInstance::replicateMovement, classSettings.replicateMovement);
+    netRow("extrapolateMovement", "Extrapolate Movement", &ActorInstance::extrapolateMovement, classSettings.extrapolateMovement);
 
     if (!inst.classAssetPath.empty()) {
         BuildClassComponentsRows(inst, rows, currentInstance, onEdited, onOpenAsset, selectedComponentId, onSelectComponent);

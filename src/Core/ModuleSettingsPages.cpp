@@ -13,7 +13,7 @@ ModuleSettingsPages& ModuleSettingsPages::Get() {
 }
 
 bool ModuleSettingsPages::IsReservedTitle(const std::string& title) {
-    static const char* reserved[] = { "General", "Maps", "Rendering", "Save Files", "Collision", "Audio" };
+    static const char* reserved[] = { "General", "Maps", "Rendering", "Save Files", "Collision", "Audio", "Networking" };
     for (const char* name : reserved) if (title == name) return true;
     return false;
 }
@@ -30,6 +30,10 @@ bool ModuleSettingsPages::Register(const ModuleSettingsPage& page, std::string& 
     }
     if (IsReservedTitle(page.title)) {
         outError = "'" + page.title + "' is already a built-in settings page";
+        return false;
+    }
+    if (!page.tab.empty() && !IsReservedTitle(page.tab)) {
+        outError = "'" + page.tab + "' is not a built-in settings page";
         return false;
     }
     if (!page.rows) {

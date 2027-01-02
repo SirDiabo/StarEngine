@@ -37,6 +37,7 @@ struct ActorInstance {
 
     int replicates = -1;
     int replicateMovement = -1;
+    int extrapolateMovement = -1;
 };
 
 class StarMap {

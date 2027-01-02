@@ -7,6 +7,8 @@
 struct ModuleSettingRow {
     enum class Kind { Choice, Number, Toggle, Text, List };
 
+    std::string heading;
+    std::string headingDescription;
     Kind kind = Kind::Choice;
     std::string label;
     std::string description;

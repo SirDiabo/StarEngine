@@ -13,6 +13,7 @@
 #include "Core/NamedListRegistry.h"
 #include "Core/SaveFileRegistry.h"
 #include "Core/ModuleSettingsPages.h"
+#include "Runtime/Networking/NetworkProjectSettings.h"
 #include "Core/RenderSettings.h"
 #include "Core/ShadingTechniqueRegistry.h"
 #include "UITheme.h"
@@ -86,9 +87,14 @@ ProjectSettingsTab::~ProjectSettingsTab() {
 void ProjectSettingsTab::Initialize() {
     title     = "Project Settings";
     permanent = false;
-    std::vector<std::string> categories = { "General", "Maps", "Rendering", "Save Files", "Collision", "Audio" };
-    modulePages = ModuleSettingsPages::Get().GetPages();
+    std::vector<std::string> categories = { "General", "Maps", "Rendering", "Save Files", "Collision", "Audio", "Networking" };
+    modulePages.clear();
+    hostedPages.clear();
+    for (const ModuleSettingsPage& modulePage : ModuleSettingsPages::Get().GetPages()) {
+        (modulePage.tab.empty() ? modulePages : hostedPages).push_back(modulePage);
+    }
     for (const ModuleSettingsPage& modulePage : modulePages) categories.push_back(modulePage.title);
+    categoryNames = categories;
     layout.SetCategories(categories);
     layout.SetPageBuilder([this](int category, VerticalBoxElement* content) { BuildPage(category, content); });
     layout.SetPageUpdater([this](int category, float contentWidth) { UpdatePage(category, contentWidth); });
@@ -164,6 +170,7 @@ void ProjectSettingsTab::BuildPage(int category, VerticalBoxElement* content) {
     splitField = nullptr;
     shadingField = nullptr;
     renderScaleField = nullptr;
+    moduleRows.clear();
     moduleChoiceFields.clear();
     moduleNumberFields.clear();
     moduleToggleBoxes.clear();
@@ -191,8 +198,10 @@ void ProjectSettingsTab::BuildPage(int category, VerticalBoxElement* content) {
         case 3: BuildSaveFilesPage(page); break;
         case 4: BuildCollisionPage(page); break;
         case 5: BuildAudioPage(page); break;
+        case 6: BuildNetworkingPage(page); break;
         default: BuildModulePage(page, category - kBuiltInCategoryCount); break;
     }
+    if (category >= 0 && category < (int)categoryNames.size()) BuildHostedRows(page, categoryNames[(size_t)category]);
     SettingsUI::Spacer(page, 16.0f);
 }
 
@@ -209,8 +218,9 @@ void ProjectSettingsTab::UpdatePage(int category, float contentWidth) {
         case 2: UpdateRenderingPage(); break;
         case 3: UpdateSaveFilesPage(contentWidth); break;
         case 5: UpdateAudioPage(contentWidth); break;
-        default: UpdateModuleRows(); break;
+        default: break;
     }
+    UpdateModuleRows();
 }
 
 void ProjectSettingsTab::PollPopups() {
@@ -599,9 +609,10 @@ void ProjectSettingsTab::BuildRenderingPage(SettingsUI::Page& page) {
     BuildModuleRows(page);
 }
 
-void ProjectSettingsTab::BuildModuleRows(SettingsUI::Page& page) {
-    for (int i = 0; i < (int)moduleRows.size(); i++) {
+void ProjectSettingsTab::BuildModuleRows(SettingsUI::Page& page, int firstRow) {
+    for (int i = firstRow; i < (int)moduleRows.size(); i++) {
         const ModuleSettingRow& row = moduleRows[i];
+        if (!row.heading.empty()) SettingsUI::Heading(page, row.heading, row.headingDescription);
         moduleChoiceFields.push_back(nullptr);
         moduleNumberFields.push_back(nullptr);
         moduleToggleBoxes.push_back(nullptr);
@@ -737,6 +748,49 @@ void ProjectSettingsTab::BuildModulePage(SettingsUI::Page& page, int pageIndex) 
     if (modulePage.rows) moduleRows = modulePage.rows();
     SettingsUI::Heading(page, modulePage.title, modulePage.description);
     BuildModuleRows(page);
+}
+
+void ProjectSettingsTab::BuildNetworkingPage(SettingsUI::Page& page) {
+    SettingsUI::Heading(page, "Networking", "How actors that other machines control are shown during a network session.");
+    ModuleSettingRow rate;
+    rate.kind = ModuleSettingRow::Kind::Number;
+    rate.label = "Send Rate";
+    rate.description = "Movement updates per second, 10 to 60. More is smoother and uses more bandwidth.";
+    rate.getNumber = []() { return (float)NetworkProjectSettings::SendRate(); };
+    rate.setNumber = [](float value) { NetworkProjectSettings::SetSendRate((int)value); };
+    ModuleSettingRow automatic;
+    automatic.kind = ModuleSettingRow::Kind::Toggle;
+    automatic.label = "Automatic Delay";
+    automatic.description = "Sizes the interpolation delay from the send rate and the measured jitter.";
+    automatic.getToggle = []() { return NetworkProjectSettings::AutomaticDelay(); };
+    automatic.setToggle = [](bool value) { NetworkProjectSettings::SetAutomaticDelay(value); };
+    ModuleSettingRow delay;
+    delay.kind = ModuleSettingRow::Kind::Number;
+    delay.label = "Delay (ms)";
+    delay.description = "How far in the past other players are drawn when Automatic Delay is off.";
+    delay.getNumber = []() { return (float)NetworkProjectSettings::DelayMs(); };
+    delay.setNumber = [](float value) { NetworkProjectSettings::SetDelayMs((int)value); };
+    ModuleSettingRow snap;
+    snap.kind = ModuleSettingRow::Kind::Number;
+    snap.label = "Snap Distance";
+    snap.description = "A jump farther than this is shown at once instead of being smoothed, as after a teleport.";
+    snap.getNumber = []() { return NetworkProjectSettings::SnapDistance(); };
+    snap.setNumber = [](float value) { NetworkProjectSettings::SetSnapDistance(value); };
+    moduleRows = { rate, automatic, delay, snap };
+    BuildModuleRows(page);
+}
+
+void ProjectSettingsTab::BuildHostedRows(SettingsUI::Page& page, const std::string& tab) {
+    for (const ModuleSettingsPage& hosted : hostedPages) {
+        if (hosted.tab != tab || !hosted.rows) continue;
+        std::vector<ModuleSettingRow> rows = hosted.rows();
+        if (rows.empty()) continue;
+        rows.front().heading = hosted.title;
+        rows.front().headingDescription = hosted.description;
+        const int first = (int)moduleRows.size();
+        moduleRows.insert(moduleRows.end(), rows.begin(), rows.end());
+        BuildModuleRows(page, first);
+    }
 }
 
 void ProjectSettingsTab::UpdateRenderingPage() {

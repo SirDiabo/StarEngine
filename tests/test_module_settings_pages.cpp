@@ -16,18 +16,18 @@ ModuleSettingsPage Page(const char* module, const char* title) {
 TEST(pages_register_in_order_and_can_be_listed) {
     ModuleSettingsPages pages;
     std::string error;
-    REQUIRE(pages.Register(Page("Networking", "Networking"), error));
+    REQUIRE(pages.Register(Page("Lobby", "Lobby"), error));
     REQUIRE(pages.Register(Page("Steam", "Steam"), error));
     const std::vector<ModuleSettingsPage> listed = pages.GetPages();
     REQUIRE(listed.size() == 2);
-    CHECK(listed[0].title == "Networking" && listed[1].title == "Steam");
+    CHECK(listed[0].title == "Lobby" && listed[1].title == "Steam");
     CHECK(listed[0].rows().size() == 1);
 }
 
 TEST(built_in_titles_duplicates_and_bad_pages_are_refused) {
     ModuleSettingsPages pages;
     std::string error;
-    for (const char* reserved : { "General", "Maps", "Rendering", "Save Files", "Collision", "Audio" }) {
+    for (const char* reserved : { "General", "Maps", "Rendering", "Save Files", "Collision", "Audio", "Networking" }) {
         CHECK_MSG(!pages.Register(Page("M", reserved), error), reserved);
         CHECK(!error.empty());
     }
@@ -65,6 +65,19 @@ TEST(unregistering_a_module_removes_all_of_its_pages) {
     REQUIRE(listed.size() == 1);
     CHECK(listed[0].title == "Two");
     CHECK(pages.Register(Page("C", "One"), error));
+}
+
+TEST(a_page_can_sit_under_a_built_in_tab_only) {
+    ModuleSettingsPages pages;
+    std::string error;
+    ModuleSettingsPage page = Page("Module", "Section");
+    page.tab = "Networking";
+    REQUIRE(pages.Register(page, error));
+    CHECK(pages.GetPages()[0].tab == "Networking");
+    ModuleSettingsPage unknown = Page("Module", "Other");
+    unknown.tab = "Nowhere";
+    CHECK(!pages.Register(unknown, error));
+    CHECK(!error.empty());
 }
 
 TEST_MAIN()

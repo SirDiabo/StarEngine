@@ -413,6 +413,7 @@ void Actor::ApplySettings(const ActorSettings& settings) {
     useControlRoll = settings.useControlRoll;
     replicates = settings.replicates;
     replicateMovement = settings.replicateMovement;
+    extrapolateMovement = settings.extrapolateMovement;
     tickRate = settings.tickRate;
     maxTickDistance = settings.maxTickDistance;
     farTickRate = settings.farTickRate;

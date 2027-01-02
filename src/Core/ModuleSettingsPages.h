@@ -9,6 +9,7 @@ struct ModuleSettingsPage {
     std::string title;
     std::string description;
     std::function<std::vector<ModuleSettingRow>()> rows;
+    std::string tab;
 };
 
 class ModuleSettingsPages {
