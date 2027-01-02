@@ -3,6 +3,8 @@
 #include "../StarscriptBuiltins.h"
 #include "../StarscriptCompiler.h"
 #include "../StarscriptInterface.h"
+#include "../StarscriptScriptApi.h"
+#include "Core/ScriptApi.h"
 #include "Core/Widgets/WidgetElementEvents.h"
 #include "Core/Widgets/WidgetElementFields.h"
 #include "Runtime/ComponentEvents.h"
@@ -42,6 +44,7 @@ StarscriptEditorSession::StarscriptEditorSession() {
         if (widgetMode) { if (onSaveRequestedHook) onSaveRequestedHook(); return; }
         if (isDirty) Save();
     };
+    code.hoverProvider = [](const std::string& word) { return DescribeScriptName(word); };
     code.completionProvider = [this](const CompletionRequest& request, std::vector<CompletionItem>& out) { BuildCompletions(request, out); };
     code.classifyIdentifier = [this](const std::string& name, bool afterDot, bool callFollows) { return Classify(name, afterDot, callFollows); };
 
@@ -416,18 +419,6 @@ bool StarscriptEditorSession::ResolveReceiverKind(const std::string& receiver, i
     return true;
 }
 
-static std::string SignatureOf(const std::vector<SType>& params, size_t minArgs, const SType& ret) {
-    std::string s = "(";
-    for (size_t i = 0; i < params.size(); i++) {
-        if (i) s += ", ";
-        s += params[i].ToString();
-        if (i >= minArgs) s += "?";
-    }
-    s += ")";
-    if (ret.kind != Kind::Void) s += " -> " + ret.ToString();
-    return s;
-}
-
 void StarscriptEditorSession::BuildCompletions(const CompletionRequest& request, std::vector<CompletionItem>& out) {
     auto add = [&](const std::string& label, const std::string& insert, const std::string& detail, CompletionKind kind) {
         for (const CompletionItem& existing : out) if (existing.label == label) return;
@@ -511,7 +502,7 @@ void StarscriptEditorSession::BuildCompletions(const CompletionRequest& request,
         for (const MethodDef& m : AllMethods()) {
             if (known && (m.receiver != kind || !typeMatches(m.componentType))) continue;
             std::string insert = std::string(m.name) + (m.params.empty() ? "()" : "(|)");
-            add(m.name, insert, SignatureOf(m.params, m.minArgs, m.ret), CompletionKind::Method);
+            add(m.name, insert, ScriptSignature(m.params, {}, m.minArgs, m.ret), CompletionKind::Method);
         }
         for (const PropertyDef& p : AllProperties()) {
             if (known && (p.receiver != kind || !typeMatches(p.componentType))) continue;
@@ -565,10 +556,23 @@ void StarscriptEditorSession::BuildCompletions(const CompletionRequest& request,
         if (b.scope == ScopeWidget && !widgetMode) continue;
         if (b.scope == ScopeActor && widgetMode) continue;
         std::string insert = std::string(b.name) + (b.params.empty() ? "()" : "(|)");
-        add(b.name, insert, SignatureOf(b.params, b.minArgs, b.ret), CompletionKind::Function);
+        add(b.name, insert, ScriptSignature(b.params, b.paramNames, b.minArgs, b.ret), CompletionKind::Function);
     }
 
     add("Input", "Input(\"|\"):", "event (key or input mapping)", CompletionKind::Event);
+    for (const ScriptApi::Library* library : ScriptApi::Registry::Get().Libraries()) {
+        for (const ScriptApi::Event& event : library->events) {
+            if (ScriptApi::IsSkipped(event.surfaces, "Starscript")) continue;
+            std::string header = event.names.script + "(";
+            for (size_t i = 0; i < event.params.size(); i++) {
+                const SigKind kind = event.params[i].type.kind;
+                const char* type = kind == SigKind::Int ? "int" : kind == SigKind::String ? "string" : kind == SigKind::Object ? "Actor" : "float";
+                if (i) header += ", ";
+                header += event.params[i].key + ": " + (event.params[i].type.isArray ? "Array[" + std::string(type) + "]" : std::string(type));
+            }
+            add(event.names.script, header + "):", "event", CompletionKind::Event);
+        }
+    }
     add("await", "await ", "keyword", CompletionKind::Keyword);
     if (widgetMode) {
         add("Construct", "Construct():", "event", CompletionKind::Event);

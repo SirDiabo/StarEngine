@@ -287,6 +287,12 @@ star_add_test(test_package_bundle
 
 star_add_test(test_panel_cache)
 
+star_add_test(test_script_api
+    SOURCES
+        "${STAR_SRC}/Core/ScriptApi.cpp"
+        "${STAR_SRC}/Core/ObjectRefRegistry.cpp"
+        "${STAR_SRC}/Runtime/Object.cpp")
+
 star_add_test(test_starscript_module_builtins
     SOURCES
         "${STAR_SRC}/Modules/Starscript/StarscriptModuleBuiltins.cpp")

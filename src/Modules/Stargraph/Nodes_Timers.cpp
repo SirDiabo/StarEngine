@@ -6,10 +6,12 @@
 #include "Core/Widgets/Widget.h"
 #include <cstdlib>
 #include "ObjectPinRef.h"
+#include "StargraphLevels.h"
 
-static StargraphBehavior* ResolveOwner(ExecutionContext& ctx) {
-    if (ctx.actor) return dynamic_cast<StargraphBehavior*>(ctx.actor->GetBehavior());
-    if (ctx.widget) return dynamic_cast<StargraphBehavior*>(ctx.widget->GetBehavior());
+static StargraphBehavior* ResolveOwner(ExecutionContext& ctx, const Stargraph& graph) {
+    auto owns = [&](StargraphBehavior& level) { return StargraphOwnsGraph(level, graph); };
+    if (ctx.actor) return FindStargraphLevel(ctx.actor->GetBehavior(), owns);
+    if (ctx.widget) return FindStargraphLevel(ctx.widget->GetBehavior(), owns);
     return nullptr;
 }
 
@@ -33,8 +35,9 @@ static ResolvedTimerTarget ResolveTimerTarget(Node& node, ExecutionContext& ctx)
         result.actor = ctx.actor;
         result.widget = ctx.widget;
     }
-    if (result.actor) result.owner = dynamic_cast<StargraphBehavior*>(result.actor->GetBehavior());
-    else if (result.widget) result.owner = dynamic_cast<StargraphBehavior*>(result.widget->GetBehavior());
+    auto any = [](StargraphBehavior&) { return true; };
+    if (result.actor) result.owner = FindStargraphLevel(result.actor->GetBehavior(), any);
+    else if (result.widget) result.owner = FindStargraphLevel(result.widget->GetBehavior(), any);
     return result;
 }
 
@@ -58,7 +61,7 @@ void RegisterTimerNodes() {
         node->outputs.push_back({"Completed", PinType::Exec, false, true});
     };
     delay.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
-        StargraphBehavior* owner = ResolveOwner(ctx);
+        StargraphBehavior* owner = ResolveOwner(ctx, graph);
         if (!owner) return;
         if (TimerManager::Get().IsNodeTimerActive(owner, &node)) return;
         TimerManager::Get().StartNodeTimer(owner, graph, ctx.actor, ctx.widget, &node, "Completed", ReadDuration(node));
@@ -76,7 +79,7 @@ void RegisterTimerNodes() {
         node->outputs.push_back({"Completed", PinType::Exec, false, true});
     };
     retriggerableDelay.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
-        StargraphBehavior* owner = ResolveOwner(ctx);
+        StargraphBehavior* owner = ResolveOwner(ctx, graph);
         if (!owner) return;
         TimerManager::Get().CancelNodeTimers(owner, &node);
         TimerManager::Get().StartNodeTimer(owner, graph, ctx.actor, ctx.widget, &node, "Completed", ReadDuration(node));
@@ -94,7 +97,7 @@ void RegisterTimerNodes() {
         node->outputs.push_back({"Completed", PinType::Exec, false, true});
     };
     stackableDelay.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
-        StargraphBehavior* owner = ResolveOwner(ctx);
+        StargraphBehavior* owner = ResolveOwner(ctx, graph);
         if (!owner) return;
         TimerManager::Get().StartNodeTimer(owner, graph, ctx.actor, ctx.widget, &node, "Completed", ReadDuration(node));
     };
@@ -110,7 +113,7 @@ void RegisterTimerNodes() {
         node->outputs.push_back({"Completed", PinType::Exec, false, true});
     };
     delayNextFrame.execute = [](Node& node, Stargraph& graph, ExecutionContext& ctx) {
-        StargraphBehavior* owner = ResolveOwner(ctx);
+        StargraphBehavior* owner = ResolveOwner(ctx, graph);
         if (!owner) return;
         TimerManager::Get().StartNodeTimer(owner, graph, ctx.actor, ctx.widget, &node, "Completed", ctx.deltaTime);
     };

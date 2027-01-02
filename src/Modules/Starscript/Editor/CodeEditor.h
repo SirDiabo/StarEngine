@@ -56,6 +56,7 @@ public:
 
     std::function<void()> onTextChanged;
     std::function<void()> onSaveRequested;
+    std::function<std::string(const std::string& word)> hoverProvider;
     std::function<void(const CompletionRequest&, std::vector<CompletionItem>&)> completionProvider;
     std::function<TokenClass(const std::string& name, bool afterDot, bool callFollows)> classifyIdentifier;
 
@@ -134,6 +135,9 @@ private:
     void DrawSquiggle(float x0, float x1, float y, Color color);
     void DrawCompletionPopup(Rectangle area);
     void DrawDiagnosticTooltip(Rectangle area);
+    void DrawHoverHelp(Rectangle area);
+    std::string hoverWord;
+    double hoverSince = 0.0;
     Color ColorFor(TokenClass cls) const;
 
     std::vector<Line> lines;

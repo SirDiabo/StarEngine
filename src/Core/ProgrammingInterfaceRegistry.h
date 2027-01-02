@@ -27,6 +27,7 @@ public:
     virtual ~IBehaviorContent() = default;
     virtual void SetParentClass(const std::string& parentClass) {}
     virtual void OnInheritedChanged() {}
+    virtual ActorBehavior* CreateOwnBehavior() { return nullptr; }
 
     ClassSignature inheritedSignature;
     std::vector<ComponentDecl> inheritedComponents;

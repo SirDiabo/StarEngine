@@ -433,7 +433,9 @@ std::string PeekInterface(const std::string& path) {
 }
 
 ActorBehavior* CreateBehavior(const ActorAssetData& data) {
-    if (data.programmingInterface.empty() || !data.behaviorContent) return nullptr;
+    if (!data.behaviorContent) return nullptr;
+    if (ActorBehavior* own = data.behaviorContent->CreateOwnBehavior()) return own;
+    if (data.programmingInterface.empty()) return nullptr;
     const ProgrammingInterfaceInfo* provider = ProgrammingInterfaceRegistry::Get().Find(data.programmingInterface);
     if (!provider || !provider->createActorBehavior) return nullptr;
     return provider->createActorBehavior(*data.behaviorContent, data.components);

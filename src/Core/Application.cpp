@@ -338,6 +338,7 @@ void Application::Shutdown() {
     MainThreadQueue::Shutdown();
     delete editor;
     editor = nullptr;
+    ModuleManager::Get().ShutdownAll();
     AudioCore::Get().CloseDevice();
     CloseWindow();
 }

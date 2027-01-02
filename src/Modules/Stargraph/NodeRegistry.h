@@ -12,6 +12,7 @@ struct NodeTemplate {
     bool hideFromContextMenu = false;
     bool latent = false;
     std::string menuLabel;
+    std::string description;
     std::string engineBase;
     std::string otherEngineBase;
     std::string boundComponentType;

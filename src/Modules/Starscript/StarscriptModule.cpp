@@ -1,4 +1,5 @@
 #include "StarscriptModule.h"
+#include "StarscriptScriptApi.h"
 #include "StarscriptInterface.h"
 
 StarscriptModule::StarscriptModule() {
@@ -7,6 +8,7 @@ StarscriptModule::StarscriptModule() {
 
 bool StarscriptModule::Initialize() {
     RegisterStarscriptInterface();
+    Starscript::RegisterScriptApiBuiltins();
     return true;
 }
 

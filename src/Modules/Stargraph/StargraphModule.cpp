@@ -1,4 +1,5 @@
 #include "StargraphModule.h"
+#include "ScriptApiNodes.h"
 #include "NodeRegistry.h"
 #include "ExecutionContext.h"
 #include "Runtime/Actor.h"
@@ -43,6 +44,7 @@ StargraphModule::StargraphModule() {
 bool StargraphModule::Initialize() {
     RegisterEventNodes();
     RegisterFunctionNodes();
+    RegisterScriptApiNodes();
     RegisterFlowNodes();
     RegisterMathNodes();
     RegisterRotatorNodes();

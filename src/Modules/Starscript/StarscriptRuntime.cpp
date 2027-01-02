@@ -3,6 +3,7 @@
 #include "Runtime/Networking/ActorSync.h"
 #include "Runtime/Players.h"
 #include "StarscriptRuntime.h"
+#include "StarscriptScriptApi.h"
 #include "Runtime/LevelReferences.h"
 #include "Core/Widgets/Widget.h"
 #include "Core/Widgets/WidgetElement.h"
@@ -1182,6 +1183,7 @@ Value Instance::EvalCall(const Expr& e, Frame& frame) {
         case Resolution::Builtin: {
             for (const ExprPtr& a : e.args) args.push_back(Eval(*a, frame));
             Runtime rt{ owner, this };
+            if (e.builtin->api) return CallScriptApi(rt, *e.builtin->api, args);
             return e.builtin->fn(rt, args);
         }
         case Resolution::Method: {

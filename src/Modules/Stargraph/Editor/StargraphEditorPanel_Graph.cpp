@@ -3,6 +3,7 @@
 #include "Runtime/ActorClassCache.h"
 #include "Editor/LevelItems.h"
 #include "Core/KeyLayout.h"
+#include "NodeTooltip.h"
 #include "StargraphEditorPanel.h"
 #include "Modules/Stargraph/NodeRegistry.h"
 #include "Modules/Stargraph/ComponentRefs.h"
@@ -1308,6 +1309,8 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
 
     RenderWireInProgress();
 
+    static NodeTooltip tooltip;
+    tooltip.Begin();
     for (Node& node : const_cast<std::deque<Node>&>(ActiveGraph().GetNodes())) {
         int nodeIdInt = std::stoi(node.id);
         float nx = graphArea.x + node.posX * canvasState.zoom + canvasState.scroll.x;
@@ -1323,6 +1326,11 @@ void StargraphEditorPanel::RenderGraph(Rectangle area) {
         Rectangle nodeBounds = {nx, ny, scaledNodeWidth, nh};
         Rectangle headerBounds = {nx, ny, scaledNodeWidth, scaledHeaderHeight};
         
+        if (mouseInGraph && CheckCollisionPointRec(mousePos, headerBounds)) {
+            const NodeTemplate* described = NodeRegistry::Get().GetTemplate(node.type);
+            tooltip.Hover(node.id, described ? described->description : std::string());
+        }
+
         const bool isReroute = IsRerouteNode(node);
         if (IsPrimitiveNode(node) || isReroute) {
             float scaledHeight = (isReroute ? GetNodeHeight(node) : GetPrimitiveNodeHeight()) * canvasState.zoom;
@@ -1977,6 +1985,9 @@ if (CheckCollisionPointCircle(mousePos, pinPos, scaledRadius + 4) && CheckCollis
     if (keyPickerOpen) {
         RenderKeyPickerPopup();
     }
+
+    if (draggingNode || linkFromPin != -1 || keyPickerOpen || IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsMouseButtonDown(MOUSE_BUTTON_RIGHT)) tooltip.Begin();
+    tooltip.Draw(graphArea, mousePos);
 
     EndScissorMode();
 

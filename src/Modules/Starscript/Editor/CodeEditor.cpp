@@ -5,6 +5,7 @@
 #include "Core/Widgets/WidgetFont.h"
 #include "Core/Widgets/WidgetInput.h"
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <sstream>
@@ -1153,6 +1154,7 @@ void CodeEditor::Render(Rectangle area) {
 
     if (completionOpen) DrawCompletionPopup(area);
     DrawDiagnosticTooltip(area);
+    DrawHoverHelp(area);
 }
 
 void CodeEditor::DrawCompletionPopup(Rectangle area) {
@@ -1220,6 +1222,49 @@ void CodeEditor::DrawCompletionPopup(Rectangle area) {
             DrawTextEx(font, it.detail.c_str(), { row.x + 24 + lw + 12, row.y + (rowH - fontSize + 2.0f) * 0.5f }, fontSize - 2.0f, spacing, { 130, 130, 140, 255 });
         }
     }
+}
+
+void CodeEditor::DrawHoverHelp(Rectangle area) {
+    std::string word;
+    const Vector2 mouse = GetMousePosition();
+    const void* scope = WidgetInput::GetInputScope();
+    const bool usable = hoverProvider && !completionOpen && !IsMouseButtonDown(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, lastTextArea)
+        && !WidgetInput::IsMouseBlocked() && !(scope && WidgetInput::IsMouseOccluded(mouse, scope));
+    const int row = usable ? (int)std::floor((mouse.y - lastTextArea.y + scrollY) / lineHeight) : -1;
+    if (row >= 0 && row < (int)lines.size()) {
+        Line& line = lines[(size_t)row];
+        EnsureMetrics(line);
+        const float x = mouse.x - lastTextArea.x - kTextPad + scrollX;
+        auto isWord = [](char c) { return std::isalnum((unsigned char)c) || c == '_'; };
+        if (x >= 0.0f && x < line.width) {
+            size_t at = 0;
+            while (at + 1 < line.offsets.size() && line.offsets[at + 1] <= x) at++;
+            if (at < line.text.size() && isWord(line.text[at])) {
+                size_t from = at, to = at;
+                while (from > 0 && isWord(line.text[from - 1])) from--;
+                while (to < line.text.size() && isWord(line.text[to])) to++;
+                const bool member = from > 0 && line.text[from - 1] == '.';
+                if (!member && line.text.find('#') >= from) word = line.text.substr(from, to - from);
+            }
+        }
+    }
+    if (word != hoverWord) {
+        hoverWord = word;
+        hoverSince = GetTime();
+    }
+    if (hoverWord.empty() || GetTime() - hoverSince < 1.0) return;
+    const std::string text = hoverProvider(hoverWord);
+    if (text.empty()) return;
+    const float size = fontSize - 1.0f;
+    const Vector2 measured = MeasureTextEx(font, text.c_str(), size, spacing);
+    const float w = measured.x + 16.0f;
+    const float h = measured.y + 12.0f;
+    const float x = std::max(area.x + 4.0f, std::min(mouse.x + 12.0f, area.x + area.width - w - 4.0f));
+    float y = mouse.y + 18.0f;
+    if (y + h > area.y + area.height) y = mouse.y - h - 6.0f;
+    DrawRectangle((int)x, (int)y, (int)w, (int)h, { 32, 34, 40, 245 });
+    DrawRectangleLinesEx({ x, y, w, h }, 1.0f, { 90, 96, 110, 255 });
+    DrawTextEx(font, text.c_str(), { x + 8.0f, y + 6.0f }, size, spacing, { 224, 228, 236, 255 });
 }
 
 void CodeEditor::DrawDiagnosticTooltip(Rectangle area) {

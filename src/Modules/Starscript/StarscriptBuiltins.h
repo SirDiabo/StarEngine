@@ -1,4 +1,6 @@
 #pragma once
+#include <memory>
+#include <string>
 #include "StarscriptTypes.h"
 #include <functional>
 #include <string>
@@ -9,6 +11,10 @@ class Component;
 class WidgetElement;
 struct ComponentFieldDesc;
 struct WidgetElementFieldDesc;
+
+namespace ScriptApi {
+struct Function;
+}
 
 namespace Starscript {
 
@@ -42,6 +48,9 @@ struct BuiltinDef {
     BuiltinFn fn;
     int asyncKind = 0;
     int scope = 0;
+    std::vector<std::string> paramNames;
+    std::string description;
+    std::shared_ptr<const ScriptApi::Function> api;
 };
 
 struct MethodDef {
